@@ -11,7 +11,8 @@ a role or trait becomes ``<name>.yaml`` (``type: composite``) with
 ``<name>/prompt.md`` and ``<name>/priorities.md``, a rule becomes
 ``rules/<name>.md``, a skill tree is copied with ``ai_hats.type: skill`` in its
 frontmatter. ``--only`` limits the run to the transitive closure of the named
-composites.
+composites; without it every role and trait is translated.
+``initial_injections/`` and ``pipelines/`` are copied as-is (ADR-0034 D7).
 
 Hook files come from the three frontmatter channels and from ``composition.apps``
 (one file per point). The shared ``<root>/hooks`` payload is copied beside the
@@ -41,11 +42,31 @@ COMPOSITION_KEYS = frozenset({"traits", "rules", "skills", "apps"})
 #: The frontmatter channels that become ``hook`` files (ADR-0034 D3, "skill").
 DEFERRED_CHANNELS = ("git_hooks", "runtime_hooks", "worktree")
 #: Whether a role is written for a person in a session or for a pipeline — a
-#: human's decision at migration, never a heuristic (ADR-0034 D6).
+#: human's decision at migration, never a heuristic (ADR-0034 D6). Of the six
+#: roles a pipeline launches, three stay HITL.
 RUN_MODE: dict[str, str] = {
     "hypothesis-intake": "automate",
+    "judge-auditor": "automate",
+    "role-auditor": "automate",
+    "session-reviewer": "automate",
+    "architect": "hitl",
+    "assistant": "hitl",
+    "behaviorist": "hitl",
+    "designer": "hitl",
+    "dev-python": "hitl",
+    "dev-web": "hitl",
+    "go-dev": "hitl",
+    "initial-wizard": "hitl",
+    "judge": "hitl",
     "maintainer": "hitl",
+    "role-curator": "hitl",
+    "role-judge": "hitl",
+    "sre": "hitl",
+    "tech-writer": "hitl",
+    "test-agent": "hitl",
 }
+#: Copied as-is: not one of the flat types yet (ADR-0034 D7).
+D7_DIRS = ("initial_injections", "pipelines")
 COPY_IGNORE = shutil.ignore_patterns("__pycache__", ".ruff_cache", "*.pyc")
 WRAP = 78
 
@@ -678,6 +699,20 @@ def copy_shared_hooks(root: Path, out: Path, report: Report) -> None:
     report.written.append(dst)
 
 
+def copy_d7(root: Path, out: Path, report: Report) -> None:
+    """``initial_injections/`` and ``pipelines/`` stay in today's form (ADR-0034 D7)."""
+    for layer in LAYERS:
+        for name in D7_DIRS:
+            src = root / layer / name
+            if not src.is_dir():
+                continue
+            dst = out / layer / name
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst, symlinks=True, ignore=COPY_IGNORE)
+            report.written.append(dst)
+
+
 # ── the run ──────────────────────────────────────────────────────────────────
 
 
@@ -708,6 +743,7 @@ def migrate(root: Path, only: Iterable[str]) -> Report:
         _write(out / hook.layer / hook.rel, hook.text, report)
     write_operations(out, report)
     copy_shared_hooks(root, out, report)
+    copy_d7(root, out, report)
     return report
 
 

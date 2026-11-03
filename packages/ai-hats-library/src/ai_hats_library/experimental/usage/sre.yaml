@@ -1,0 +1,9 @@
+schema_version: 1
+type: composite
+expr: >-
+  sre::prompt + sre::priorities + trait-base + trait-agent + trait-se-mindset
+  + dev::shell + ansible-ops + terraform-expert + incident-response
+  + security-expert + backup-recovery + rollback-plan + observability-setup
+  + reliability-checklist + network-documentation + network-change-verification
+  + distributed-systems-checklist + trust-boundary-mapping
+tags: [role, hitl]

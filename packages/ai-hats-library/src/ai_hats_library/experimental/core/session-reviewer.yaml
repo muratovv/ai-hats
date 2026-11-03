@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  session-reviewer::prompt + session-reviewer::priorities + trait-base
+  + trait-reflect-mode
+tags: [role, automate]

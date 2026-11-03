@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  role-judge::prompt + role-judge::priorities + trait-analyst-base + base-judge
+  + role-coherence-protocol + judge-role-protocol + backlog-create
+tags: [role, hitl]

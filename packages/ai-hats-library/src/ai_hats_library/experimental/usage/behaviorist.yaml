@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  behaviorist::prompt + behaviorist::priorities + trait-base + trait-agent
+  + skill-engineer + dev::shell + dev::python
+tags: [role, hitl]

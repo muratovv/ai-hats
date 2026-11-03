@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  tech-writer::prompt + tech-writer::priorities + trait-base + trait-agent
+  + prose-review + claim-evidence-check + article-outline
+tags: [role, hitl]

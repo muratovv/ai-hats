@@ -1,10 +1,12 @@
 """e2e (HATS-2009)
 
-flow:   a maintainer regenerates the candidate copy of the shipped library for the
-        closure this slice commits, twice, and feeds the script a root it must refuse
+# comment-length: allow — the e2e header is the test's contract
+
+flow:   a maintainer regenerates the candidate copy of the whole shipped library,
+        twice, and feeds the script a root it must refuse
 cmds:
-    python scripts/migrate_experimental.py --root <copy> --only hypothesis-intake worker maintainer
-    python scripts/migrate_experimental.py --root <copy> --only hypothesis-intake worker maintainer
+    python scripts/migrate_experimental.py --root <copy>
+    python scripts/migrate_experimental.py --root <copy>
     python scripts/migrate_experimental.py --root <synthetic> --only oddball
 expect: the copy's experimental/ is byte-equal to the committed one, including
         hook files and the shared hooks payload; a symlink that stays inside the
@@ -30,7 +32,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.library]
 REPO = Path(__file__).resolve().parent.parent.parent
 SCRIPT = REPO / "scripts" / "migrate_experimental.py"
 LIBRARY = REPO / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
-ONLY = ("hypothesis-intake", "worker", "maintainer")
 IGNORE = shutil.ignore_patterns("__pycache__", ".ruff_cache", "*.pyc")
 
 
@@ -69,7 +70,7 @@ def library_copy(tmp_path: Path) -> Path:
 
 
 def test_the_committed_copy_is_what_the_script_produces(library_copy: Path) -> None:
-    first = _run("--root", str(library_copy), "--only", *ONLY)
+    first = _run("--root", str(library_copy))
     assert first.returncode == 0, first.stderr
     produced = _tree(library_copy / "experimental")
     assert (library_copy / "experimental" / "hooks").is_dir()
@@ -92,6 +93,10 @@ def test_the_committed_copy_is_what_the_script_produces(library_copy: Path) -> N
         / "consent_gate"
     )
     assert kept.is_symlink(), "a symlink into the shared hooks payload stays"
+    assert (library_copy / "experimental" / "core" / "pipelines" / "reflect-session.yaml").is_file()
+    assert (
+        library_copy / "experimental" / "core" / "initial_injections" / "reflect-role.md"
+    ).is_file()
     committed = _tree(LIBRARY / "experimental")
     assert produced == committed, sorted(set(produced) ^ set(committed))
     assert filecmp.cmp(
@@ -100,7 +105,7 @@ def test_the_committed_copy_is_what_the_script_produces(library_copy: Path) -> N
         shallow=False,
     )
 
-    second = _run("--root", str(library_copy), "--only", *ONLY)
+    second = _run("--root", str(library_copy))
     assert second.returncode == 0, second.stderr
     assert _tree(library_copy / "experimental") == produced, "the second run changes nothing"
 

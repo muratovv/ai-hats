@@ -1,0 +1,4 @@
+schema_version: 1
+type: composite
+expr: >-
+  dev::web::prompt + platform-ui + ui-ux-review + webapp-testing

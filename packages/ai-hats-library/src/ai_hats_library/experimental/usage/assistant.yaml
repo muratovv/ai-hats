@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  assistant::prompt + assistant::priorities + trait-base + trait-agent
+  + trait-se-mindset + trait-researcher-mindset + dev::python + dev::shell
+tags: [role, hitl]

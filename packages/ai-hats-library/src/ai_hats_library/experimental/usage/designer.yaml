@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  designer::prompt + designer::priorities + trait-base + trait-agent
+  + logo-design + design-direction + design-system + ui-ux-review
+tags: [role, hitl]
