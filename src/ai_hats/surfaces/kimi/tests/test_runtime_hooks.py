@@ -109,7 +109,7 @@ def test_plan_hooks_session_home_config(hooked_plan):
     parsed = tomllib.loads(content)
     assert parsed["default_model"] == "kimi-code/k3"
     hooks = parsed["hooks"]
-    assert [h["event"] for h in hooks] == ["PreToolUse", "PostToolUse"]
+    assert [h["event"] for h in hooks] == ["PreToolUse", "PostToolUse", "PermissionResult"]
     assert hooks[0]["command"] == str(root / "hooks" / "PreToolUse")
     # Derived, not pinned: the outer bound must always outlive the chain's own
     # budget, or kimi kills the dispatcher mid-chain and fails open.

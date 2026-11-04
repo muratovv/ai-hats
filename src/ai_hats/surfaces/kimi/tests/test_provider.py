@@ -206,6 +206,7 @@ def test_hitl_plan_writes_role_into_session_home_agents_md(kimi_project):
     assert plan.context == agents_md
     # The session home always exists — kimi reads config and AGENTS.md from it.
     assert plan.env["KIMI_CODE_HOME"] == str(root / "kimi-home")
+    assert plan.env["AI_HATS_RUN_MODE"] == "hitl"
 
 
 def test_automate_plan_carries_role_inline_not_on_disk(kimi_project):

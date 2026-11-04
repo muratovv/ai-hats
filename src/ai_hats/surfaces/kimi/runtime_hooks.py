@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = 1
 SESSION_HOME_SUBPATH = "kimi-home"
-HOOK_SHIMS: tuple[str, ...] = BINDABLE_EVENTS
+HOOK_SHIMS: tuple[str, ...] = (*BINDABLE_EVENTS, "PermissionResult")
 
 #: kimi refuses a hook ``timeout`` outside 1..600, failing the WHOLE config
 #: load — an oversized chain budget must clamp, not disarm every gate.

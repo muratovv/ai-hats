@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Mapping
 
-from ai_hats.env import ENV_AI_HATS_DIR, ENV_SESSION_CACHE_DIR
+from ai_hats.env import (
+    ENV_AI_HATS_DIR,
+    ENV_RUN_MODE,
+    ENV_RUN_MODE_HITL,
+    ENV_SESSION_CACHE_DIR,
+)
+from ai_hats_library.hooks import consent_ticket
 from ai_hats_observe.trace import ENV_SESSION_ID
 
 from ..hook_channel import (
@@ -117,18 +125,90 @@ def _undeliverable(reason: str, event: HookEvent | None = None) -> ChainVerdict:
     )
 
 
-def _reply(raw: ChainVerdict) -> int:
-    """Reduce to what kimi can utter, then say it: exit 2 + stderr refuses."""
-    verdict = reduce_to(PROFILE.speaks, raw)
+_TICKET_ASSIGNMENT = re.compile(r"(?:\A|\s)AI_HATS_CONSENT_TICKET=([0-9a-f]{32})(?=\s)")
+
+
+def _prepare_native_ask(raw: ChainVerdict, payload: dict) -> ChainVerdict:
+    if (
+        os.environ.get(ENV_RUN_MODE) != ENV_RUN_MODE_HITL
+        or raw.decision is not ChainDecision.ASK
+        or raw.updated_input is None
+    ):
+        return raw
+    command = raw.updated_input.get("command")
+    matches = list(_TICKET_ASSIGNMENT.finditer(command)) if isinstance(command, str) else []
+    if len(matches) != 1:
+        return raw
+    adapted = to_claude_hook_calls(payload, "PreToolUse")[0].payload
+    call = consent_ticket.NativeCall(
+        session_id=str(payload.get("session_id", "")),
+        tool_call_id=str(payload.get("tool_call_id", "")),
+        cwd=str(payload.get("cwd", "")),
+        tool_input=adapted["tool_input"],
+    )
+    if consent_ticket.prepare_native(matches[0].group(1), call, start=Path(call.cwd)):
+        return replace(raw, updated_input=None)
+    return replace(
+        raw,
+        decision=ChainDecision.DENY,
+        reason="ai-hats-kimi-hook: consent ticket was not bound to the native approval",
+        updated_input=None,
+    )
+
+
+def _speaks():
+    if os.environ.get(ENV_RUN_MODE) == ENV_RUN_MODE_HITL:
+        return replace(PROFILE.speaks, can_ask=True)
+    return PROFILE.speaks
+
+
+def _reply(raw: ChainVerdict, payload: dict | None = None) -> int:
+    """Reduce to what kimi can utter, then say it in its native protocol."""
+    if payload is not None:
+        raw = _prepare_native_ask(raw, payload)
+    verdict = reduce_to(_speaks(), raw)
     relay_stderr(verdict)
-    if verdict.decision in (ChainDecision.DENY, ChainDecision.ASK):
+    if verdict.decision is ChainDecision.ASK:
+        spoken = {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": worded(verdict),
+        }
+        sys.stdout.write(json.dumps({"hookSpecificOutput": spoken}) + "\n")
+        return 0
+    if verdict.decision is ChainDecision.DENY:
         sys.stderr.write(worded(verdict) + "\n")
         return 2
     return 0
 
 
+def _permission_result(*, stdin=None) -> int:
+    source = stdin if stdin is not None else sys.stdin
+    try:
+        payload = json.loads(source.read())
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"ai-hats-kimi-hook: invalid PermissionResult payload: {exc}\n")
+        return 0
+    if not isinstance(payload, dict):
+        sys.stderr.write("ai-hats-kimi-hook: PermissionResult payload is not an object\n")
+        return 0
+    adapted = to_claude_hook_calls(payload, "PermissionResult")[0].payload
+    call = consent_ticket.NativeCall(
+        session_id=str(payload.get("session_id", "")),
+        tool_call_id=str(payload.get("tool_call_id", "")),
+        cwd=str(payload.get("cwd", "")),
+        tool_input=adapted["tool_input"],
+    )
+    decision = str(payload.get("decision", ""))
+    if not consent_ticket.record_native_result(call, decision, start=Path(call.cwd)):
+        sys.stderr.write("ai-hats-kimi-hook: no pending ticket matched PermissionResult\n")
+    return 0
+
+
 def dispatch_hook(event: str, *, stdin=None) -> int:
     """Run the composed chain for one kimi event; the exit code is the verdict."""
+    if event == "PermissionResult":
+        return _permission_result(stdin=stdin)
     bound = HookEvent.parse(event)
     if bound is None:
         # Nothing composed can bind here, so there is no gate to have missed.
@@ -155,7 +235,8 @@ def dispatch_hook(event: str, *, stdin=None) -> int:
             rows=rows,
             calls=to_claude_hook_calls(payload, event),
             project_dir=project_dir_from(os.environ),
-        )
+        ),
+        payload,
     )
 
 
