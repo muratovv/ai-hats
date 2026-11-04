@@ -1,4 +1,13 @@
-"""Native Kimi approval through the composed consent chain and command wrapper."""
+"""e2e (HATS-2139)
+
+flow:   a supervisor answering a native Kimi approval for plan -> execute
+cmds:
+    PreToolUse -> PermissionResult -> rack transition DEMO-042 execute
+expect: the original command runs once after approval; reject, missing result,
+        and replay never reach the isolated rack executable
+why:    the composed hook chain and the real command wrapper must share one
+        one-shot approval even though Kimi ignores updatedInput
+"""
 
 from __future__ import annotations
 
