@@ -201,9 +201,7 @@ def _same_native_call(native: dict, call: NativeCall) -> bool:
     )
 
 
-def record_native_result(
-    call: NativeCall, decision: str, *, start: Path | None = None
-) -> bool:
+def record_native_result(call: NativeCall, decision: str, *, start: Path | None = None) -> bool:
     """Apply one native decision to its uniquely matching pending ticket."""
     if decision not in ("approved", "rejected"):
         return False
@@ -388,24 +386,50 @@ def _drop(path: Path) -> bool:
     return True
 
 
+_NATIVE_RESULT_GRACE_SECONDS = 2.0
+
+
 def _valid_native_ticket(task_id: str | None, *, start: Path | None, argv):
     directory = tickets_dir(start)
     if directory is None:
         return None
-    try:
-        paths = [path for path in directory.iterdir() if path.suffix == ".json"]
-    except OSError as exc:
-        _note(f"native ticket store is unreadable: {exc}")
-        return None
-    matches = []
-    for path in paths:
-        data = _read_ticket(path)
-        if data is None or _native_status(data, "approved") is None:
-            continue
-        valid = _valid_ticket(task_id, start=start, nonce=path.stem, argv=argv)
-        if valid is not None:
-            matches.append(valid)
-    if len(matches) > 1:
-        _note("multiple approved native tickets match this command; refusing to choose")
-        return None
-    return matches[0] if matches else None
+    deadline = time.monotonic() + _NATIVE_RESULT_GRACE_SECONDS
+    while True:
+        try:
+            paths = [path for path in directory.iterdir() if path.suffix == ".json"]
+        except OSError as exc:
+            _note(f"native ticket store is unreadable: {exc}")
+            return None
+        approved = []
+        pending = 0
+        for path in paths:
+            data = _read_ticket(path)
+            if data is None:
+                continue
+            native = data.get("native")
+            if not isinstance(native, dict):
+                continue
+            status = native.get("status")
+            if status not in ("pending", "approved"):
+                continue
+            valid = _valid_ticket(task_id, start=start, nonce=path.stem, argv=argv)
+            if valid is None:
+                continue
+            if status == "approved":
+                approved.append(valid)
+            else:
+                pending += 1
+        if len(approved) > 1:
+            _note("multiple approved native tickets match this command; refusing to choose")
+            return None
+        if approved:
+            return approved[0]
+        if not pending:
+            return None
+        if pending > 1:
+            _note("multiple pending native tickets match this command; refusing to choose")
+            return None
+        if time.monotonic() >= deadline:
+            _note("native approval was not recorded before the wrapper gave up")
+            return None
+        time.sleep(0.01)

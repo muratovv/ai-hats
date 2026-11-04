@@ -266,6 +266,24 @@ def test_an_approved_native_ticket_is_spent_once(repo):
     assert ct.consume("HATS-1", start=repo, argv=_A) is False
 
 
+def test_native_lookup_waits_for_the_permission_result(repo):
+    import threading
+
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(nonce, call, start=repo)
+    answered = threading.Timer(
+        0.05, ct.record_native_result, args=(call, "approved"), kwargs={"start": repo}
+    )
+    answered.start()
+    started = time.monotonic()
+    try:
+        assert ct.peek("HATS-1", start=repo, argv=_A) is True
+        assert time.monotonic() - started >= 0.04
+    finally:
+        answered.join()
+
+
 def test_a_rejected_native_ticket_never_opens_the_wrapper(repo):
     nonce = ct.mint("HATS-1", start=repo, argv=_A)
     call = _native_call(repo)
