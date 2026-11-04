@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """One-shot supervisor-consent tickets consumed by session command middleware.
 
-Two readers, one file: ``safety_gate.py`` mints and peeks; the external wrapper
-consumes. A second copy would duplicate the nonce, directory and clock.
+One store: ``safety_gate.py`` mints and peeks, native hooks record answers,
+and the external wrapper consumes. A second copy would duplicate the nonce,
+directory and clock.
 
 Trust model, stated not implied: an agent that reads the disk reads these files
 too. The ticket removes the corner-cut, not a determined agent (HATS-1613).
@@ -17,7 +18,17 @@ import re
 import secrets
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
+
+
+@dataclass(frozen=True)
+class NativeCall:
+    session_id: str
+    tool_call_id: str
+    cwd: str
+    tool_input: dict
+
 
 #: The env name the ticket rides on into the session wrapper. Not a hatch the
 #: agent may set: ``safety_gate.SELF_GRANT_FORBIDDEN`` refuses the inline form,
@@ -128,6 +139,101 @@ def command_key(argv) -> str:
     return hashlib.sha256("\x00".join(argv).encode("utf-8", "surrogateescape")).hexdigest()
 
 
+def _read_ticket(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+        _note(f"unreadable ticket at {path}: {exc}")
+        return None
+    if not isinstance(data, dict):
+        _note(f"ticket at {path} is not an object")
+        return None
+    return data
+
+
+def _write_ticket(path: Path, data: dict) -> bool:
+    try:
+        path.write_text(json.dumps(data), encoding="utf-8")
+    except OSError as exc:
+        _note(f"ticket at {path} was not updated: {exc}")
+        return False
+    return True
+
+
+def prepare_native(nonce: str, call: NativeCall, *, start: Path | None = None) -> bool:
+    """Bind a minted ticket to one unanswered native approval request."""
+    directory = tickets_dir(start)
+    if directory is None or not NONCE_RE.fullmatch(nonce):
+        return False
+    if not all((call.session_id, call.tool_call_id, call.cwd)) or not isinstance(
+        call.tool_input, dict
+    ):
+        return False
+    path = directory / f"{nonce}.json"
+    data = _read_ticket(path)
+    if data is None or data.get("session_id") != _session() or "native" in data:
+        return False
+    data["native"] = {
+        "session_id": call.session_id,
+        "tool_call_id": call.tool_call_id,
+        "cwd": call.cwd,
+        "tool_input": call.tool_input,
+        "status": "pending",
+    }
+    return _write_ticket(path, data)
+
+
+def _native_status(data: dict, status: str) -> dict | None:
+    native = data.get("native")
+    if not isinstance(native, dict) or native.get("status") != status:
+        return None
+    return native
+
+
+def _same_native_call(native: dict, call: NativeCall) -> bool:
+    return all(
+        (
+            native.get("session_id") == call.session_id,
+            native.get("tool_call_id") == call.tool_call_id,
+            native.get("cwd") == call.cwd,
+            native.get("tool_input") == call.tool_input,
+        )
+    )
+
+
+def record_native_result(
+    call: NativeCall, decision: str, *, start: Path | None = None
+) -> bool:
+    """Apply one native decision to its uniquely matching pending ticket."""
+    if decision not in ("approved", "rejected"):
+        return False
+    directory = tickets_dir(start)
+    if directory is None:
+        return False
+    try:
+        paths = [path for path in directory.iterdir() if path.suffix == ".json"]
+    except OSError as exc:
+        _note(f"native ticket store is unreadable: {exc}")
+        return False
+    matches = []
+    for path in paths:
+        data = _read_ticket(path)
+        if data is None:
+            continue
+        native = _native_status(data, "pending")
+        if native is not None and _same_native_call(native, call):
+            matches.append((path, data, native))
+    if len(matches) != 1:
+        if matches:
+            _note("multiple pending tickets match one native result; refusing to choose")
+        return False
+    path, data, native = matches[0]
+    if decision == "rejected":
+        return _drop(path)
+    data["native"] = {**native, "status": "approved"}
+    return _write_ticket(path, data)
+
+
 def mint(
     task_id: str,
     *,
@@ -150,9 +256,8 @@ def mint(
             "task_id": task_id,
             "issued_at": now,
             "session_id": _session() if session_id is None else session_id,
-            # The call the supervisor was shown. There is no callback after the
-            # answer, so a ticket always outlives a "No" — binding it here is
-            # what keeps that leftover from opening the NEXT call (HATS-1642).
+            # Mint precedes the answer: exact argv binding keeps an unanswered
+            # or rejected question from opening the next call.
             "command": command_key(argv),
         }
     )
@@ -232,7 +337,7 @@ def _valid_ticket(
     """  # comment-length: allow — why one road binds on three axes, not four
     raw = os.environ.get(TICKET_ENV, "") if nonce is None else nonce
     if not raw:
-        return None
+        return _valid_native_ticket(task_id, start=start, argv=argv)
     if not NONCE_RE.match(raw):
         _note(f"ignoring a {TICKET_ENV} value that is not a minted nonce")
         return None
@@ -281,3 +386,26 @@ def _drop(path: Path) -> bool:
     except OSError:
         return False
     return True
+
+
+def _valid_native_ticket(task_id: str | None, *, start: Path | None, argv):
+    directory = tickets_dir(start)
+    if directory is None:
+        return None
+    try:
+        paths = [path for path in directory.iterdir() if path.suffix == ".json"]
+    except OSError as exc:
+        _note(f"native ticket store is unreadable: {exc}")
+        return None
+    matches = []
+    for path in paths:
+        data = _read_ticket(path)
+        if data is None or _native_status(data, "approved") is None:
+            continue
+        valid = _valid_ticket(task_id, start=start, nonce=path.stem, argv=argv)
+        if valid is not None:
+            matches.append(valid)
+    if len(matches) > 1:
+        _note("multiple approved native tickets match this command; refusing to choose")
+        return None
+    return matches[0] if matches else None
