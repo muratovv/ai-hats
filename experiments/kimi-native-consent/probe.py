@@ -72,7 +72,12 @@ def _prepare() -> Path:
     root = Path(tempfile.mkdtemp(prefix="hats-2139-kimi."))
     project = root / "work"
     project.mkdir()
-    subprocess.run(["git", "init", "-b", "master"], cwd=project, check=True, capture_output=True)
+    subprocess.run(  # noqa: S603 — fixed git invocation
+        ["git", "init", "-b", "master"],  # noqa: S607 — resolved through session PATH
+        cwd=project,
+        check=True,
+        capture_output=True,
+    )
     (project / "ai-hats.yaml").write_text(
         "active_role: assistant\n"
         "default_role: assistant\n"

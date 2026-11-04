@@ -93,7 +93,7 @@ def session(project: Path, tmp_path: Path, checkout_bin: Path):
 
 
 def _shim(cache: Path, event: str, payload: dict, env: dict, cwd: Path):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 — materialized session hook
         [str(cache / "hooks" / event)],
         input=json.dumps(payload),
         cwd=cwd,
@@ -125,8 +125,8 @@ def _result_payload(pre: dict, decision: str) -> dict:
 
 
 def _run_original(project: Path, env: dict):
-    return subprocess.run(
-        ["bash", "-c", COMMAND],
+    return subprocess.run(  # noqa: S603 — exact command under test
+        ["bash", "-c", COMMAND],  # noqa: S607 — resolved through session PATH
         cwd=project,
         env=env,
         capture_output=True,
