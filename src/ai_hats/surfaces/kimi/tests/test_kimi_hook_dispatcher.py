@@ -130,7 +130,6 @@ def test_hitl_ticketed_ask_becomes_plain_ask_with_pending_ticket(
 ) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.chdir(repo)
     cache = tmp_path / "cache"
     _set_session_env(monkeypatch, cache)
     monkeypatch.setenv(ENV_RUN_MODE, ENV_RUN_MODE_HITL)
@@ -164,7 +163,6 @@ def test_hitl_ticketed_ask_becomes_plain_ask_with_pending_ticket(
 def test_ticketed_ask_is_refused_outside_hitl(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.chdir(repo)
     cache = tmp_path / "cache"
     _set_session_env(monkeypatch, cache)
     monkeypatch.delenv(ENV_RUN_MODE, raising=False)
@@ -194,7 +192,6 @@ def test_ticketed_ask_is_refused_outside_hitl(tmp_path: Path, monkeypatch, capsy
 def test_permission_result_approves_matching_pending_ticket(tmp_path: Path, monkeypatch) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.chdir(repo)
     _set_session_env(monkeypatch, tmp_path / "cache")
     command = "rack transition HATS-1 execute"
     argv = ["transition", "HATS-1", "execute"]
@@ -227,7 +224,6 @@ def test_permission_result_with_another_input_does_not_approve(
 ) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.chdir(repo)
     _set_session_env(monkeypatch, tmp_path / "cache")
     argv = ["transition", "HATS-1", "execute"]
     nonce = consent_ticket.mint("HATS-1", start=repo, argv=argv)
