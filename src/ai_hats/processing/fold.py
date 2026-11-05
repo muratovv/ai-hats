@@ -222,17 +222,31 @@ def fold(
     )
 
 
+def _assembled(program: Program) -> tuple[set[str], set[str]]:
+    """Spellings of the positive top terms, and the labels of those that are composites."""
+    spellings: set[str] = set()
+    labels: set[str] = set()
+    for term in program.top.terms:
+        if term.sign < 0:
+            continue
+        spellings.add(term.name)
+        try:
+            entity = resolve_term(program.tree, term.name)
+        except ProcessingError:
+            continue
+        if isinstance(entity, Composite):
+            labels.add(entity.name)
+            labels.update(entity.tags)
+    return spellings, labels
+
+
 def _warn_unselected(program: Program, diagnostics: list[Diagnostic]) -> None:
-    """An override that fullmatches no composite in the merged tree is a warning, not silence."""
-    composites = [
-        entity for entity in program.tree.entities.values() if isinstance(entity, Composite)
-    ]
+    """Warn only when an override matches the assembled term and that term is not a composite."""
+    spellings, labels = _assembled(program)
     for override in program.overrides:
-        if any(
-            override.apply.fullmatch(label)
-            for composite in composites
-            for label in (composite.name, *composite.tags)
-        ):
+        if not any(override.apply.fullmatch(name) for name in spellings):
+            continue
+        if any(override.apply.fullmatch(label) for label in labels):
             continue
         diagnostics.append(
             Diagnostic(Level.WARN, f"{override.name} selects no composite", where=override.path)
