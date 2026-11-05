@@ -2271,11 +2271,11 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  PreToolUse -> PermissionResult -> rack transition DEMO-042 execute
+  PreToolUse -> PermissionResult -> rack transition SBX-<id> execute
   ```
 
-- **expect** — the original command runs once after approval; reject, missing result, and replay never reach the isolated rack executable
-- **why** — the composed hook chain and the real command wrapper must share one one-shot approval even though Kimi ignores updatedInput
+- **expect** — the real rack moves the real card once after approval; reject, missing result, and replay leave its persisted state untouched
+- **why** — the composed role, hook chain and command middleware must share one one-shot approval even though Kimi ignores updatedInput
 
 ## `test_launcher_contract_skew.py`
 
