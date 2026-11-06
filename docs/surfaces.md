@@ -19,7 +19,7 @@ different thing entirely: it pins the install channel.
 | `cline`    | nudge only                           | parsed              | subprocess        | yes              | **none**        |
 | `codex`    | cancel-after · nudge                 | **trace-log only**  | subprocess        | yes              | CLI             |
 | `grok`     | ask · nudge                          | parsed              | subprocess        | yes              | auth · CLI      |
-| `kimi`     | **none (refusal only)**              | parsed              | subprocess        | yes              | auth · CLI      |
+| `kimi`     | ask                                  | parsed              | subprocess        | yes              | auth · CLI      |
 | `opencode` | nudge only                           | **trace-log only**  | subprocess        | yes              | **none**        |
 
 Every harness receives the composed role — that column would read `yes` seven
@@ -40,17 +40,16 @@ rows in `surfaces/profiles.py`):
   (`can_deny_after`).
 - **nudge** — carry advisory text onward (`can_carry_nudges`). Where it lands
   differs — usually the model's own context. On `kimi` a non-blockable hook
-  event's stdout never reaches the model at all, so the row reads none: a gate
-  refuses (exit 2) or stays silent, and composed nudge hooks log a plan-time
-  warning instead of pretending to deliver.
+  event's stdout never reaches the model at all, so the row carries no nudge:
+  composed nudge hooks log a plan-time warning instead of pretending to deliver.
 
 Read the rows as sentences: on `cline` and `opencode` a gate can only advise —
 it never puts a question to you and cannot take a call back. On `codex` it can
-undo a call after the fact, but it still cannot ask first. On `kimi` it can
-only refuse before the fact — `PostToolUse` there is observation-only, so what
-a gate says about a call that already ran reaches the gate log, not the model.
-On `grok` a gate can ask and can nudge, including about a call that already
-ran, and cannot cancel that call: a late refusal is said as a nudge.
+undo a call after the fact, but it still cannot ask first. On `kimi` a gate can
+ask before the call, while `PostToolUse` is observation-only: what a gate says
+about a call that already ran reaches the gate log, not the model. On `grok` a
+gate can ask and can nudge, including about a call that already ran, and cannot
+cancel that call: a late refusal is said as a nudge.
 
 **Session log → audit.** `parsed` means the harness writes a structured session
 log and ships a `TranscriptParser` for it, so `audit.md` and `usage.json` are
@@ -102,6 +101,16 @@ the install refusal.
 (`supports_session_command_wrappers`). Where it is `no`, a role that declares
 `apps.consent_gate` fails **before the agent starts**, rather than running with
 an unwrapped command — a loud refusal, not a silent hole.
+
+In a Kimi HITL session the gate uses the native approval for the original
+command. A role with ticketed command consent gets a session-local `manual`
+permission mode even when the inherited config says `yolo`; otherwise Kimi can
+auto-approve the call before its `PermissionResult` exists. The global config
+is not changed. The one-shot ticket authorizes one top-level call: both
+**Approve once** and **Approve for this session** confirm only the current
+protected call, so a repeat needs another approval. The person's `consent
+<type> <minutes>` command remains a separate timed-grant channel. Headless Kimi
+does not acquire a native approval channel.
 
 **First-turn prompt.** `ai-hats "prompt"` hands the bare positional to the
 harness's own argv on `claude` and `codex`, which accept one. `kimi`'s CLI has

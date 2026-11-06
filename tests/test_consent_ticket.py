@@ -239,6 +239,116 @@ def test_no_ticket_in_the_environment_is_simply_no_consent(repo):
     assert ct.consume("HATS-1", start=repo) is False
 
 
+def _native_call(repo: Path) -> ct.NativeCall:
+    return ct.NativeCall(
+        session_id="kimi-session",
+        tool_call_id="tool-1",
+        cwd=str(repo),
+        tool_input={"command": "rack transition HATS-1 execute"},
+    )
+
+
+def test_a_pending_native_ticket_is_not_consent(repo):
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+
+    assert ct.prepare_native(nonce, call, start=repo) is True
+    assert ct.peek("HATS-1", start=repo, argv=_A) is False
+
+
+def test_an_approved_native_ticket_is_spent_once(repo):
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(nonce, call, start=repo)
+
+    assert ct.record_native_result(call, "approved", start=repo) is True
+    assert ct.consume("HATS-1", start=repo, argv=_A) is True
+    assert ct.consume("HATS-1", start=repo, argv=_A) is False
+
+
+def test_native_lookup_ignores_foreign_sessions_without_spam(repo, capsys):
+    foreign = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(foreign, call, start=repo)
+    foreign_path = ct.tickets_dir(repo) / f"{foreign}.json"
+    data = json.loads(foreign_path.read_text(encoding="utf-8"))
+    data["session_id"] = "another-session"
+    foreign_path.write_text(json.dumps(data), encoding="utf-8")
+    current_call = ct.NativeCall(
+        session_id="kimi-session-2",
+        tool_call_id="tool-2",
+        cwd=call.cwd,
+        tool_input=call.tool_input,
+    )
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    ct.prepare_native(nonce, current_call, start=repo)
+    ct.record_native_result(current_call, "approved", start=repo)
+
+    assert ct.consume("HATS-1", start=repo, argv=_A) is True
+    assert "another session" not in capsys.readouterr().err
+
+
+def test_native_lookup_waits_for_the_permission_result(repo):
+    import threading
+
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(nonce, call, start=repo)
+    answered = threading.Timer(
+        0.05, ct.record_native_result, args=(call, "approved"), kwargs={"start": repo}
+    )
+    answered.start()
+    started = time.monotonic()
+    try:
+        assert ct.peek("HATS-1", start=repo, argv=_A) is True
+        assert time.monotonic() - started >= 0.04
+    finally:
+        answered.join()
+
+
+def test_a_rejected_native_ticket_never_opens_the_wrapper(repo):
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(nonce, call, start=repo)
+
+    assert ct.record_native_result(call, "rejected", start=repo) is True
+    assert ct.consume("HATS-1", start=repo, argv=_A) is False
+
+
+def test_a_native_result_for_another_tool_call_does_not_approve(repo):
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(nonce, call, start=repo)
+    other = ct.NativeCall(
+        session_id=call.session_id,
+        tool_call_id="tool-2",
+        cwd=call.cwd,
+        tool_input=call.tool_input,
+    )
+
+    assert ct.record_native_result(other, "approved", start=repo) is False
+    assert ct.peek("HATS-1", start=repo, argv=_A) is False
+    assert ct.record_native_result(call, "approved", start=repo) is True
+    assert ct.consume("HATS-1", start=repo, argv=_A) is True
+
+
+def test_ambiguous_approved_native_tickets_refuse_the_wrapper(repo):
+    first = _native_call(repo)
+    second = ct.NativeCall(
+        session_id=first.session_id,
+        tool_call_id="tool-2",
+        cwd=first.cwd,
+        tool_input=first.tool_input,
+    )
+    for call in (first, second):
+        nonce = ct.mint("HATS-1", start=repo, argv=_A)
+        ct.prepare_native(nonce, call, start=repo)
+        assert ct.record_native_result(call, "approved", start=repo) is True
+
+    assert ct.peek("HATS-1", start=repo, argv=_A) is False
+    assert ct.consume("HATS-1", start=repo, argv=_A) is False
+
+
 def test_an_unwritable_ticket_dir_refuses_instead_of_raising(tmp_path, capsys):
     """A gate that walks the filesystem must not take its neighbours down."""
     (tmp_path / ".git").mkdir()

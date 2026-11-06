@@ -3,6 +3,10 @@
 All notable changes to this package are documented here. Versioning is semantic,
 on the library **format schema** (see README § Versioning).
 
+## 0.11.4
+
+- **Native Kimi approvals consume consent tickets** (HATS-2139). The ticket lifecycle binds the native session and tool call to the exact argv and approves one execution; foreign-session candidates stay silent.
+
 ## 0.11.3
 
 - **The candidate maintainer closure ships in the package** (HATS-1969). `experimental/` now carries that role's hooks, gates and consent points. 0.11.2 was already on PyPI without those files, so the same version would have served the wheel that lacks them.

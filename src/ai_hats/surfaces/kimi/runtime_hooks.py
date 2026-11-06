@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = 1
 SESSION_HOME_SUBPATH = "kimi-home"
-HOOK_SHIMS: tuple[str, ...] = BINDABLE_EVENTS
+HOOK_SHIMS: tuple[str, ...] = (*BINDABLE_EVENTS, "PermissionResult")
 
 #: kimi refuses a hook ``timeout`` outside 1..600, failing the WHOLE config
 #: load — an oversized chain budget must clamp, not disarm every gate.
@@ -70,7 +70,56 @@ def _toml_literal(value: str) -> str:
     return f"'{value}'"
 
 
-def _config_with_hooks(base: str, hooks_dir: Path, events: tuple[str, ...]) -> str:
+_NATIVE_CONSENT_PATTERNS = (
+    ("rack.transition", "Bash(rack transition*)"),
+    ("wt.merge", "Bash(ai-hats wt merge*)"),
+    ("wt.discard", "Bash(ai-hats wt discard*)"),
+)
+
+
+def _native_consent_rules(
+    composition: CompositionPlan, hooks: dict[str, list[dict[str, str]]]
+) -> tuple[tuple[str, str], ...]:
+    """Static asks Kimi still honours when the inherited mode auto-approves tools."""
+    if not any(
+        Path(row["command"]).name == "safety_gate.py" for row in hooks.get("PreToolUse", ())
+    ):
+        return ()
+    declared = {hook.object for hook in composition.hooks.external if hook.app == "consent_gate"}
+    return tuple(row for row in _NATIVE_CONSENT_PATTERNS if row[0] in declared)
+
+
+def _with_native_consent(base: str, rules: tuple[tuple[str, str], ...]) -> str:
+    if not rules:
+        return base
+    blocks = [
+        f'[[permission.rules]]\ndecision = "ask"\npattern = {_toml_literal(pattern)}\n'
+        f'reason = "ai-hats consent_gate.{operation}"\n\n'
+        for operation, pattern in rules
+    ]
+    lines = base.splitlines(keepends=True)
+    first_table = next(
+        (index for index, line in enumerate(lines) if line.lstrip().startswith("[")), len(lines)
+    )
+    for index, line in enumerate(lines[:first_table]):
+        if line.partition("=")[0].strip() == "default_permission_mode":
+            lines[index] = 'default_permission_mode = "manual"\n'
+            break
+    else:
+        blocks.insert(0, 'default_permission_mode = "manual"\n\n')
+    prefix = "".join(lines[:first_table])
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    return prefix + "".join(blocks) + "".join(lines[first_table:])
+
+
+def _config_with_hooks(
+    base: str,
+    hooks_dir: Path,
+    events: tuple[str, ...],
+    consent_rules: tuple[tuple[str, str], ...] = (),
+) -> str:
+    base = _with_native_consent(base, consent_rules)
     blocks = []
     for event in events:
         command = str(hooks_dir / event)
@@ -147,7 +196,9 @@ def plan_session_home(
                 + "\n",
             )
         )
-        config = _config_with_hooks(base_config, hooks_dir, HOOK_SHIMS)
+        config = _config_with_hooks(
+            base_config, hooks_dir, HOOK_SHIMS, _native_consent_rules(composition, hooks)
+        )
     else:
         config = base_config.rstrip() + "\n"
     entries.append(describe_write_text(session_home / "config.toml", config))

@@ -8,6 +8,8 @@ import json
 import shutil
 from pathlib import Path
 
+from ai_hats.env import ENV_RUN_MODE, ENV_RUN_MODE_HITL
+from ai_hats_library.hooks import consent_ticket
 from ai_hats.surfaces.kimi.claude_hook_adapter import payload_drift_notes, to_claude_hook_calls
 from ai_hats.surfaces.kimi.hook_dispatcher import dispatch_hook
 
@@ -121,6 +123,131 @@ def test_hook_deny_exits_two_with_reason_on_stderr(tmp_path: Path, monkeypatch, 
     code = dispatch_hook("PreToolUse", stdin=io.StringIO(_payload("rm -rf /")))
     assert code == 2
     assert "no way" in capsys.readouterr().err
+
+
+def test_hitl_ticketed_ask_becomes_plain_ask_with_pending_ticket(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    cache = tmp_path / "cache"
+    _set_session_env(monkeypatch, cache)
+    monkeypatch.setenv(ENV_RUN_MODE, ENV_RUN_MODE_HITL)
+    command = "rack transition DEMO-1 execute"
+    argv = ["transition", "DEMO-1", "execute"]
+    nonce = consent_ticket.mint("DEMO-1", start=repo, argv=argv)
+    answer = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "consent",
+            "updatedInput": {"command": f"AI_HATS_CONSENT_TICKET={nonce} {command}"},
+        }
+    }
+    hook = _script(tmp_path / "ask.sh", f"printf '%s\\n' '{json.dumps(answer)}'\n")
+    _manifest(cache, hook)
+    payload = json.loads(_payload(command))
+    payload["cwd"] = str(repo)
+
+    code = dispatch_hook("PreToolUse", stdin=io.StringIO(json.dumps(payload)))
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    spoken = json.loads(captured.out)["hookSpecificOutput"]
+    assert spoken["permissionDecision"] == "ask"
+    assert "updatedInput" not in spoken
+    ticket = json.loads((consent_ticket.tickets_dir(repo) / f"{nonce}.json").read_text())
+    assert ticket["native"]["status"] == "pending"
+
+
+def test_ticketed_ask_is_refused_outside_hitl(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    cache = tmp_path / "cache"
+    _set_session_env(monkeypatch, cache)
+    monkeypatch.delenv(ENV_RUN_MODE, raising=False)
+    command = "rack transition DEMO-1 execute"
+    nonce = consent_ticket.mint("DEMO-1", start=repo)
+    answer = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "consent",
+            "updatedInput": {"command": f"AI_HATS_CONSENT_TICKET={nonce} {command}"},
+        }
+    }
+    hook = _script(tmp_path / "ask.sh", f"printf '%s\\n' '{json.dumps(answer)}'\n")
+    _manifest(cache, hook)
+    payload = json.loads(_payload(command))
+    payload["cwd"] = str(repo)
+
+    code = dispatch_hook("PreToolUse", stdin=io.StringIO(json.dumps(payload)))
+
+    assert code == 2
+    assert "cannot carry the consent" in capsys.readouterr().err
+    ticket = json.loads((consent_ticket.tickets_dir(repo) / f"{nonce}.json").read_text())
+    assert "native" not in ticket
+
+
+def test_permission_result_approves_matching_pending_ticket(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _set_session_env(monkeypatch, tmp_path / "cache")
+    command = "rack transition DEMO-1 execute"
+    argv = ["transition", "DEMO-1", "execute"]
+    nonce = consent_ticket.mint("DEMO-1", start=repo, argv=argv)
+    call = consent_ticket.NativeCall(
+        session_id="session_kimi-native",
+        tool_call_id="tool_x",
+        cwd=str(repo),
+        tool_input={"command": command},
+    )
+    consent_ticket.prepare_native(nonce, call, start=repo)
+    payload = {
+        "hook_event_name": "PermissionResult",
+        "session_id": call.session_id,
+        "tool_call_id": call.tool_call_id,
+        "cwd": call.cwd,
+        "tool_name": "Bash",
+        "tool_input": call.tool_input,
+        "decision": "approved",
+    }
+
+    code = dispatch_hook("PermissionResult", stdin=io.StringIO(json.dumps(payload)))
+
+    assert code == 0
+    assert consent_ticket.peek("DEMO-1", start=repo, argv=argv) is True
+
+
+def test_permission_result_with_another_input_does_not_approve(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _set_session_env(monkeypatch, tmp_path / "cache")
+    argv = ["transition", "DEMO-1", "execute"]
+    nonce = consent_ticket.mint("DEMO-1", start=repo, argv=argv)
+    call = consent_ticket.NativeCall(
+        session_id="session_kimi-native",
+        tool_call_id="tool_x",
+        cwd=str(repo),
+        tool_input={"command": "rack transition DEMO-1 execute"},
+    )
+    consent_ticket.prepare_native(nonce, call, start=repo)
+    payload = {
+        "session_id": call.session_id,
+        "tool_call_id": call.tool_call_id,
+        "cwd": call.cwd,
+        "tool_name": "Bash",
+        "tool_input": {"command": "rack transition DEMO-2 execute"},
+        "decision": "approved",
+    }
+
+    code = dispatch_hook("PermissionResult", stdin=io.StringIO(json.dumps(payload)))
+
+    assert code == 0
+    assert "no pending ticket matched" in capsys.readouterr().err
+    assert consent_ticket.peek("DEMO-1", start=repo, argv=argv) is False
 
 
 def test_missing_manifest_refuses_closed(tmp_path: Path, monkeypatch, capsys) -> None:

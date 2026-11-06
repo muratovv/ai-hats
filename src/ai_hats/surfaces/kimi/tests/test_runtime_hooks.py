@@ -28,7 +28,7 @@ _HOOKED_SKILL_MD = (
     "  runtime_hooks:\n"
     "    PreToolUse:\n"
     "      - matcher: Bash\n"
-    "        script: hooks/guard.sh\n"
+    "        script: hooks/safety_gate.py\n"
     "---\n"
     "guard\n"
 )
@@ -39,7 +39,7 @@ def _hooked_library(root: Path) -> Path:
     skill_dir = lib / "skills" / "guard"
     (skill_dir / "hooks").mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(_HOOKED_SKILL_MD)
-    script = skill_dir / "hooks" / "guard.sh"
+    script = skill_dir / "hooks" / "safety_gate.py"
     script.write_text("#!/usr/bin/env bash\nexit 0\n")
     script.chmod(0o755)
     role_dir = lib / "roles" / "test-role"
@@ -47,7 +47,22 @@ def _hooked_library(root: Path) -> Path:
     (role_dir / "config.yaml").write_text(
         "name: test-role\n"
         "priorities:\n  - Reliability\n"
-        "composition:\n  skills: [guard]\n"
+        "composition:\n"
+        "  skills: [guard]\n"
+        "  apps:\n"
+        "    consent_gate:\n"
+        "      rack.transition:\n"
+        "        - at: ['plan->execute']\n"
+        "          consent: true\n"
+        "      wt.merge:\n"
+        "        - at: [pre-merge]\n"
+        "          consent: true\n"
+        "      wt.discard:\n"
+        "        - at: [pre-discard]\n"
+        "          consent: true\n"
+        "      fs.remove:\n"
+        "        - at: [critical-path]\n"
+        "          consent: true\n"
         "injection: '## ROLE\nbody'\n"
     )
     return lib
@@ -62,7 +77,9 @@ def hooked_plan(tmp_path, monkeypatch):
     kimi_home = home / ".kimi-code"
     (kimi_home / "credentials").mkdir(parents=True)
     (kimi_home / "credentials" / "kimi-code-env-x.json").write_text("{}")
-    (kimi_home / "config.toml").write_text('default_model = "kimi-code/k3"\n')
+    (kimi_home / "config.toml").write_text(
+        'default_model = "kimi-code/k3"\ndefault_permission_mode = "yolo"\n'
+    )
     monkeypatch.setenv("KIMI_CODE_HOME", str(kimi_home))
     project = tmp_path / "proj"
     project.mkdir()
@@ -109,11 +126,33 @@ def test_plan_hooks_session_home_config(hooked_plan):
     parsed = tomllib.loads(content)
     assert parsed["default_model"] == "kimi-code/k3"
     hooks = parsed["hooks"]
-    assert [h["event"] for h in hooks] == ["PreToolUse", "PostToolUse"]
+    assert [h["event"] for h in hooks] == ["PreToolUse", "PostToolUse", "PermissionResult"]
     assert hooks[0]["command"] == str(root / "hooks" / "PreToolUse")
     # Derived, not pinned: the outer bound must always outlive the chain's own
     # budget, or kimi kills the dispatcher mid-chain and fails open.
     assert hooks[0]["timeout"] == int(surface_timeout())
+
+
+def test_role_consent_forces_manual_mode_and_native_ask_rules(hooked_plan):
+    kimi_home = Path(os.environ["KIMI_CODE_HOME"])
+    config = kimi_home / "config.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        + '[[permission.rules]]\ndecision = "allow"\npattern = "Bash"\n',
+        encoding="utf-8",
+    )
+
+    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    parsed = tomllib.loads(_written(plan)[root / "kimi-home" / "config.toml"].content)
+
+    assert parsed["default_permission_mode"] == "manual"
+    rules = parsed["permission"]["rules"]
+    assert [(rule["decision"], rule["pattern"]) for rule in rules[:3]] == [
+        ("ask", "Bash(rack transition*)"),
+        ("ask", "Bash(ai-hats wt merge*)"),
+        ("ask", "Bash(ai-hats wt discard*)"),
+    ]
+    assert (rules[3]["decision"], rules[3]["pattern"]) == ("allow", "Bash")
 
 
 def test_plan_session_home_tui_toml_snapshot(hooked_plan):

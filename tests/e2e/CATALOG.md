@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**373 of 373 files catalogued — 382 flows.**
+**374 of 374 files catalogued — 383 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -2262,6 +2262,20 @@ as a claim to check, not as evidence.
 
 - **expect** — the prompt never reaches the stub's argv (kimi has no positional); instead the wrap layer types it into the TUI over the PTY master — bracketed-paste blob, then a deferred Enter. A no-prompt run injects nothing (positive control).
 - **why** — kimi's CLI errors 'unknown command' on a positional; without the peel + injection, `ai-hats -p kimi "..."` silently failed to launch the prompt
+
+## `test_kimi_native_consent.py`
+
+*pins HATS-2139*
+
+- **flow** — a supervisor answering a native Kimi approval for plan -> execute
+- **cmds**
+
+  ```console
+  PreToolUse -> PermissionResult -> rack transition SBX-<id> execute
+  ```
+
+- **expect** — the real rack moves the real card once after approval; reject, missing result, and replay leave its persisted state untouched
+- **why** — the composed role, hook chain and command middleware must share one one-shot approval even though Kimi ignores updatedInput
 
 ## `test_launcher_contract_skew.py`
 
