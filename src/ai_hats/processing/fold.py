@@ -50,8 +50,15 @@ class Folded:
 _RANK = {ComponentLayer.BUILT_IN: 0, ComponentLayer.GLOBAL: 1, ComponentLayer.PROJECT: 2}
 
 
-def _refuse_foreign(referrer: ComponentLayer, entity: Entity, term: str) -> None:
-    """A file may name its own owner and owners below it, never one above."""
+def _refuse_foreign(
+    referrer: ComponentLayer,
+    entity: Entity,
+    term: str,
+    owners: tuple[ComponentLayer, ...],
+) -> None:
+    """Refuse a name that no owner at or below the referrer defines."""
+    if any(_RANK[owner] <= _RANK[referrer] for owner in owners):
+        return  # a higher copy of a name this owner also ships is last-wins
     target = entity.owner
     if _RANK[target] > _RANK[referrer]:
         raise ProcessingError(
@@ -98,7 +105,12 @@ def expand(program: Program, identity: str) -> tuple[Signed, ...]:
         for i, term in enumerate(expr.terms):
             entity = resolve_term(program.tree, term.name)
             if referrer is not None:
-                _refuse_foreign(referrer, entity, term.name)
+                _refuse_foreign(
+                    referrer,
+                    entity,
+                    term.name,
+                    program.owners.get(entity.name, (entity.owner,)),
+                )
             here_sign = sign * term.sign
             here_carrier = carrier if sign < 0 else declared_in
             index = i if top_index is None else top_index

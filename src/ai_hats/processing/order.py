@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ..provenance import ComponentLayer
 from .errors import ProcessingError
 from .expr import Expr, canonical
 from .names import Tree
@@ -32,6 +33,8 @@ class Program:
     overrides: tuple[Override, ...]
     #: The unnamed top-level expression.
     top: Expr
+    #: Every owner that defines the full name, lowest layer first.
+    owners: Mapping[str, tuple[ComponentLayer, ...]]
 
 
 def unnamed(*slots: Expr | None) -> Expr:
@@ -67,8 +70,10 @@ def program(
     top = unnamed(default, active, cli)
     bindings: dict[str, list[Binding]] = {}
     chosen: dict[str, tuple[int, Override]] = {}
+    owners: dict[str, list[ComponentLayer]] = {}
     for index, layer in enumerate(library.layers):
         for entity in layer.entities:
+            owners.setdefault(entity.name, []).append(entity.owner)
             if isinstance(entity, Composite):
                 bindings.setdefault(entity.name, []).append(Binding(index, entity))
             elif isinstance(entity, Override):
@@ -84,4 +89,5 @@ def program(
         bindings={name: tuple(rows) for name, rows in bindings.items()},
         overrides=overrides,
         top=top,
+        owners={name: tuple(rows) for name, rows in owners.items()},
     )
