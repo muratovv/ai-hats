@@ -2553,12 +2553,12 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer regenerates the candidate copy of the shipped library for the closure this slice commits, twice, and feeds the script a root it must refuse
+- **flow** — a maintainer regenerates the candidate copy of the whole shipped library, twice, and feeds the script a root it must refuse
 - **cmds**
 
   ```console
-  python scripts/migrate_experimental.py --root <copy> --only hypothesis-intake worker maintainer
-  python scripts/migrate_experimental.py --root <copy> --only hypothesis-intake worker maintainer
+  python scripts/migrate_experimental.py --root <copy>
+  python scripts/migrate_experimental.py --root <copy>
   python scripts/migrate_experimental.py --root <synthetic> --only oddball
   ```
 
