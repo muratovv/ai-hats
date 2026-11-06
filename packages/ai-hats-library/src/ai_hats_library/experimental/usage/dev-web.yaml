@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  dev-web::prompt + dev-web::priorities + trait-base + trait-agent
+  + trait-se-mindset + dev::web
+tags: [role, hitl]

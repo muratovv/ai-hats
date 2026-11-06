@@ -19,6 +19,8 @@ from .parse import Entity, Hook, parse_md, parse_skill, parse_yaml, place_payloa
 
 EXPERIMENTAL_DIRNAME = "experimental"
 _SKIPPED = frozenset({"__pycache__"})
+# Typeless until the move. A stray file outside these dirs still warns.
+_SILENT_PAYLOAD_DIRS = frozenset({"pipelines", "initial_injections"})
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,8 @@ def _walk(root: Root, diagnostics: list[Diagnostic]) -> tuple[Entity, ...]:
             else:
                 continue
             if entity is None:
+                if child.relative_to(root.path).parts[0] in _SILENT_PAYLOAD_DIRS:
+                    continue
                 diagnostics.append(
                     Diagnostic(
                         Level.WARN,

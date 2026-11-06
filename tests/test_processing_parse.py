@@ -80,6 +80,21 @@ def test_a_yaml_or_md_without_a_type_outside_a_skill_is_payload_with_a_warning(r
     assert warned == {"README.md", "manifest.yaml"}
 
 
+def test_pipelines_and_initial_injections_are_silent_payload(tmp_path: Path):
+    """Those two homes stay typeless until the move. A stray file still warns."""
+    root = tmp_path / "lib"
+    (root / "pipelines").mkdir(parents=True)
+    (root / "pipelines" / "init.yaml").write_text("name: init\nsteps: []\n")
+    (root / "initial_injections").mkdir()
+    (root / "initial_injections" / "wizard.md").write_text("hello\n")
+    (root / "notes.md").write_text("stray\n")
+    diagnostics: list[Diagnostic] = []
+    entities = _read(root, diagnostics)
+    assert entities == {}
+    warned = {str(d.where.relative_to(root)) for d in diagnostics if d.level is Level.WARN}
+    assert warned == {"notes.md"}
+
+
 @pytest.mark.parametrize(
     "rel, text, fragment",
     [

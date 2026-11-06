@@ -42,6 +42,11 @@ packages/ai-hats-library/src/ai_hats_library/core/skills/git-mastery/git_hooks/p
 packages/ai-hats-library/src/ai_hats_library/experimental/core/skills/git-mastery/SKILL.md
 packages/ai-hats-library/src/ai_hats_library/experimental/core/skills/git-mastery/git_hooks/pre-commit-privacy.sh
 
+# Derived copy of the shipped golang skills (scripts/migrate_experimental.py).
+# Example DSNs, example emails and the AWS docs sample key already live in
+# usage/skills/; the hook only sees them again because the copy is a new path.
+packages/ai-hats-library/src/ai_hats_library/experimental/usage/skills/golang-*
+
 # HATS-2059: kimi wire.jsonl fixtures for KimiParser, sanitized from spike
 # records (system prompt and tool snapshot replaced by placeholders, prompts
 # are the spike's own "echo" probes, cwd is /tmp) — transcript-shaped by

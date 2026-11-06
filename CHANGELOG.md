@@ -29,6 +29,7 @@ since the latest tag lives under **Unreleased** until the next release.
 
 - **`ai-hats -re maintainer` starts the candidate session** (HATS-2134). A lone word after `-re` is the expression, the same record as `ai-hats -re -- maintainer`. `-re` stays a flag, so `ai-hats -re dry-run maintainer` still runs the subcommand.
 - **The library floor follows the maintainer candidate** (HATS-1969). `ai-hats-library` 0.11.3. This package requires `ai-hats-library>=0.11.3`.
+- **The library floor follows the full candidate library** (HATS-2012). `ai-hats-library` 0.11.4. This package requires `ai-hats-library>=0.11.4`.
 
 ### Fixed
 

@@ -1,0 +1,8 @@
+schema_version: 1
+type: composite
+expr: >-
+  dev::go-core::prompt + golang-code-style + golang-naming
+  + golang-error-handling + golang-concurrency + golang-context
+  + golang-data-structures + golang-structs-interfaces + golang-safety
+  + golang-testing + golang-design-patterns + golang-modernize + golang-linter
+  + golang-project-layout + golang-dependency-management + golang-documentation

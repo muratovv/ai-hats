@@ -1,0 +1,5 @@
+schema_version: 1
+type: composite
+expr: >-
+  base-judge::prompt + rule_backlog_discipline + dev_rule_tool_call_hygiene
+  + tool-call-hygiene + request-supervisor + tool_call_hygiene_guard

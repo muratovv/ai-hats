@@ -1,0 +1,5 @@
+schema_version: 1
+type: composite
+expr: >-
+  test-agent::prompt + test-agent::priorities + trait-base + trait-agent
+tags: [role, hitl]

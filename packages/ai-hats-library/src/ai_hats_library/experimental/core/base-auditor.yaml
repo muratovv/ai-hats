@@ -1,0 +1,5 @@
+schema_version: 1
+type: composite
+expr: >-
+  base-auditor::prompt + dev_rule_tool_call_hygiene + tool-call-hygiene
+  + tool_call_hygiene_guard

@@ -1,0 +1,5 @@
+schema_version: 1
+type: composite
+expr: >-
+  trait-reflect-mode::prompt + review-hypothesis + review-proposal
+  + review-session

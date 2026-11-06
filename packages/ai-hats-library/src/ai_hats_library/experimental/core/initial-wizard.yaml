@@ -1,0 +1,7 @@
+schema_version: 1
+type: composite
+expr: >-
+  initial-wizard::prompt + initial-wizard::priorities + trait-base
+  + ai-hats-framework + dev_rule_tool_call_hygiene + requirements-interview
+  + go-trait-fit
+tags: [role, hitl]

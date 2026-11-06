@@ -1,0 +1,6 @@
+schema_version: 1
+type: composite
+expr: >-
+  dev::go-samber::prompt + golang-samber-lo + golang-samber-mo
+  + golang-samber-oops + golang-samber-hot + golang-samber-ro
+  + golang-popular-libraries
