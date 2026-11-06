@@ -10,6 +10,14 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Kimi asks natively for role-declared consent operations** (HATS-2139). An approval executes the exact protected command once, including in a session that inherits `yolo`; reject and replay stay closed. `ai-hats-library` 0.11.4 publishes the matching ticket lifecycle.
+
+### Changed
+
+- **The library floor follows native Kimi consent** (HATS-1969, HATS-2139). `ai-hats-library` 0.11.4. This package requires `ai-hats-library>=0.11.4`.
+
 ## [0.19.5] - 2026-11-05
 
 ### Added
