@@ -103,11 +103,14 @@ the install refusal.
 an unwrapped command — a loud refusal, not a silent hole.
 
 In a Kimi HITL session the gate uses the native approval for the original
-command. Its one-shot ticket authorizes one top-level call: both **Approve
-once** and **Approve for this session** confirm only the current protected
-call, so a repeat needs another approval. The person's `consent <type>
-<minutes>` command remains a separate timed-grant channel. Headless Kimi does
-not acquire a native approval channel.
+command. A role with ticketed command consent gets a session-local `manual`
+permission mode even when the inherited config says `yolo`; otherwise Kimi can
+auto-approve the call before its `PermissionResult` exists. The global config
+is not changed. The one-shot ticket authorizes one top-level call: both
+**Approve once** and **Approve for this session** confirm only the current
+protected call, so a repeat needs another approval. The person's `consent
+<type> <minutes>` command remains a separate timed-grant channel. Headless Kimi
+does not acquire a native approval channel.
 
 **First-turn prompt.** `ai-hats "prompt"` hands the bare positional to the
 harness's own argv on `claude` and `codex`, which accept one. `kimi`'s CLI has

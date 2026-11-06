@@ -412,6 +412,12 @@ def _valid_native_ticket(task_id: str | None, *, start: Path | None, argv):
             status = native.get("status")
             if status not in ("pending", "approved"):
                 continue
+            if (
+                (task_id is not None and data.get("task_id") != task_id)
+                or data.get("session_id") != _session()
+                or data.get("command") != command_key(argv)
+            ):
+                continue
             valid = _valid_ticket(task_id, start=start, nonce=path.stem, argv=argv)
             if valid is None:
                 continue

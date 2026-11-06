@@ -266,6 +266,28 @@ def test_an_approved_native_ticket_is_spent_once(repo):
     assert ct.consume("HATS-1", start=repo, argv=_A) is False
 
 
+def test_native_lookup_ignores_foreign_sessions_without_spam(repo, capsys):
+    foreign = ct.mint("HATS-1", start=repo, argv=_A)
+    call = _native_call(repo)
+    ct.prepare_native(foreign, call, start=repo)
+    foreign_path = ct.tickets_dir(repo) / f"{foreign}.json"
+    data = json.loads(foreign_path.read_text(encoding="utf-8"))
+    data["session_id"] = "another-session"
+    foreign_path.write_text(json.dumps(data), encoding="utf-8")
+    current_call = ct.NativeCall(
+        session_id="kimi-session-2",
+        tool_call_id="tool-2",
+        cwd=call.cwd,
+        tool_input=call.tool_input,
+    )
+    nonce = ct.mint("HATS-1", start=repo, argv=_A)
+    ct.prepare_native(nonce, current_call, start=repo)
+    ct.record_native_result(current_call, "approved", start=repo)
+
+    assert ct.consume("HATS-1", start=repo, argv=_A) is True
+    assert "another session" not in capsys.readouterr().err
+
+
 def test_native_lookup_waits_for_the_permission_result(repo):
     import threading
 
