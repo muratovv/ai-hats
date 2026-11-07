@@ -52,7 +52,7 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
     assert {b["name"] for b in named} == {"PRIORITIES", "RULES"}
 
     skills = composition["skills"]
-    assert [s["name"] for s in skills] == ["skills::safety-guard"]
+    assert [s["name"] for s in skills] == ["skills::safety-guard", "skills::consent-policy"]
     assert skills[0]["path"].endswith("/experimental/core/skills/safety-guard")
     assert len(skills[0]["content_digest"]) == 64
     runtime = composition["hooks"]["runtime"]
@@ -64,6 +64,7 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
     assert brought["trait-base"] == "hypothesis-intake"
     assert brought["worker"] == "hypothesis-intake + worker"
     assert brought["skills::safety-guard"] == "trait-base"
+    assert brought["skills::consent-policy"] == "trait-base"
     assert record["notes"] == [], "a clean expression over the shipped copy warns about nothing"
 
 

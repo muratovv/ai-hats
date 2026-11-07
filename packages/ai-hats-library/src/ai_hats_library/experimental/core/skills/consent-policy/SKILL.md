@@ -4,10 +4,10 @@ description: >-
   What a consent-gated command waits on. Use when a command stops for
   supervisor approval, or before a move the role gates: a transition into
   execute or done, a worktree merge or discard, or a critical-path removal.
+license: MIT
 ai_hats:
   schema_version: 1
   type: skill
-license: MIT
 ---
 
 # Consent policy
@@ -19,8 +19,8 @@ they do not restate it.
 
 The gate and the window it opens. A shared-state question (`git push`, a
 pull request, an issue comment, a release) belongs to **safety-guard** and
-**git-mastery**. A role that declares no consent point does not carry this
-skill.
+**git-mastery**. A role that declares no `apps.consent_gate` point does not
+carry this skill.
 
 ## When the command stops
 
