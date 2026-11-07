@@ -115,10 +115,8 @@ rack transition PROJ-042 --state done --force --reason "shipped on master"
 `--force` relaxes the FSM **arrow**, never the question. Nothing added to
 the command line turns it off. `plan → execute` and every road into `done`
 wait for the supervisor, the forced close included. Run the transition bare.
-If the tool stops, its message is the whole instruction: say so and stop. A
-sentence in the chat is not a grant. The supervisor opens the move by typing
-`consent <type> <minutes>`. An open grant window pays for later moves of that
-type in silence.
+When this role carries `consent-policy`, a stop on that command is
+`consent-policy` § "When the command stops".
 
 ### Hypotheses & proposals — the `rack hyp` / `rack proposal` groups
 

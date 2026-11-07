@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 from ai_hats_library.hooks.consent_gate import Outcome, Verdict
-from ai_hats_library.hooks.consent_gate.issue import DEFAULT_WINDOW_MINUTES
 
 from ai_hats.consent_wrapper import (
     CONFIG_ENV,
@@ -139,7 +138,7 @@ def test_declared_rack_transition_refuses_before_spawn(tmp_path: Path):
     assert spawned == []
 
 
-def test_refusal_names_executable_consent_operation(tmp_path: Path, capsys):
+def test_refusal_does_not_name_a_command(tmp_path: Path, capsys):
     config = WrapperConfig(
         project_dir=tmp_path,
         originals={"rack": "/original/rack"},
@@ -159,7 +158,8 @@ def test_refusal_names_executable_consent_operation(tmp_path: Path, capsys):
 
     assert exit_code == 2
     stderr = capsys.readouterr().err
-    assert f"consent rack.transition {DEFAULT_WINDOW_MINUTES}" in stderr
+    assert "consent-policy" in stderr
+    assert "consent rack.transition" not in stderr
     assert "consent execute" not in stderr
     assert "Stop." in stderr
     assert "AI_HATS_" not in stderr
