@@ -133,5 +133,6 @@ def test_rack_cutover_flow(shared_launcher, tmp_path):
     assert done.returncode == 2, "the road into master with nobody asked must refuse"
     combined = done.stdout + done.stderr
     assert "requires supervisor approval" in combined, combined
-    assert "consent rack.transition" in combined, combined
+    assert "consent-policy" in combined, combined
+    assert "consent rack.transition" not in combined, combined
     assert "Traceback" not in done.stderr, "the consent refusal must be typed (C1, HATS-1019)"

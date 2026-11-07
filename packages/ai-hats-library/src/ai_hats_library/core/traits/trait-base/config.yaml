@@ -9,6 +9,7 @@ composition:
     # hooks. Their wiring became composition-gated when they stopped being
     # package-copied, so universal coverage needs a universal trait.
     - safety-guard
+    - consent-policy  # this trait declares consent_gate
   # the gate above asks about a critical-path rm only where this is declared (ADR-0039 D4).
   apps:
     consent_gate:

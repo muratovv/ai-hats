@@ -15,7 +15,6 @@ from ai_hats_core.layout import ProjectLayout
 from typing import TYPE_CHECKING
 
 from ai_hats_library.hooks.consent_gate import Operation, Outcome, Verdict, operations
-from ai_hats_library.hooks.consent_gate.issue import DEFAULT_WINDOW_MINUTES
 
 from .session_identity import IDENTITY_ENV_KEYS
 
@@ -221,8 +220,8 @@ def _record_legacy(flag: str, operation: Operation, project_dir: Path) -> bool:
     )
 
 
-def _refusal_line(answer: Verdict, operation: Operation) -> str:
-    """One sentence for a non-grant. ``NO_AGENT`` has no store, so it names no grant command."""
+def _refusal_line(answer: Verdict, _operation: Operation) -> str:
+    """One sentence for a non-grant. Neither branch names a command."""
     detail = answer.reason or "no live authorization covers this operation"
     if answer.outcome is Outcome.NO_AGENT:
         names = ", ".join(IDENTITY_ENV_KEYS)
@@ -232,9 +231,7 @@ def _refusal_line(answer: Verdict, operation: Operation) -> str:
         )
     return (
         f"consent: this command did not run; requires supervisor approval; {detail}. "
-        "Stop. A reply in chat does not open it, and neither does a flag or another "
-        f"binary. The supervisor types `consent {operation.type} "
-        f"{DEFAULT_WINDOW_MINUTES}` in this session."
+        "Stop. Follow skill consent-policy."
     )
 
 

@@ -812,8 +812,8 @@ def _refuse_instead(verdict: ChainVerdict) -> ChainVerdict:
         decision=ChainDecision.DENY,
         reason=(
             f"{verdict.reason or 'this call needs explicit consent'}; "
-            "this surface cannot carry the consent this gate asked for, "
-            "so grant it outside this tool call and retry"
+            "this surface cannot carry the consent this gate asked for. "
+            "Stop. Follow skill consent-policy."
         ),
         # The rewrite went with the question; keeping it would hand the surface
         # an input nobody approved.

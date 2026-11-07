@@ -71,8 +71,9 @@ Isolated development using git worktrees. Each task gets its own working copy �
 3. **Finish** → hand off for review; the merge is review-gated.
    In an interactive session, the external consent wrapper turns the canonical
    `rack transition … done` or direct `ai-hats wt merge` command into a
-   supervisor question. The agent never exports an acknowledgement flag and
-   never grants itself consent. The canonical close:
+   supervisor question. Where this role carries `consent-policy`, that skill
+   owns the question: `consent-policy` § "When the command stops".
+   The canonical close:
    ```
    cd <project-dir>
    rack transition <id> review    # then STOP — supervisor reviews the diff

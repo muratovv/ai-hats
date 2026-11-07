@@ -195,7 +195,7 @@ def test_pretooluse_ask_cancels_without_applying_updated_input(
         "cancel": True,
         "errorMessage": (
             "consent required; this surface cannot carry the consent this gate "
-            "asked for, so grant it outside this tool call and retry"
+            "asked for. Stop. Follow skill consent-policy."
         ),
     }
 

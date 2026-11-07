@@ -8,9 +8,8 @@ shell escape with no completion and no hints:
     consent all 30               the same, 30 minutes
     consent rack.transition 30   one operation type
 
-Run by the agent instead of the human it is not a hole: PreToolUse fires on the
-agent's commands and not on a person's `!` escape, so the agent's attempt turns
-into the question it was going to have to ask anyway (D12).
+This process writes a grant for the session it finds and does not ask anyone.
+The agent-facing policy is skill consent-policy.
 """  # comment-length: allow — the grammar has no other home the typist will read
 
 from __future__ import annotations
