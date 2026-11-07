@@ -137,6 +137,30 @@ def test_a_user_file_may_not_name_a_project_component(tmp_path: Path):
         )
 
 
+def test_a_user_override_may_name_a_component_the_user_also_ships(tmp_path: Path):
+    """A project copy of the same name does not make the user's own reference foreign."""
+    project = write_root(
+        tmp_path / "project",
+        {
+            "role.yaml": "schema_version: 1\ntype: composite\nexpr: base\n",
+            "base.md": _prompt("BASE"),
+            "secret.md": _prompt("PROJECT"),
+        },
+    )
+    user = write_root(
+        tmp_path / "user",
+        {
+            "secret.md": _prompt("USER"),
+            "arm.yaml": 'schema_version: 1\ntype: override\napply: "^role$"\nexpr: "+ secret"\n',
+        },
+    )
+    folded = _fold(
+        [Root(user, owner=ComponentLayer.GLOBAL), Root(project, owner=ComponentLayer.PROJECT)],
+        "role",
+    )
+    assert "secret" in folded.members
+
+
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True)
 
