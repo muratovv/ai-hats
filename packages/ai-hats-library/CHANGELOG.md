@@ -7,6 +7,7 @@ on the library **format schema** (see README § Versioning).
 
 - **Native Kimi approvals consume consent tickets** (HATS-2139). The ticket lifecycle binds the native session and tool call to the exact argv and approves one execution; foreign-session candidates stay silent.
 - **The whole shipped library is in the candidate copy** (HATS-2012). `experimental/` now carries every role and trait, plus the pipelines and initial injections. 0.11.3 was already on PyPI without those files, so the same version would have served the wheel that lacks them.
+- **A gated stop points at consent-policy** (HATS-2141). The refusal names this skill and no grant command. A chat reply is not the window. The candidate copy is regenerated from the stable text, so `-re` carries the same skill.
 
 ## 0.11.3
 

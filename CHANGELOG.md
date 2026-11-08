@@ -10,8 +10,13 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+## [0.19.6] - 2026-11-08
+
 ### Fixed
 
+- **Grok refreshes an expired access token before launch** (HATS-2144). When the persistent `auth.json` is already expired and the identity provider still accepts the refresh token, the new access token is written there and the session starts. A refused refresh leaves the file untouched and raises before grok starts.
+- **A consent refusal names no grant command** (HATS-2141). The line says the command did not run and to follow skill `consent-policy`. It no longer prints `consent <type> <minutes>`, which is the command an agent ran after a chat reply.
+- **A global file may name a component the user also ships** (HATS-2142). A project copy of the same name used to make that reference look foreign (`owned by project`). The name is allowed when a global or built-in owner also defines it, and the project copy stays last-wins. A name that exists only in the project is still refused.
 - **Kimi asks natively for role-declared consent operations** (HATS-2139). An approval executes the exact protected command once, including in a session that inherits `yolo`; reject and replay stay closed. `ai-hats-library` 0.11.4 publishes the matching ticket lifecycle.
 
 ### Changed
@@ -3037,7 +3042,8 @@ were maintained in a private repository and documented in commit
 messages rather than this changelog. The Unreleased section above is
 where the public changelog history starts.
 
-[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.19.5...HEAD
+[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.19.6...HEAD
+[0.19.6]: https://github.com/muratovv/ai-hats/compare/v0.19.5...v0.19.6
 [0.19.5]: https://github.com/muratovv/ai-hats/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/muratovv/ai-hats/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/muratovv/ai-hats/compare/v0.19.2...v0.19.3
