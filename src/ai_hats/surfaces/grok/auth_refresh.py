@@ -46,12 +46,12 @@ def refresh_expired_auth(
         raise AuthRefreshRefused("grok token refresh did not finish") from exc
 
 
-def discover_document(url: str) -> Mapping[str, object]:
+def discover_document(url: str, *, opener=None) -> Mapping[str, object]:
     """GET an OIDC discovery document. No retry."""
-    return _https_json(url, data=None, headers={"Accept": "application/json"})
+    return _https_json(url, data=None, headers={"Accept": "application/json"}, opener=opener)
 
 
-def post_form(url: str, form: Mapping[str, str]) -> Mapping[str, object]:
+def post_form(url: str, form: Mapping[str, str], *, opener=None) -> Mapping[str, object]:
     """POST a form body once. An error document comes back as the mapping."""
     data = urllib.parse.urlencode(form).encode("utf-8")
     return _https_json(
@@ -61,6 +61,7 @@ def post_form(url: str, form: Mapping[str, str]) -> Mapping[str, object]:
             "Accept": "application/json",
             "Content-Type": "application/x-www-form-urlencoded",
         },
+        opener=opener,
     )
 
 
@@ -221,14 +222,16 @@ class _HttpsRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _https_json(url: str, *, data: bytes | None, headers: dict[str, str]) -> Mapping[str, object]:
+def _https_json(
+    url: str, *, data: bytes | None, headers: dict[str, str], opener=None
+) -> Mapping[str, object]:
     if not url.startswith("https://"):
         raise AuthRefreshRefused("grok token refresh refused: token endpoint is not https")
     request = urllib.request.Request(url, data=data, headers=headers)  # noqa: S310 https only
+    if opener is None:
+        opener = urllib.request.build_opener(_HttpsRedirect)  # noqa: S310 https only
     try:
-        with urllib.request.build_opener(_HttpsRedirect).open(  # noqa: S310 https only
-            request, timeout=_TIMEOUT_S
-        ) as response:
+        with opener.open(request, timeout=_TIMEOUT_S) as response:
             return _object_or_refuse(response.read(_BODY_CAP))
     except urllib.error.HTTPError as exc:
         try:

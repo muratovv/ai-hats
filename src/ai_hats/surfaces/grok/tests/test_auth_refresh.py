@@ -6,21 +6,18 @@ import io
 import json
 import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from ai_hats.surfaces.grok import auth_refresh
 from ai_hats.surfaces.grok.auth_refresh import (
     AuthRefreshRefused,
     post_form,
     refresh_expired_auth,
 )
 from ai_hats.surfaces.grok.provider import GrokSurface
-from ai_hats.surfaces.grok.runtime_hooks import bind_session_store
 from ai_hats.surfaces.plan import LaunchFlags
 
 _NOW = datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)
@@ -263,34 +260,47 @@ def _plant(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Path]:
     return session, work, persistent
 
 
+def _discover(url: str) -> dict:
+    return {"token_endpoint": "https://idp.example/oauth/token"}
+
+
+def _prior(real: Path, work: Path) -> Path:
+    encoded = urllib.parse.quote(str(work.resolve()), safe="")
+    remote = real / "sessions" / encoded / "prior"
+    remote.mkdir(parents=True)
+    (remote / "updates.jsonl").write_text("kept\n")
+    return session_link(work, encoded)
+
+
+def session_link(work: Path, encoded: str | None = None) -> Path:
+    if encoded is None:
+        encoded = urllib.parse.quote(str(work.resolve()), safe="")
+    return Path("sessions") / encoded / "prior"
+
+
 def test_prepare_launch_exchanges_before_binding_the_session_store(
     tmp_path: Path, monkeypatch
 ) -> None:
     session, work, persistent = _plant(tmp_path, monkeypatch)
-    order: list[str] = []
-
-    def discover(url: str) -> dict:
-        return {"token_endpoint": "https://idp.example/oauth/token"}
+    link = session / _prior(persistent.parent, work)
+    posted: list[bool] = []
 
     def post(url: str, form: dict[str, str]) -> dict:
-        order.append("post")
+        assert not link.exists()
+        posted.append(True)
         return {"access_token": "new-access", "expires_in": 21600, "refresh_token": "new-refresh"}
-
-    def bind(*args, **kwargs):
-        order.append("bind")
-        return bind_session_store(*args, **kwargs)
-
-    monkeypatch.setattr(auth_refresh, "discover_document", discover)
-    monkeypatch.setattr(auth_refresh, "post_form", post)
-    monkeypatch.setattr("ai_hats.surfaces.grok.runtime_hooks.bind_session_store", bind)
 
     GrokSurface().prepare_launch(
         SimpleNamespace(env={"GROK_HOME": str(session)}),
         _flags(session),
         layout=SimpleNamespace(cwd=work),
+        post=post,
+        discover=_discover,
+        now=_NOW,
     )
 
-    assert order.index("post") < order.index("bind")
+    assert posted == [True]
+    assert link.joinpath("updates.jsonl").read_text() == "kept\n"
     assert json.loads(persistent.read_text())[_RECORD]["key"] == "new-access"
     assert (session / "auth.json").is_symlink()
 
@@ -304,17 +314,13 @@ def test_an_api_key_in_the_launch_env_sends_nothing(tmp_path: Path, monkeypatch)
         posts.append(url)
         return {"access_token": "new-access", "expires_in": 21600}
 
-    monkeypatch.setattr(auth_refresh, "post_form", post)
-    monkeypatch.setattr(
-        auth_refresh,
-        "discover_document",
-        lambda url: {"token_endpoint": "https://idp.example/oauth/token"},
-    )
-
     GrokSurface().prepare_launch(
         SimpleNamespace(env={"GROK_HOME": str(session), "XAI_API_KEY": "present"}),
         _flags(session),
         layout=SimpleNamespace(cwd=work),
+        post=post,
+        discover=_discover,
+        now=_NOW,
     )
 
     assert posts == []
@@ -324,31 +330,25 @@ def test_an_api_key_in_the_launch_env_sends_nothing(tmp_path: Path, monkeypatch)
 def test_a_refusal_at_launch_leaves_the_file_and_stops(tmp_path: Path, monkeypatch) -> None:
     session, work, persistent = _plant(tmp_path, monkeypatch)
     before = persistent.read_bytes()
-    order: list[str] = []
+    link = session / _prior(persistent.parent, work)
+    posted: list[bool] = []
 
     def post(url: str, form: dict[str, str]) -> dict:
-        order.append("post")
+        posted.append(True)
         return {"error": "invalid_grant"}
-
-    def bind(*args, **kwargs):
-        order.append("bind")
-
-    monkeypatch.setattr(auth_refresh, "post_form", post)
-    monkeypatch.setattr(
-        auth_refresh,
-        "discover_document",
-        lambda url: {"token_endpoint": "https://idp.example/oauth/token"},
-    )
-    monkeypatch.setattr("ai_hats.surfaces.grok.runtime_hooks.bind_session_store", bind)
 
     with pytest.raises(AuthRefreshRefused, match="invalid_grant"):
         GrokSurface().prepare_launch(
             SimpleNamespace(env={"GROK_HOME": str(session)}),
             _flags(session),
             layout=SimpleNamespace(cwd=work),
+            post=post,
+            discover=_discover,
+            now=_NOW,
         )
 
-    assert order == ["post"]
+    assert posted == [True]
+    assert not link.exists()
     assert persistent.read_bytes() == before
     assert (session / "auth.json").is_symlink()
 
@@ -367,7 +367,7 @@ class _Body:
         return False
 
 
-def test_post_form_sends_one_urlencoded_request(monkeypatch) -> None:
+def test_post_form_sends_one_urlencoded_request() -> None:
     captured: dict = {}
     rotated = "rt-value"
 
@@ -379,11 +379,10 @@ def test_post_form_sends_one_urlencoded_request(monkeypatch) -> None:
             captured["content_type"] = request.get_header("Content-type")
             return _Body(b'{"access_token":"a","expires_in":60}')
 
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *_args, **_kwargs: _Opener())
-
     body = post_form(
         "https://idp.example/oauth/token",
         {"grant_type": "refresh_token", "refresh_token": rotated, "client_id": _CLIENT},
+        opener=_Opener(),
     )
 
     assert body == {"access_token": "a", "expires_in": 60}
@@ -398,7 +397,7 @@ def test_post_form_sends_one_urlencoded_request(monkeypatch) -> None:
     )
 
 
-def test_post_form_returns_an_oauth_error_body(monkeypatch) -> None:
+def test_post_form_returns_an_oauth_error_body() -> None:
     class _Opener:
         def open(self, request, timeout):
             raise urllib.error.HTTPError(
@@ -409,20 +408,21 @@ def test_post_form_returns_an_oauth_error_body(monkeypatch) -> None:
                 fp=io.BytesIO(b'{"error":"invalid_grant"}'),
             )
 
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *_args, **_kwargs: _Opener())
-
     assert post_form(
         "https://idp.example/oauth/token",
         {"grant_type": "refresh_token", "client_id": _CLIENT},
+        opener=_Opener(),
     ) == {"error": "invalid_grant"}
 
 
-def test_post_form_refuses_a_cleartext_endpoint(monkeypatch) -> None:
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("opener built")),
-    )
+def test_post_form_refuses_a_cleartext_endpoint() -> None:
+    class _Opener:
+        def open(self, request, timeout):
+            raise AssertionError("opened a cleartext endpoint")
 
     with pytest.raises(AuthRefreshRefused, match="not https"):
-        post_form("http://idp.example/oauth/token", {"grant_type": "refresh_token"})
+        post_form(
+            "http://idp.example/oauth/token",
+            {"grant_type": "refresh_token"},
+            opener=_Opener(),
+        )

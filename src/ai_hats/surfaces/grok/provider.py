@@ -288,6 +288,9 @@ class GrokSurface(Surface):
         flags: "LaunchFlags",
         *,
         layout: ProjectLayout,
+        post=None,
+        discover=None,
+        now: datetime | None = None,
     ) -> None:
         """Link transcripts already in the real home. A fresh directory needs a uuid."""
         from . import auth_refresh
@@ -297,11 +300,12 @@ class GrokSurface(Surface):
         if not home:
             return
         if not _grok_api_key(plan):
+            # Callers pass a transport; the default is the live IdP.
             auth_refresh.refresh_expired_auth(
                 Path(home),
-                auth_refresh.post_form,
-                now=datetime.now(timezone.utc),
-                discover=auth_refresh.discover_document,
+                auth_refresh.post_form if post is None else post,
+                now=datetime.now(timezone.utc) if now is None else now,
+                discover=auth_refresh.discover_document if discover is None else discover,
             )
         session_id = flags.provider_session_id or ""
         known = _is_uuid(session_id)
