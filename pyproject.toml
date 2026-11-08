@@ -225,6 +225,7 @@ testpaths = [
     "src/ai_hats/surfaces/cline/tests",
     "src/ai_hats/surfaces/codex/tests",
     "src/ai_hats/surfaces/opencode/tests",
+    "src/ai_hats/surfaces/grok/tests",
 ]
 # HATS-1624: a passing e2e test's tmp_path holds a real venv, and one measured
 # run held 1172 of them (27.8 GB). Reaped per test, so a green run leaves

@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ai_hats_core.layout import ProjectLayout
@@ -52,6 +53,11 @@ def _is_uuid(value: str) -> bool:
 
 def _is_resume(args: Sequence[str]) -> bool:
     return any(str(arg).partition("=")[0] in _RESUME_FLAGS for arg in args)
+
+
+def _grok_api_key(plan) -> str:
+    """A key already in the launch environment. The child never needs a refresh."""
+    return plan.env.get("XAI_API_KEY") or os.environ.get("XAI_API_KEY") or ""
 
 
 def _readiness_findings(
@@ -284,11 +290,19 @@ class GrokSurface(Surface):
         layout: ProjectLayout,
     ) -> None:
         """Link transcripts already in the real home. A fresh directory needs a uuid."""
+        from . import auth_refresh
         from .runtime_hooks import bind_session_store
 
         home = plan.env.get(GROK_HOME_ENV)
         if not home:
             return
+        if not _grok_api_key(plan):
+            auth_refresh.refresh_expired_auth(
+                Path(home),
+                auth_refresh.post_form,
+                now=datetime.now(timezone.utc),
+                discover=auth_refresh.discover_document,
+            )
         session_id = flags.provider_session_id or ""
         known = _is_uuid(session_id)
         resume = _is_resume(flags.extra_args)
