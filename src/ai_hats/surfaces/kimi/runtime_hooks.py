@@ -80,7 +80,7 @@ _NATIVE_CONSENT_PATTERNS = (
 def _native_consent_rules(
     composition: CompositionPlan, hooks: dict[str, list[dict[str, str]]]
 ) -> tuple[tuple[str, str], ...]:
-    """Static asks Kimi still honours when the inherited mode auto-approves tools."""
+    """Static asks for modes where Kimi honours interactive tool approvals."""
     if not any(
         Path(row["command"]).name == "safety_gate.py" for row in hooks.get("PreToolUse", ())
     ):
@@ -101,12 +101,6 @@ def _with_native_consent(base: str, rules: tuple[tuple[str, str], ...]) -> str:
     first_table = next(
         (index for index, line in enumerate(lines) if line.lstrip().startswith("[")), len(lines)
     )
-    for index, line in enumerate(lines[:first_table]):
-        if line.partition("=")[0].strip() == "default_permission_mode":
-            lines[index] = 'default_permission_mode = "manual"\n'
-            break
-    else:
-        blocks.insert(0, 'default_permission_mode = "manual"\n\n')
     prefix = "".join(lines[:first_table])
     if prefix and not prefix.endswith("\n"):
         prefix += "\n"

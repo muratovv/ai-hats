@@ -133,7 +133,7 @@ def test_plan_hooks_session_home_config(hooked_plan):
     assert hooks[0]["timeout"] == int(surface_timeout())
 
 
-def test_role_consent_forces_manual_mode_and_native_ask_rules(hooked_plan):
+def test_role_consent_preserves_yolo_mode_and_adds_native_ask_rules(hooked_plan):
     kimi_home = Path(os.environ["KIMI_CODE_HOME"])
     config = kimi_home / "config.toml"
     config.write_text(
@@ -145,7 +145,7 @@ def test_role_consent_forces_manual_mode_and_native_ask_rules(hooked_plan):
     plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
     parsed = tomllib.loads(_written(plan)[root / "kimi-home" / "config.toml"].content)
 
-    assert parsed["default_permission_mode"] == "manual"
+    assert parsed["default_permission_mode"] == "yolo"
     rules = parsed["permission"]["rules"]
     assert [(rule["decision"], rule["pattern"]) for rule in rules[:3]] == [
         ("ask", "Bash(rack transition*)"),
