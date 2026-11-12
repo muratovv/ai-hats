@@ -16,6 +16,7 @@ import pytest
 from ai_hats.env import ENV_LIBRARY_DIR
 from ai_hats.fs_digest import dir_digest
 from ai_hats.library_clone import place_tree
+from ai_hats.materialization import WriteKind
 from ai_hats.processing import Root, compose
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
@@ -183,6 +184,11 @@ def test_a_re_session_publishes_the_folded_leaves(tmp_path: Path):
     catalog = session / "library"
     assert plan.env["AI_HATS_LIBRARY_DIR"] == str(catalog)
     assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
+    trees = [entry for entry in plan.entries if entry.kind is WriteKind.COPY_TREE]
+    mirror_trees = [entry for entry in trees if "plugin" in entry.target.parts]
+    catalog_trees = [entry for entry in trees if entry.target.is_relative_to(catalog)]
+    assert mirror_trees and all(not entry.clone for entry in mirror_trees)
+    assert catalog_trees and all(entry.clone for entry in catalog_trees)
     apply(plan)
     assert (catalog / "skills" / "guard" / "SKILL.md").read_bytes() == (
         root / "skills" / "guard" / "SKILL.md"
@@ -335,30 +341,6 @@ def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: s
     )
     assert ENV_LIBRARY_DIR not in r_plan.env
     assert not any(entry.clone for entry in r_plan.entries)
-
-
-def test_the_skill_mirror_does_not_use_the_catalog_clone(tmp_path: Path, monkeypatch):
-    calls: list[Path] = []
-    real = place_tree
-
-    def spy(source: Path, target: Path) -> str:
-        calls.append(target)
-        return real(source, target)
-
-    monkeypatch.setattr("ai_hats.library_clone.place_tree", spy)
-    root = _library(tmp_path / "lib")
-    session = tmp_path / "session"
-    apply(
-        _session_plan(
-            tmp_path,
-            compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[]),
-            session,
-            hooks=False,
-        )
-    )
-    assert calls
-    assert all("library" in path.parts for path in calls)
-    assert not any("plugin" in path.parts for path in calls)
 
 
 def test_folded_leaves_become_library_artifacts_and_the_composite_does_not(tmp_path: Path):
