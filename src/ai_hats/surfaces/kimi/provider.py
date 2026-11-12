@@ -208,6 +208,9 @@ class KimiSurface(Surface):
         if mode is RunMode.HITL:
             env[ENV_RUN_MODE] = ENV_RUN_MODE_HITL
         env.update(self.get_env(root, layout))
+        from ..mirror import publish_library
+
+        publish_library(composition, root, entries, env)
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,

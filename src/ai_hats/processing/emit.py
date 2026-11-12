@@ -51,9 +51,7 @@ def emit(
                     on_path=entity.on_path,
                 )
             )
-            library.append(
-                _artifact(entity, directory=True, content_digest=entity.content_digest)
-            )
+            library.append(_artifact(entity, directory=True, content_digest=entity.content_digest))
         elif isinstance(entity, Hook):
             library.append(_file_artifact(entity))
         elif isinstance(entity, PromptEntity):

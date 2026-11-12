@@ -60,7 +60,7 @@ def _feed(h, value: object, *, top: bool = False) -> None:
     elif isinstance(value, MaterializationEntry):
         # By its own digest, like any child: the bytes of a private entry stay
         # out of every hash, as they stay out of every record.
-        for name in ("kind", "target", "source", "private", "escape"):
+        for name in ("kind", "target", "source", "private", "escape", "clone"):
             h.update(name.encode() + b"=")
             _feed(h, getattr(value, name))
         h.update(b"digest=")
@@ -708,8 +708,21 @@ def _write_text(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEnt
 
 
 def _copy_file(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEntry:
-    payload = cast(Path, entry.source).read_bytes()
+    source = cast(Path, entry.source)
+    if entry.clone and not entry.private:
+        from ..library_clone import place_file
+
+        before = _regular_bytes(entry.target)
+        place_file(source, entry.target)
+        return _did(entry, _regular_bytes(entry.target) != before)
+    payload = source.read_bytes()
     return _did(entry, _put_bytes(entry.target, payload, private=entry.private))
+
+
+def _regular_bytes(path: Path) -> bytes | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path.read_bytes()
 
 
 def _write_executable(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEntry:
@@ -728,6 +741,14 @@ def _copy_tree(entry: MaterializationEntry, shadowed: set[Path]) -> AppliedEntry
     """Sync ``source`` onto ``target`` the way ``copytree`` would have written
     it: every directory, links followed, and nothing else left behind."""
     source, target = cast(Path, entry.source), entry.target
+    if entry.clone:
+        from ..library_clone import place_tree
+
+        before = dir_digest(target) if target.is_dir() and not target.is_symlink() else None
+        place_tree(source, target)
+        files = sum(1 for path in target.rglob("*") if path.is_file() and not path.is_symlink())
+        after = dir_digest(target) if target.is_dir() and not target.is_symlink() else None
+        return _did(entry, before != after, files=files)
     written = False
     if target.is_symlink():
         target.unlink()  # safe-delete: ok a link standing where the plan puts a tree

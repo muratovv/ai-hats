@@ -7,7 +7,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ai_hats.materialization import MaterializationEntry, WriteKind, describe_write_text
+from ai_hats.env import ENV_LIBRARY_DIR
+from ai_hats.materialization import (
+    MaterializationEntry,
+    WriteKind,
+    describe_mkdir,
+    describe_write_text,
+)
 
 from .plan import CompositionPlan, home_of, mirror_name
 
@@ -32,6 +38,47 @@ def mirror_entries(composition: CompositionPlan, skills_root: Path) -> list[Mate
         if skill.document is not None:
             entries.append(describe_write_text(dest / "SKILL.md", skill.document))
     return entries
+
+
+def library_entries(composition: CompositionPlan, catalog: Path) -> list[MaterializationEntry]:
+    """Folded leaves under ``catalog``, each placed by the catalog clone."""
+    entries = [describe_mkdir(catalog)]
+    for artifact in composition.library:
+        dest = catalog / artifact.relpath
+        if artifact.directory:
+            entries.append(
+                MaterializationEntry(
+                    kind=WriteKind.COPY_TREE,
+                    target=dest,
+                    source=artifact.source,
+                    tree_digest=artifact.content_digest,
+                    clone=True,
+                )
+            )
+            continue
+        entries.append(
+            MaterializationEntry(
+                kind=WriteKind.COPY_FILE,
+                target=dest,
+                source=artifact.source,
+                clone=True,
+            )
+        )
+    return entries
+
+
+def publish_library(
+    composition: CompositionPlan,
+    root: Path,
+    entries: list[MaterializationEntry],
+    env: dict[str, str],
+) -> None:
+    """Catalog entries and ``AI_HATS_LIBRARY_DIR``. A reference plan calls none of this."""
+    if composition.dsl != "re":
+        return
+    catalog = root / "library"
+    entries.extend(library_entries(composition, catalog))
+    env[ENV_LIBRARY_DIR] = str(catalog)
 
 
 def path_dirs(composition: CompositionPlan, skills_root: Path) -> list[Path]:
@@ -64,4 +111,11 @@ def manifest_rows(composition: CompositionPlan, skills_root: Path) -> Rows:
     return rows
 
 
-__all__ = ["Rows", "manifest_rows", "mirror_entries", "path_dirs"]
+__all__ = [
+    "Rows",
+    "library_entries",
+    "manifest_rows",
+    "mirror_entries",
+    "path_dirs",
+    "publish_library",
+]

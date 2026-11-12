@@ -141,6 +141,9 @@ class ClineSurface(Surface):
             env.update(hook_env)
             args += ["--hooks-dir", str(root / "hooks")]
         env.update(self.get_env(root, layout))
+        from ..mirror import publish_library
+
+        publish_library(composition, root, entries, env)
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,

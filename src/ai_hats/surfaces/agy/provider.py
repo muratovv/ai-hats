@@ -166,6 +166,9 @@ class AgySurface(Surface):
                 )
             )
         env.update(self._env(layout, python=str(host.python)))
+        from ..mirror import publish_library
+
+        publish_library(composition, root, entries, env)
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,

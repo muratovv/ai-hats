@@ -104,6 +104,7 @@ UNDECLARED: dict[str, frozenset[str]] = {
             "AI_HATS_HOOK_SOCK",
             "AI_HATS_HOOK_SURFACE_TIMEOUT_MS",
             "AI_HATS_IN_HOOK",
+            "AI_HATS_LIBRARY_DIR",
             "AI_HATS_MERGED_SHA",
             "AI_HATS_PTY_IN_FD",
             "AI_HATS_PTY_OUT_FD",
