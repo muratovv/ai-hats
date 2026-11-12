@@ -27,16 +27,21 @@ def place_file(source: Path, target: Path) -> str:
     return _place_file(source, target)
 
 
-def place_tree(source: Path, target: Path) -> str:
+def place_tree(source: Path, target: Path, *, _stack: frozenset[Path] = frozenset()) -> str:
     """Clone ``source`` onto ``target``. Returns ``cloned`` or ``copied``."""
+    resolved = source.resolve()
+    if resolved in _stack:
+        # A link back into the tree being copied must not be followed.
+        target.mkdir(parents=True, exist_ok=True)
+        return CLONED
+    stack = _stack | {resolved}
     target.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin" and not target.exists():
         if _copyfile_clone(source, target):
-            _materialize_links(source, target)
+            _materialize_links(source, target, stack)
             return CLONED
-        _plain_tree(source, target)
-        return COPIED
-    return _walk(source, target)
+        _discard(target)
+    return _walk(source, target, stack)
 
 
 def _copyfile_clone(source: Path, target: Path) -> bool:
@@ -56,11 +61,16 @@ def _libc() -> ctypes.CDLL:
     return ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
 
 
-def _plain_tree(source: Path, target: Path) -> None:
-    shutil.copytree(source, target, symlinks=False, dirs_exist_ok=True)
+def _discard(path: Path) -> None:
+    """Drop a partial clone. A symlink left in place would be written through."""
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        path.unlink()  # safe-delete: ok a partial clone the walk replaces
+        return
+    if path.is_dir():
+        shutil.rmtree(path)  # safe-delete: ok a partial clone the walk replaces
 
 
-def _materialize_links(source: Path, target: Path) -> None:
+def _materialize_links(source: Path, target: Path, stack: frozenset[Path]) -> None:
     """copyfile clones a symlink as a symlink. The catalog must not keep one."""
     for dirpath, dirnames, filenames in os.walk(source, followlinks=False):
         here = Path(dirpath)
@@ -69,14 +79,14 @@ def _materialize_links(source: Path, target: Path) -> None:
             src = here / name
             if src.is_symlink():
                 dirnames.remove(name)
-                _replace_link(src, dest_dir / name)
+                _replace_link(src, dest_dir / name, stack)
         for name in filenames:
             src = here / name
             if src.is_symlink():
-                _replace_link(src, dest_dir / name)
+                _replace_link(src, dest_dir / name, stack)
 
 
-def _replace_link(src: Path, dst: Path) -> None:
+def _replace_link(src: Path, dst: Path, stack: frozenset[Path]) -> None:
     if dst.is_symlink() or (dst.exists() and not dst.is_dir()):
         dst.unlink()  # safe-delete: ok a link the catalog replaces with a regular file
     elif dst.is_dir():
@@ -87,14 +97,14 @@ def _replace_link(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst, follow_symlinks=True)
         return
     if resolved.is_dir():
-        place_tree(resolved, dst)
+        place_tree(resolved, dst, _stack=stack)
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
     if not _clonefile(src, dst):
         shutil.copy2(src, dst, follow_symlinks=True)
 
 
-def _walk(source: Path, target: Path) -> str:
+def _walk(source: Path, target: Path, stack: frozenset[Path]) -> str:
     """Sync ``source`` onto ``target``. An unchanged file is left where it stands."""
     how = CLONED
     wanted_files: set[Path] = set()
@@ -108,7 +118,7 @@ def _walk(source: Path, target: Path) -> str:
             src = here / name
             if src.is_symlink():
                 dirnames.remove(name)
-                _replace_link(src, dest_dir / name)
+                _replace_link(src, dest_dir / name, stack)
                 _keep_placed(dest_dir / name, wanted_files, wanted_dirs)
         for name in sorted(filenames):
             src, dst = here / name, dest_dir / name

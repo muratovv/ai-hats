@@ -12,6 +12,7 @@ from ai_hats_core.layout import ProjectLayout
 
 import dataclasses
 import json
+import os
 from pathlib import Path
 
 from ai_hats.constants import ENV_ROLE, BYPASS_FLAGS_NOT_INHERITED
@@ -138,6 +139,55 @@ def test_the_role_expression_reaches_the_envelope_whole(tmp_path: Path):
     env = _env(tmp_path, tmp_path / "m", role="judge + audit-reviewer")
 
     assert _envelope(env)["role"] == "judge + audit-reviewer"
+
+
+def test_a_reference_launch_blanks_an_inherited_catalog(tmp_path: Path, monkeypatch) -> None:
+    """An overlay cannot delete a key, so a `-r` child must overwrite a parent's catalog."""
+    from ai_hats.env import ENV_LIBRARY_DIR
+
+    monkeypatch.setenv(ENV_LIBRARY_DIR, str(tmp_path / "parent" / "library"))
+
+    child = {**os.environ, **_env(tmp_path, tmp_path / "m")}
+
+    assert child[ENV_LIBRARY_DIR] == ""
+
+
+def test_a_re_launch_keeps_its_own_catalog(tmp_path: Path, monkeypatch) -> None:
+    """The blank is only how `-r` clears an inherited key. `-re` publishes its own."""
+    from ai_hats.env import ENV_LIBRARY_DIR
+
+    catalog = tmp_path / "child" / "library"
+    monkeypatch.setenv(ENV_LIBRARY_DIR, str(tmp_path / "parent" / "library"))
+    composition = dataclasses.replace(composition_with("worker"), dsl="re")
+    plan = MaterializationPlan(
+        composition=composition,
+        prompt=composition.prompt,
+        surface="stub",
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=ProjectLayout.at(tmp_path).cache.session("sess-a"),
+        entries=(),
+        env={ENV_LIBRARY_DIR: str(catalog)},
+        launch=Launch(args=(), sdk_options=None),
+    )
+
+    child = {
+        **os.environ,
+        **launch_env(
+            plan,
+            _Surface(tmp_path / "m"),
+            LaunchFlags(
+                session_id="sess-a",
+                session_dir=tmp_path / "session",
+                trace_path=str(tmp_path / "trace.log"),
+                root_pid="4242",
+                provider_session_id=None,
+            ),
+            layout=ProjectLayout.at(tmp_path),
+        ),
+    }
+
+    assert child[ENV_LIBRARY_DIR] == str(catalog)
 
 
 def test_the_scalars_the_launch_writes_are_the_envelope_it_writes(tmp_path: Path):

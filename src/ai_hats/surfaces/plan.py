@@ -920,7 +920,8 @@ def checks_record(plan: MaterializationPlan) -> list[dict]:
     mirrored = {
         e.source: e.target
         for e in plan.entries
-        if e.kind is WriteKind.COPY_TREE and e.source is not None
+        # The catalog is a second copy of the same skill. The gate runs from the mirror.
+        if e.kind is WriteKind.COPY_TREE and e.source is not None and not e.clone
     }
     rows = []
     for hook in plan.composition.hooks.external:

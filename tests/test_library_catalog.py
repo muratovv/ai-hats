@@ -132,6 +132,24 @@ def test_a_placed_tree_keeps_its_own_inode(tmp_path: Path):
         assert how in ("cloned", "copied")
 
 
+def test_a_directory_symlink_to_an_ancestor_does_not_escape(tmp_path: Path):
+    """A link to the tree being copied must not nest until the path limit, and
+    must not leave a symlink the next write would follow into the library."""
+    source = tmp_path / "lib"
+    source.mkdir()
+    (source / "a.txt").write_text("payload\n")
+    sub = source / "sub"
+    sub.mkdir()
+    (sub / "up").symlink_to(source, target_is_directory=True)
+    target = tmp_path / "session"
+    place_tree(source, target)
+    placed = target / "sub" / "up"
+    assert placed.is_dir()
+    assert not placed.is_symlink()
+    assert (source / "a.txt").read_text() == "payload\n"
+    assert not (placed / "sub" / "up" / "sub").exists()
+
+
 def test_a_symlink_in_the_tree_is_materialized_as_a_regular_file(tmp_path: Path):
     """A link left in the catalog would write through into the library."""
     source = tmp_path / "lib" / "sub"

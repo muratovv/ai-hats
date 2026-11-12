@@ -15,6 +15,7 @@ one, and the record's ``checks`` rows are read off the plan — never off the di
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.check_resolve import CheckResolutionError, resolve_carried_checks
 from ai_hats.fs_digest import dir_digest
-from ai_hats.materialization import describe_mkdir
+from ai_hats.materialization import MaterializationEntry, WriteKind, describe_mkdir
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import preview, probe_host
 from ai_hats.surfaces import Surface, apply, checks_record
@@ -509,6 +510,32 @@ def test_a_planned_gate_is_reported_as_armed(tmp_path: Path):
         "rack",
         EDGE,
     )
+
+
+def test_the_catalog_clone_does_not_become_where_the_gate_runs(tmp_path: Path):
+    """A `-re` plan copies one skill twice. The later tree is the catalog clone.
+    The gate runs from the mirror, and the record has to say so."""
+    project = _project(tmp_path)
+    skill = _skill(project)
+    plan = _plan(project, _composition(skills=[skill], checks=[_check(skill)]))
+    source = skill.source_path.resolve()
+    mirror = (
+        _MirrorSurface().session_skills_root(ProjectLayout.at(project), SID)
+        / skill.name
+        / "check.sh"
+    )
+    cloned = MaterializationEntry(
+        kind=WriteKind.COPY_TREE,
+        target=plan.root / "library" / "skills" / skill.name,
+        source=source,
+        tree_digest=dir_digest(source),
+        clone=True,
+    )
+    both = dataclasses.replace(plan, entries=(*plan.entries, cloned))
+
+    (check,) = checks_record(both)
+
+    assert check["runs_from"] == str(mirror)
 
 
 def test_a_gate_the_launch_does_not_write_is_reported_unplanned(tmp_path: Path):
