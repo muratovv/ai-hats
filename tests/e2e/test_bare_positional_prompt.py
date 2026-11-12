@@ -1,12 +1,11 @@
 """e2e (HATS-1202)
 
-flow:   a developer running ai-hats with a bare positional prompt argument
+flow:   a developer running reference ai-hats with a bare positional prompt argument
 cmds:
-    ai-hats -p nonexistent_provider_1202 "hello world"
-expect: CLI parses positional argument as prompt rather than complaining of unknown
-        subcommand
-why:    without positional prompt parsing, user prompts without explicit flags fail as
-        unknown subcommands
+    ai-hats -p nonexistent_provider_1202 -r maintainer "hello world"
+expect: CLI parses positional argument as provider prompt rather than complaining of
+        unknown subcommand
+why:    explicit -r keeps positional prompt parsing while the default is candidate mode
 """
 
 from __future__ import annotations
@@ -26,6 +25,8 @@ def test_bare_positional_prompt_does_not_fail_with_no_such_command(tmp_project) 
     result = tmp_project.run(
         "-p",
         "nonexistent_provider_1202",
+        "-r",
+        "maintainer",
         "hello world",
         extra_env={"PYTHONPATH": checkout_pythonpath(_REPO_ROOT)},
         timeout=10.0,

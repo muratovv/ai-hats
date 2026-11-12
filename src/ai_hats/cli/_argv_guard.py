@@ -1,8 +1,8 @@
 """Refuse an ai-hats word or flag that would otherwise reach the provider.
 
-Bare `ai-hats` forwards positionals to the provider (`_PassthroughGroup`)
-— right for prose, wrong for anything ai-hats owns: five sessions were
-recorded where `ai-hats githooks --help` reached `claude` as a prompt,
+Under explicit `-r`, `ai-hats` forwards positionals to the provider
+(`_PassthroughGroup`) — right for prose, wrong for anything ai-hats owns: five
+sessions were recorded where `ai-hats githooks --help` reached `claude` as a prompt,
 printed claude's usage and was SIGTERM'd 6 s later.
 Ownership is read off the live group, never listed here: a word is real when it
 is mounted, a flag is ai-hats' own when the group declares it. Pure by
@@ -98,7 +98,7 @@ def classify(
     ways_out = _two_columns(
         [
             ("ai-hats --help", "list the real subcommands"),
-            (f"ai-hats -- {first}", f"send `{first}` to the provider as a prompt"),
+            (f"ai-hats -r <role> -- {first}", f"send `{first}` to the provider as a prompt"),
         ]
     )
 
@@ -126,14 +126,15 @@ def classify(
             f"`{flag}` is an ai-hats flag, but here it would reach the provider instead.\n\n{table}"
         )
 
-    # A lone bare word is a missing command. `-re` leaves its expression here
-    # (`-r` never arrives: click already ate the value).
-    if (
-        len(leftover) == 1
-        and not first.startswith("-")
-        and " " not in first
-        and "-re" not in raw_argv
-    ):
+    # A lone bare word under explicit -r is a missing command; in candidate mode
+    # it is the expression, whether -re was written or defaulted.
+    reference_role = any(
+        arg in ("-r", "--role")
+        or arg.startswith("--role=")
+        or (arg.startswith("-r") and not arg.startswith("--") and arg != "-re")
+        for arg in raw_argv
+    )
+    if len(leftover) == 1 and not first.startswith("-") and " " not in first and reference_role:
         return f"`{first}` is not an ai-hats command.\n\n{ways_out}"
 
     return None

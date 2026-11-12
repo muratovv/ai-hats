@@ -16,14 +16,14 @@ from ai_hats_observe.artifacts import METRICS_JSON, TRACE_LOG
 from ai_hats_core.layout import ProjectLayout
 
 
-def test_human_no_role(project_dir: Path, mock_runners):
-    res = CliRunner().invoke(main, [])
+def test_human_with_reference_role(project_dir: Path, mock_runners):
+    res = CliRunner().invoke(main, ["-r", "test-agent"])
 
     assert res.exit_code == 0, res.output
     # Routed to WrapRunner
     assert len(mock_runners["wrap_calls"]) == 1
     call = mock_runners["wrap_calls"][0]
-    assert call["role"] == "test-agent"  # HATS-865: seam resolved active_role
+    assert call["role"] == "test-agent"
     assert call["provider"] == "claude"
     assert call["extra_args"] == []
     # NB: session-review spawn is NOT done by the pipeline anymore — the
@@ -47,7 +47,7 @@ def test_human_with_role(project_dir: Path, mock_runners):
 
 def test_human_creates_session_artifacts(project_dir: Path, mock_runners):
     """Side-effect: session_dir + trace + metrics created."""
-    res = CliRunner().invoke(main, [])
+    res = CliRunner().invoke(main, ["-r", "test-agent"])
     assert res.exit_code == 0
 
     session_dirs = list(ProjectLayout.at(project_dir).sessions.runs.glob("session_*"))

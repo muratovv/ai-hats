@@ -3,7 +3,9 @@
 flow:   a developer launches one HITL session with a provider override and no role flag
 cmds:
     ai-hats -p holdfast
+    ai-hats -p holdfast -r assistant
 expect: the override launches holdfast while ai-hats.yaml keeps provider: claude
+        and the role selection of the corresponding processing path
 why:    a runtime selection must not become the project's persisted default
 """
 
@@ -22,7 +24,7 @@ pytestmark = pytest.mark.integration
 @pytest.mark.parametrize(
     ("role_override", "initial_active_role", "expected_active_role"),
     [
-        (None, "", "assistant"),
+        (None, "", ""),
         (None, "assistant", "assistant"),
         ("assistant", "", ""),
         ("assistant", "assistant", "assistant"),
@@ -41,6 +43,9 @@ def test_hitl_provider_override_does_not_replace_project_default(
     config.default_role = "assistant"
     config.active_role = initial_active_role
     config.save(config_path)
+    raw = yaml.safe_load(config_path.read_text())
+    raw["library"] = {"default": "assistant"}
+    config_path.write_text(yaml.safe_dump(raw))
     surface = install(tmp_project, tmp_path, repo_root)
 
     surface.run_once(role=role_override)
@@ -48,4 +53,6 @@ def test_hitl_provider_override_does_not_replace_project_default(
     persisted = yaml.safe_load(config_path.read_text())
     assert persisted["provider"] == "claude"
     assert persisted["active_role"] == expected_active_role
+    assert persisted["default_role"] == "assistant"
+    assert persisted["library"] == {"default": "assistant"}
     assert SURFACE != persisted["provider"]

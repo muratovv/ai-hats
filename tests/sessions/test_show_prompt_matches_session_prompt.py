@@ -154,7 +154,7 @@ def test_show_prompt_block_matches_session_prompt_block(project_with_maintainer:
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    res_session = CliRunner().invoke(main, [])
+    res_session = CliRunner().invoke(main, ["-r", "maintainer"])
     assert res_session.exit_code == 0, (
         f"bare ai-hats exited {res_session.exit_code}\n"
         f"stdout:\n{res_session.output}\nexc:\n{res_session.exception!r}"

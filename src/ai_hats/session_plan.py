@@ -290,7 +290,7 @@ def preview(
 ) -> Preview:
     """Plan for a stub root and launch with placeholder flags; write nothing
     unless ``materialize``, which applies the plan to the fixed dry-run root.
-    ``experimental`` selects the candidate processing (``-re``)."""
+    ``experimental`` selects candidate processing rather than the reference composer."""
     from .composition_seam import build_preview_payload
 
     payload = build_preview_payload(

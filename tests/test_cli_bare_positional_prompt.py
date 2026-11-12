@@ -1,4 +1,4 @@
-"""Tests for HATS-1202: bare ai-hats positional prompt parsing in _PassthroughGroup."""
+"""Positional provider prompts under explicit reference role processing."""
 
 from unittest.mock import patch
 
@@ -8,10 +8,10 @@ from ai_hats.cli import main
 
 
 def test_bare_positional_prompt_passed_to_launch_session() -> None:
-    """Bare positional text (e.g. `ai-hats -p agy "hello world"`) should route to _launch_session."""
+    """Positional text under -r routes to _launch_session as provider input."""
     runner = CliRunner()
     with patch("ai_hats.cli._launch_session") as mock_launch:
-        result = runner.invoke(main, ["-p", "agy", "hello world"])
+        result = runner.invoke(main, ["-p", "agy", "-r", "assistant", "hello world"])
         assert result.exit_code == 0, result.output
         mock_launch.assert_called_once()
         _, kwargs = mock_launch.call_args
@@ -20,10 +20,10 @@ def test_bare_positional_prompt_passed_to_launch_session() -> None:
 
 
 def test_bare_positional_unquoted_args_passed_to_launch_session() -> None:
-    """Unquoted positional words `ai-hats hello world` pass as list to extra_args."""
+    """Unquoted positional words under -r pass as a list to extra_args."""
     runner = CliRunner()
     with patch("ai_hats.cli._launch_session") as mock_launch:
-        result = runner.invoke(main, ["hello", "world"])
+        result = runner.invoke(main, ["-r", "assistant", "hello", "world"])
         assert result.exit_code == 0, result.output
         mock_launch.assert_called_once()
         _, kwargs = mock_launch.call_args

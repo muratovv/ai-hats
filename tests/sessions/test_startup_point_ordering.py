@@ -74,7 +74,7 @@ def test_the_gate_runs_after_the_launch_record_is_written(project, monkeypatch):
     seen: dict[str, Any] = {}
     _launch(monkeypatch, seen)
 
-    res = CliRunner().invoke(main, [])
+    res = CliRunner().invoke(main, ["-r", "maintainer"])
 
     assert res.exit_code == 0, res.output
     assert seen.get("record_exists") is True, (
@@ -88,7 +88,7 @@ def test_the_gate_is_handed_the_sessions_own_environment(project, monkeypatch):
     seen: dict[str, Any] = {}
     _launch(monkeypatch, seen)
 
-    res = CliRunner().invoke(main, [])
+    res = CliRunner().invoke(main, ["-r", "maintainer"])
 
     assert res.exit_code == 0, res.output
     assert seen.get("extra_env"), "the gate was handed no session environment at all"

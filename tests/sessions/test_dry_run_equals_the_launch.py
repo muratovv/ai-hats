@@ -87,7 +87,9 @@ def _launch_for_real(monkeypatch, project: Path) -> dict:
     )
     monkeypatch.setenv("AI_HATS_QUIET", "1")
 
-    result = CliRunner().invoke(main, [])
+    config = ProjectConfig.from_yaml(project / PROJECT_CONFIG)
+    role = config.active_role or config.default_role
+    result = CliRunner().invoke(main, ["-r", role])
     assert result.exit_code == 0, result.output
 
     runs = project / ".agent" / "ai-hats" / "sessions" / "runs"

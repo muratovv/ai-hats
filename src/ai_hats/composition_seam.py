@@ -415,9 +415,9 @@ def build_preview_payload(
     ``MissingProviderError`` subclass, both of which ``config show-prompt``
     renders as a friendly exit 2.
 
-    ``experimental`` is the ``-re`` dispatch (ADR-0033 D4): ``role`` is then an
-    expression over the candidate library, planned by processing instead of
-    the composer and the adapter; the payload carries no ``result``.
+    ``experimental`` selects candidate processing (ADR-0033 D4): ``role`` is
+    then an expression over the candidate library, planned by processing instead
+    of the composer and the adapter; the payload carries no ``result``.
     """
     from .surface_registry import get_surface
 
@@ -580,8 +580,6 @@ def _candidate_plan(
     from .assembler import Assembler
     from .processing import ProcessingError, compose
 
-    if not expression:
-        raise ProcessingError('-re needs an expression: ai-hats -re dry-run "<expr>"')
     asm = Assembler(project_dir, prefer_cwd=prefer_cwd, cwd=cwd)
     diagnostics: list[Diagnostic] = []
     slots, roots = _candidate_roots(asm, project_dir, diagnostics)

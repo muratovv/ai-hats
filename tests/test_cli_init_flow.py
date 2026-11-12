@@ -267,6 +267,7 @@ def _capture_launch(monkeypatch):
                 "role": role,
                 "extra_args": list(extra_args or []),
                 "tags": tags,
+                "experimental": experimental,
             }
         )
 
@@ -304,7 +305,7 @@ def test_passthrough_provider_then_unknown_flag(cli_project, monkeypatch):
 
 
 def test_passthrough_no_args_still_launches_session(cli_project, monkeypatch):
-    """Bare `ai-hats` (no args) still routes through _launch_session with empty extras."""
+    """Bare `ai-hats` launches the candidate with empty provider extras."""
     project, runner = cli_project
     calls = _capture_launch(monkeypatch)
 
@@ -312,6 +313,18 @@ def test_passthrough_no_args_still_launches_session(cli_project, monkeypatch):
 
     assert len(calls) == 1
     assert calls[0]["extra_args"] == []
+    assert calls[0]["experimental"] is True
+
+
+def test_explicit_role_still_launches_reference_processing(cli_project, monkeypatch):
+    project, runner = cli_project
+    calls = _capture_launch(monkeypatch)
+
+    runner.invoke(main, ["-r", "maintainer"])
+
+    assert len(calls) == 1
+    assert calls[0]["role"] == "maintainer"
+    assert calls[0]["experimental"] is False
 
 
 def test_passthrough_known_subcommand_still_dispatches(cli_project, monkeypatch):

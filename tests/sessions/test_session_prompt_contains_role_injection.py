@@ -146,7 +146,7 @@ def test_bare_session_includes_full_role_injection(
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, [])
+    result = CliRunner().invoke(main, ["-r", "maintainer"])
 
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"

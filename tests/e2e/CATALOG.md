@@ -333,15 +333,15 @@ as a claim to check, not as evidence.
 
 *pins HATS-1202*
 
-- **flow** — a developer running ai-hats with a bare positional prompt argument
+- **flow** — a developer running reference ai-hats with a bare positional prompt argument
 - **cmds**
 
   ```console
-  ai-hats -p nonexistent_provider_1202 "hello world"
+  ai-hats -p nonexistent_provider_1202 -r maintainer "hello world"
   ```
 
-- **expect** — CLI parses positional argument as prompt rather than complaining of unknown subcommand
-- **why** — without positional prompt parsing, user prompts without explicit flags fail as unknown subcommands
+- **expect** — CLI parses positional argument as provider prompt rather than complaining of unknown subcommand
+- **why** — explicit -r keeps positional prompt parsing while the default is candidate mode
 
 ## `test_batch_provider_override.py`
 
@@ -437,7 +437,7 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  ai-hats --dry-run
+  ai-hats --dry-run --role broken
   ```
 
 - **expect** — a one-line typed refusal naming the binding, and no `Traceback` anywhere
@@ -709,8 +709,8 @@ as a claim to check, not as evidence.
   ```console
   ai-hats githooks --help  # no-resolve: pins the refusal, no session is launched
   ai-hats task list        # no-resolve: the retired backlog CLI names `rack`
-  ai-hats -- githooks      # no-resolve: `--` still reaches the provider path
-  ai-hats deploy           # no-resolve: an unlisted lone word is refused too
+  ai-hats -r maintainer --dry-run -- githooks  # no-resolve: provider args, no spawn
+  ai-hats -r maintainer deploy       # no-resolve: an unlisted provider word is refused
   ```
 
 - **expect** — exit 2 with a message naming the real invocation, and no new session directory
@@ -2026,9 +2026,10 @@ as a claim to check, not as evidence.
 
   ```console
   ai-hats -p holdfast
+  ai-hats -p holdfast -r assistant
   ```
 
-- **expect** — the override launches holdfast while ai-hats.yaml keeps provider: claude
+- **expect** — the override launches holdfast while ai-hats.yaml keeps provider: claude and the role selection of the corresponding processing path
 - **why** — a runtime selection must not become the project's persisted default
 
 ## `test_hook_call_envelope.py`
@@ -3197,7 +3198,9 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
+  ai-hats --dry-run-json "hypothesis-intake + worker"
   ai-hats -re dry-run "hypothesis-intake + worker" --json
+  ai-hats -r maintainer --dry-run-json
   ai-hats -re show-prompt worker
   ai-hats config show-prompt --role worker
   ```
@@ -3234,16 +3237,17 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
+  ai-hats --dry-run-json maintainer  # no-resolve: default candidate expression
   ai-hats -re --dry-run-json maintainer
   ai-hats -re --dry-run-json -- maintainer
   ai-hats -re --dry-run-json maintainer+worker
   ai-hats -re --dry-run-json "maintainer + worker"
-  ai-hats maintainer  # no-resolve: bare word, the refusal this flow pins
+  ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
   ai-hats -r maintainer --dry-run
   ```
 
-- **expect** — the bare -re form matches the escaped form, a plus without spaces reaches the expression parser, a quoted sum stays an expression, a bare word without -re is still refused, and -r still dry-runs the role
-- **why** — -re is a flag, so the expression stayed in the leftover and the argv guard treated one word as a missing command
+- **expect** — default and explicit -re forms match the escaped form, a plus without spaces reaches the expression parser, a quoted sum stays an expression, a provider word under -r is still refused, and -r still dry-runs the role
+- **why** — candidate mode takes one word as an expression; explicit -r retains the missing-command guard for provider input
 
 ## `test_re_overrides.py`
 
@@ -4713,7 +4717,7 @@ as a claim to check, not as evidence.
   ai-hats --dry-run            # role named only in ai-hats.yaml
   ```
 
-- **expect** — CLI exits with code 2 listing available roles without printing raw Python traceback
+- **expect** — reference CLI exits 2 with available roles; default candidate exits 2 on an unknown library.default; neither prints a raw Python traceback
 - **why** — without role error handling, typos in role parameters dump raw RuntimeError tracebacks to user
 
 ## `test_update_banner_e2e.py`
