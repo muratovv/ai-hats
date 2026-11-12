@@ -353,6 +353,11 @@ a scan of the card's children, and a script that needs it can run that scan
 itself against `tasks_dir`. Whether a human or an agent is driving: that is a
 property of the *session*, and `AI_HATS_SESSION_IDENTITY` already carries it.
 
+A hook of a `-re` session also inherits `AI_HATS_LIBRARY_DIR`: the session
+catalog, raw files of the terms that survived the fold, at the paths they
+have in the library. The hook chooses which of those files it reads. The host
+does not choose for it, and a `-r` session does not set the variable.
+
 ## Declaring tool dependencies from a skill (`requires`)
 
 If your skill *drives an external tool* (a CLI, or an MCP server), declare that
