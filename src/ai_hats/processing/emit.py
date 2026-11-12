@@ -6,15 +6,17 @@ so the prompt and the skill documents are the bytes the agent reads.
 
 from __future__ import annotations
 
+import hashlib
+
 from ai_hats_core.layout import ProjectLayout
 
 from ..diagnostics import Diagnostic
-from ..surfaces import CompositionPlan, Skill
+from ..surfaces import CompositionPlan, LibraryArtifact, Skill
 from .errors import ProcessingError
 from .fold import Folded
 from .hooks import project
 from .names import Tree
-from .parse import Declared, Hook, SkillEntity
+from .parse import Declared, Hook, PromptEntity, SkillEntity
 from .prompt import assemble
 
 
@@ -36,6 +38,7 @@ def emit(
         return expand_fsm_edges_token(expand_path_placeholders(text, layout), layout)
 
     skills: list[Skill] = []
+    library: list[LibraryArtifact] = []
     for name in folded.members:
         entity = tree.entities[name]
         if isinstance(entity, SkillEntity):
@@ -48,8 +51,13 @@ def emit(
                     on_path=entity.on_path,
                 )
             )
+            library.append(
+                _artifact(entity, directory=True, content_digest=entity.content_digest)
+            )
         elif isinstance(entity, Hook):
-            continue
+            library.append(_file_artifact(entity))
+        elif isinstance(entity, PromptEntity):
+            library.append(_file_artifact(entity))
         elif isinstance(entity, Declared):
             raise ProcessingError(f"{name} is a {entity.type}: this term does not reach the plan")
     return CompositionPlan(
@@ -59,4 +67,25 @@ def emit(
         hooks=project(folded, tree, diagnostics),
         trace=folded.trace,
         dsl="re",
+        library=tuple(library),
+    )
+
+
+def _artifact(entity: SkillEntity | Hook | PromptEntity, *, directory: bool, content_digest: str):
+    if not entity.relpath:
+        raise ProcessingError(f"{entity.path}: no path from its layer root")
+    return LibraryArtifact(
+        source=entity.path.resolve(),
+        relpath=entity.relpath,
+        content_digest=content_digest,
+        directory=directory,
+    )
+
+
+def _file_artifact(entity: Hook | PromptEntity) -> LibraryArtifact:
+    source = entity.path.resolve()
+    return _artifact(
+        entity,
+        directory=False,
+        content_digest=hashlib.sha256(source.read_bytes()).hexdigest(),
     )

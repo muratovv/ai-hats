@@ -19,7 +19,7 @@ import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import cast
 
 from ..fs_digest import dir_digest
@@ -272,6 +272,22 @@ def home_of(run: Executable, skills: Sequence[Skill]) -> tuple[Skill, PurePath] 
 
 
 @dataclass(frozen=True)
+class LibraryArtifact(Digested):
+    """A folded leaf: absolute source, path from its layer root, content digest."""
+
+    source: Path
+    relpath: str
+    content_digest: str
+    directory: bool
+
+    def __post_init__(self) -> None:
+        _absolute(self.source, "a library artifact source")
+        relative = PurePosixPath(self.relpath)
+        if not self.relpath or relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"a library artifact path leaves its layer: {self.relpath!r}")
+
+
+@dataclass(frozen=True)
 class TraceEntry(Digested):
     """How one term got into the composition — the audit's view of it.
 
@@ -296,6 +312,8 @@ class CompositionPlan(Digested):
     hooks: Hooks
     trace: tuple[TraceEntry, ...]
     dsl: str | None = None  # None is the reference path; "re" is the candidate
+    #: Folded leaves the session catalog places. Empty on the reference path.
+    library: tuple[LibraryArtifact, ...] = ()
 
 
 # ── what planning is told about the machine ──────────────────── ADR-0036 D2

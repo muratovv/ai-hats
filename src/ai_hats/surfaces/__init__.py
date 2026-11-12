@@ -46,6 +46,7 @@ if TYPE_CHECKING:  # the names below resolve for a reader and a type checker
         Launch,  # noqa: F401
         Launched,  # noqa: F401
         LaunchFlags,  # noqa: F401
+        LibraryArtifact,  # noqa: F401
         MaterializationPlan,  # noqa: F401
         Outcome,  # noqa: F401
         PlanRefused,  # noqa: F401
@@ -115,6 +116,7 @@ _HOMES = {
     "Launch": ".plan",
     "LaunchFlags": ".plan",
     "Launched": ".plan",
+    "LibraryArtifact": ".plan",
     "MaterializationPlan": ".plan",
     "Outcome": ".plan",
     "PlanRefused": ".plan",

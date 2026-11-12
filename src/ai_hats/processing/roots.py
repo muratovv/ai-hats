@@ -15,7 +15,7 @@ from ..diagnostics import Diagnostic, Level
 from ..paths.constants import LIBRARY_LAYERS
 from ..provenance import ComponentLayer
 from .errors import ProcessingError
-from .parse import Entity, Hook, parse_md, parse_skill, parse_yaml, place_payload
+from .parse import Entity, Hook, PromptEntity, parse_md, parse_skill, parse_yaml, place_payload
 
 EXPERIMENTAL_DIRNAME = "experimental"
 _SKIPPED = frozenset({"__pycache__"})
@@ -144,7 +144,13 @@ def _walk(root: Root, diagnostics: list[Diagnostic]) -> tuple[Entity, ...]:
                             )
                         )
                     else:
-                        entities.append(replace(skill, owner=root.owner))
+                        entities.append(
+                            replace(
+                                skill,
+                                owner=root.owner,
+                                relpath=child.relative_to(root.path).as_posix(),
+                            )
+                        )
                     continue
                 visit(child, (*segments, child.name))
                 continue
@@ -169,9 +175,14 @@ def _walk(root: Root, diagnostics: list[Diagnostic]) -> tuple[Entity, ...]:
                     )
                 )
             else:
+                relpath = child.relative_to(root.path).as_posix()
                 if isinstance(entity, Hook):
                     entity = place_payload(entity, root.path)
-                entities.append(replace(entity, owner=root.owner))
+                if isinstance(entity, (Hook, PromptEntity)):
+                    entity = replace(entity, owner=root.owner, relpath=relpath)
+                else:
+                    entity = replace(entity, owner=root.owner)
+                entities.append(entity)
 
     visit(root.path, ())
     return tuple(entities)
