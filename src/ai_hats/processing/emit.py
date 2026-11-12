@@ -27,9 +27,10 @@ def emit(
     diagnostics: list[Diagnostic],
 ) -> CompositionPlan:
     from ..placeholders import expand_fsm_edges_token, expand_path_placeholders
+    from ..role_catalog import expand_role_catalog
 
     def member_text(text: str) -> str:
-        return expand_path_placeholders(text, layout)
+        return expand_role_catalog(expand_path_placeholders(text, layout), layout.root)
 
     def document(text: str) -> str:
         return expand_fsm_edges_token(expand_path_placeholders(text, layout), layout)
