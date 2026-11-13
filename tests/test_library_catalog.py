@@ -19,9 +19,9 @@ from ai_hats.library_clone import place_tree
 from ai_hats.materialization import WriteKind
 from ai_hats.processing import Root, compose
 from ai_hats.session_artifacts import RunMode, SessionPolicy
-from ai_hats.session_plan import probe_host
+from ai_hats.session_plan import plan_session, probe_host
 from ai_hats.surface_registry import get_surface
-from ai_hats.surfaces import Host, apply
+from ai_hats.surfaces import Host, Launch, MaterializationPlan, Surface, apply
 from ai_hats.surfaces.claude.provider import ClaudeSurface
 from ai_hats.surfaces.plan import CompositionPlan
 
@@ -186,19 +186,93 @@ def test_placing_again_keeps_an_unchanged_file_and_drops_a_removed_one(tmp_path:
     assert not (target / "gone.txt").exists()
 
 
+class _BareSurface(Surface):
+    """A planner that writes nothing of its own."""
+
+    @property
+    def name(self) -> str:
+        return "bare"
+
+    def system_prompt_path(self, layout: ProjectLayout) -> None:
+        return None
+
+    def rules_dir(self, session_dir: Path) -> Path:
+        return session_dir
+
+    def build_system_prompt(self, result: object) -> str:
+        return ""
+
+    def get_cli_command(self, args: list[str] | None = None) -> list[str]:
+        del args
+        return ["bare"]
+
+    def get_env(self, session_dir: Path, layout: ProjectLayout) -> dict[str, str]:
+        del session_dir, layout
+        return {}
+
+    def plan(
+        self,
+        composition: CompositionPlan,
+        *,
+        run_mode: RunMode,
+        policy: SessionPolicy,
+        root: Path,
+        layout: ProjectLayout,
+        host: Host,
+    ) -> MaterializationPlan:
+        del layout, host
+        return MaterializationPlan(
+            composition=composition,
+            prompt=composition.prompt,
+            surface=self.name,
+            run_mode=run_mode,
+            policy=policy,
+            root=root,
+            entries=(),
+            env={},
+            launch=Launch(args=(), sdk_options=None),
+        )
+
+
+def test_the_base_planner_attaches_the_catalog(tmp_path: Path):
+    """The catalog is attached by plan_session. A provider that never mentions it still publishes."""
+    root = _library(tmp_path / "lib")
+    layout = _layout(tmp_path)
+    composition = compose("role", [Root(root)], layout=layout, diagnostics=[])
+    session = tmp_path / "session"
+    surface = _BareSurface()
+    plan = plan_session(
+        composition,
+        surface,
+        run_mode=RunMode.AUTOMATE,
+        policy=SessionPolicy(hooks=False),
+        root=session,
+        layout=layout,
+        host=_host(),
+    )
+    reference = dataclasses.replace(composition, dsl=None)
+    plain = plan_session(
+        reference,
+        surface,
+        run_mode=RunMode.AUTOMATE,
+        policy=SessionPolicy(hooks=False),
+        root=session,
+        layout=layout,
+        host=_host(),
+    )
+
+    assert plan.env[ENV_LIBRARY_DIR] == str(session / "library")
+    assert any(entry.target == session / "library" / "skills" / "guard" for entry in plan.entries)
+    assert ENV_LIBRARY_DIR not in plain.env
+    assert plain.entries == ()
+
+
 def test_a_re_session_publishes_the_folded_leaves(tmp_path: Path):
     """The catalog holds raw leaves. The hook script is not copied again beside its yaml."""
     root = _library(tmp_path / "lib")
     composition = compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[])
     session = tmp_path / "session"
-    plan = ClaudeSurface().plan(
-        composition,
-        run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=False),
-        root=session,
-        layout=_layout(tmp_path),
-        host=Host(python=Path("/opt/py/bin/python3"), path="/usr/bin", commands={}),
-    )
+    plan = _session_plan(tmp_path, composition, session, hooks=False)
     catalog = session / "library"
     assert plan.env["AI_HATS_LIBRARY_DIR"] == str(catalog)
     assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
@@ -238,9 +312,10 @@ def _host() -> Host:
 
 
 def _session_plan(tmp_path: Path, composition: CompositionPlan, session: Path, *, hooks: bool):
-    return ClaudeSurface().plan(
+    return plan_session(
         composition,
-        run_mode=RunMode.HITL,
+        ClaudeSurface(),
+        run_mode=RunMode.AUTOMATE,
         policy=SessionPolicy(hooks=hooks),
         root=session,
         layout=_layout(tmp_path),
@@ -339,9 +414,10 @@ def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: s
     composition = compose("role", [Root(root)], layout=layout, diagnostics=[])
     host = probe_host(surface=surface, cwd=layout.root)
     session = tmp_path / name / ("hooks" if hooks else "plain")
-    plan = surface.plan(
+    plan = plan_session(
         composition,
-        run_mode=RunMode.HITL,
+        surface,
+        run_mode=RunMode.AUTOMATE,
         policy=SessionPolicy(hooks=hooks),
         root=session,
         layout=layout,
@@ -349,9 +425,10 @@ def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: s
     )
     assert plan.env[ENV_LIBRARY_DIR] == str(session / "library")
     reference = dataclasses.replace(composition, dsl=None, library=())
-    r_plan = surface.plan(
+    r_plan = plan_session(
         reference,
-        run_mode=RunMode.HITL,
+        surface,
+        run_mode=RunMode.AUTOMATE,
         policy=SessionPolicy(hooks=hooks),
         root=tmp_path / name / "reference" / ("hooks" if hooks else "plain"),
         layout=layout,

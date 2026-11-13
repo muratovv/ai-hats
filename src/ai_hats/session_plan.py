@@ -103,6 +103,10 @@ def plan_session(
     plan = surface.plan(
         composition, run_mode=mode, policy=policy, root=root, layout=layout, host=host
     )
+    # Every provider comes through here, so none of them publishes the catalog.
+    from .surfaces.mirror import published
+
+    plan = published(plan)
     if mode is RunMode.HITL:
         plan = plan_consent(plan, surface, layout, host)
     return plan

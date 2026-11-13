@@ -314,9 +314,6 @@ class ClaudeSurface(Surface):
                 options["settings"] = str(settings)
                 options["setting_sources"] = []
         env.update(self.get_env(root, layout))
-        from ..mirror import publish_library
-
-        publish_library(composition, root, entries, env)
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,

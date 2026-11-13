@@ -339,9 +339,6 @@ class CodexSurface(Surface):
             approval = "on-request" if mode is RunMode.HITL else "never"
             args += ["--sandbox", "workspace-write", "--ask-for-approval", approval]
         env.update(self.get_env(root, layout))
-        from ..mirror import publish_library
-
-        publish_library(composition, root, entries, env)
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,

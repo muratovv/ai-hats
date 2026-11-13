@@ -5,6 +5,7 @@ a directory on PATH or wires a hook the others would not (ADR-0036 D2)."""
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 from ai_hats.env import ENV_LIBRARY_DIR
@@ -15,7 +16,7 @@ from ai_hats.materialization import (
     describe_write_text,
 )
 
-from .plan import CompositionPlan, home_of, mirror_name
+from .plan import CompositionPlan, MaterializationPlan, home_of, mirror_name
 
 Rows = dict[str, list[dict[str, str]]]
 
@@ -81,6 +82,16 @@ def publish_library(
     env[ENV_LIBRARY_DIR] = str(catalog)
 
 
+def published(plan: MaterializationPlan) -> MaterializationPlan:
+    """The plan plus the catalog. A reference plan is returned as it arrived."""
+    if plan.composition.dsl != "re":
+        return plan
+    entries = list(plan.entries)
+    env = dict(plan.env)
+    publish_library(plan.composition, plan.root, entries, env)
+    return dataclasses.replace(plan, entries=tuple(entries), env=env)
+
+
 def path_dirs(composition: CompositionPlan, skills_root: Path) -> list[Path]:
     """The mirrored directories the agent calls scripts from, in composition order."""
     return [skills_root / mirror_name(s) / d for s in composition.skills for d in s.on_path]
@@ -118,4 +129,5 @@ __all__ = [
     "mirror_entries",
     "path_dirs",
     "publish_library",
+    "published",
 ]
