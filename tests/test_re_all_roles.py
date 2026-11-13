@@ -32,6 +32,10 @@ def _members(plan) -> set[str]:
     return {member.name for block in plan.prompt.blocks for member in block.members}
 
 
+def _member_texts(plan) -> dict[str, str]:
+    return {member.name: member.text for block in plan.prompt.blocks for member in block.members}
+
+
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "home"))
@@ -48,6 +52,7 @@ def test_the_candidate_matches_the_shipped_role(project: Path, role: str) -> Non
     assert candidate is not None and reference is not None
     assert _skills(candidate) == _skills(reference)
     assert _members(candidate) == _members(reference)
+    assert _member_texts(candidate) == _member_texts(reference)
 
 
 def test_an_extra_skill_name_is_not_the_shipped_set(project: Path) -> None:
