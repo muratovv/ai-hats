@@ -35,6 +35,7 @@ if TYPE_CHECKING:  # the names below resolve for a reader and a type checker
     )
     from .managed_tags import sweep_stale_managed_tags  # noqa: F401
     from .mcp import StdioMCPServer  # noqa: F401
+    from .mirror import published  # noqa: F401
     from .plan import (
         Applied,  # noqa: F401
         CompositionPlan,  # noqa: F401
@@ -118,6 +119,7 @@ _HOMES = {
     "Launched": ".plan",
     "LibraryArtifact": ".plan",
     "MaterializationPlan": ".plan",
+    "published": ".mirror",
     "Outcome": ".plan",
     "PlanRefused": ".plan",
     "Prompt": ".plan",

@@ -104,7 +104,7 @@ def plan_session(
         composition, run_mode=mode, policy=policy, root=root, layout=layout, host=host
     )
     # Every provider comes through here, so none of them publishes the catalog.
-    from .surfaces.mirror import published
+    from .surfaces import published
 
     plan = published(plan)
     if mode is RunMode.HITL:
