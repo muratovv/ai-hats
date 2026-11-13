@@ -33,6 +33,8 @@ ENV_LIBRARY_ROOT = "AI_HATS_LIBRARY_ROOT"
 ENV_AI_HATS_CACHE_HOME = "AI_HATS_CACHE_HOME"
 ENV_XDG_CACHE_HOME = "XDG_CACHE_HOME"
 ENV_SESSION_CACHE_DIR = "AI_HATS_SESSION_CACHE_DIR"
+#: The session catalog. A `-re` session writes it; it is not a session-pin key.
+ENV_LIBRARY_DIR = "AI_HATS_LIBRARY_DIR"
 
 # Session identity written at spawn (ADR-0025 D1). `AI_HATS_SESSION_ID` is
 # absent on purpose — its home is `ai_hats_observe.trace`.
@@ -426,6 +428,7 @@ __all__ = [
     "ENV_AI_HATS_CACHE_HOME",
     "ENV_XDG_CACHE_HOME",
     "ENV_SESSION_CACHE_DIR",
+    "ENV_LIBRARY_DIR",
     "ENV_ROLE",
     "ENV_ROOT_PID",
     "ENV_RUN_MODE",

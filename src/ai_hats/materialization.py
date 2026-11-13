@@ -71,6 +71,8 @@ class MaterializationEntry:
     #: The target lies outside the plan's root, and the planner meant it.
     escape: bool = False
     tree_digest: str | None = None
+    #: Place the bytes with the catalog clone. The skill mirror leaves this unset.
+    clone: bool = False
 
     def __post_init__(self) -> None:
         payload = _PAYLOAD_OF[self.kind]
@@ -83,6 +85,8 @@ class MaterializationEntry:
             raise ValueError(f"{self.kind.value} entry cannot carry a tree digest")
         if self.private and self.kind not in _PRIVATE_KINDS:
             raise ValueError(f"{self.kind.value} entry cannot be private")
+        if self.clone and self.kind not in (WriteKind.COPY_TREE, WriteKind.COPY_FILE):
+            raise ValueError(f"{self.kind.value} entry cannot be cloned")
         if self.data is not None:  # the caller's dict stays the caller's, nested too
             object.__setattr__(self, "data", MappingProxyType(copy.deepcopy(dict(self.data))))
 

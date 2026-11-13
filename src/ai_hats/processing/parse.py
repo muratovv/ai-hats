@@ -60,6 +60,7 @@ class PromptEntity:
     #: The bytes after the closing fence, exactly as written.
     text: str
     owner: ComponentLayer = ComponentLayer.BUILT_IN
+    relpath: str = ""  # from the layer root; the walk knows the root and emit does not
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class SkillEntity:
     content_digest: str
     on_path: tuple[str, ...]
     owner: ComponentLayer = ComponentLayer.BUILT_IN
+    relpath: str = ""  # from the layer root; the walk knows the root and emit does not
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,7 @@ class Hook:
     on: tuple[str, ...]
     operation: str | None
     owner: ComponentLayer = ComponentLayer.BUILT_IN
+    relpath: str = ""  # from the layer root; the walk knows the root and emit does not
 
 
 @dataclass(frozen=True)

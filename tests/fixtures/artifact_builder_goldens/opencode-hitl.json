@@ -50,6 +50,7 @@
   "env_keys": [
     "AI_HATS_DIR",
     "AI_HATS_HOOK_SURFACE_TIMEOUT_MS",
+    "AI_HATS_LIBRARY_DIR",
     "AI_HATS_PROJECT_DIR",
     "AI_HATS_PYTHON",
     "AI_HATS_ROLE",

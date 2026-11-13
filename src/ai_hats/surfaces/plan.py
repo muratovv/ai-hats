@@ -19,7 +19,7 @@ import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import cast
 
 from ..fs_digest import dir_digest
@@ -60,7 +60,7 @@ def _feed(h, value: object, *, top: bool = False) -> None:
     elif isinstance(value, MaterializationEntry):
         # By its own digest, like any child: the bytes of a private entry stay
         # out of every hash, as they stay out of every record.
-        for name in ("kind", "target", "source", "private", "escape"):
+        for name in ("kind", "target", "source", "private", "escape", "clone"):
             h.update(name.encode() + b"=")
             _feed(h, getattr(value, name))
         h.update(b"digest=")
@@ -272,6 +272,22 @@ def home_of(run: Executable, skills: Sequence[Skill]) -> tuple[Skill, PurePath] 
 
 
 @dataclass(frozen=True)
+class LibraryArtifact(Digested):
+    """A folded leaf: absolute source, path from its layer root, content digest."""
+
+    source: Path
+    relpath: str
+    content_digest: str
+    directory: bool
+
+    def __post_init__(self) -> None:
+        _absolute(self.source, "a library artifact source")
+        relative = PurePosixPath(self.relpath)
+        if not self.relpath or relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"a library artifact path leaves its layer: {self.relpath!r}")
+
+
+@dataclass(frozen=True)
 class TraceEntry(Digested):
     """How one term got into the composition — the audit's view of it.
 
@@ -296,6 +312,8 @@ class CompositionPlan(Digested):
     hooks: Hooks
     trace: tuple[TraceEntry, ...]
     dsl: str | None = None  # None is the reference path; "re" is the candidate
+    #: Folded leaves the session catalog places. Empty on the reference path.
+    library: tuple[LibraryArtifact, ...] = ()
 
 
 # ── what planning is told about the machine ──────────────────── ADR-0036 D2
@@ -690,8 +708,21 @@ def _write_text(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEnt
 
 
 def _copy_file(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEntry:
-    payload = cast(Path, entry.source).read_bytes()
+    source = cast(Path, entry.source)
+    if entry.clone and not entry.private:
+        from ..library_clone import place_file
+
+        before = _regular_bytes(entry.target)
+        place_file(source, entry.target)
+        return _did(entry, _regular_bytes(entry.target) != before)
+    payload = source.read_bytes()
     return _did(entry, _put_bytes(entry.target, payload, private=entry.private))
+
+
+def _regular_bytes(path: Path) -> bytes | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path.read_bytes()
 
 
 def _write_executable(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEntry:
@@ -710,6 +741,14 @@ def _copy_tree(entry: MaterializationEntry, shadowed: set[Path]) -> AppliedEntry
     """Sync ``source`` onto ``target`` the way ``copytree`` would have written
     it: every directory, links followed, and nothing else left behind."""
     source, target = cast(Path, entry.source), entry.target
+    if entry.clone:
+        from ..library_clone import place_tree
+
+        before = dir_digest(target) if target.is_dir() and not target.is_symlink() else None
+        place_tree(source, target)
+        files = sum(1 for path in target.rglob("*") if path.is_file() and not path.is_symlink())
+        after = dir_digest(target) if target.is_dir() and not target.is_symlink() else None
+        return _did(entry, before != after, files=files)
     written = False
     if target.is_symlink():
         target.unlink()  # safe-delete: ok a link standing where the plan puts a tree
@@ -881,7 +920,8 @@ def checks_record(plan: MaterializationPlan) -> list[dict]:
     mirrored = {
         e.source: e.target
         for e in plan.entries
-        if e.kind is WriteKind.COPY_TREE and e.source is not None
+        # The catalog is a second copy of the same skill. The gate runs from the mirror.
+        if e.kind is WriteKind.COPY_TREE and e.source is not None and not e.clone
     }
     rows = []
     for hook in plan.composition.hooks.external:

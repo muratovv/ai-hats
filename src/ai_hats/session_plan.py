@@ -103,6 +103,10 @@ def plan_session(
     plan = surface.plan(
         composition, run_mode=mode, policy=policy, root=root, layout=layout, host=host
     )
+    # Every provider comes through here, so none of them publishes the catalog.
+    from .surfaces import published
+
+    plan = published(plan)
     if mode is RunMode.HITL:
         plan = plan_consent(plan, surface, layout, host)
     return plan
@@ -187,7 +191,7 @@ def launch_env(
         dsl=plan.composition.dsl or "",
     )
     withheld = withheld_from_child() if plan.run_mode is RunMode.AUTOMATE else {}
-    return {
+    env = {
         **withheld,
         **session_env(flags.session_id, flags.trace_path),
         **plan.env,
@@ -195,6 +199,12 @@ def launch_env(
         **identity.to_env(),
         ENV_ROOT_PID: flags.root_pid,
     }
+    if plan.composition.dsl != "re":
+        # The child is `{**os.environ, **launch_env}`. An overlay cannot delete a key.
+        from .env import ENV_LIBRARY_DIR
+
+        env[ENV_LIBRARY_DIR] = ""
+    return env
 
 
 def session_record(

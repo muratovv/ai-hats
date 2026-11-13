@@ -50,6 +50,7 @@
   "env_keys": [
     "AI_HATS_CODEX_BASE_HOME",
     "AI_HATS_DIR",
+    "AI_HATS_LIBRARY_DIR",
     "AI_HATS_PROJECT_DIR",
     "AI_HATS_ROLE",
     "AI_HATS_ROOT_PID",
