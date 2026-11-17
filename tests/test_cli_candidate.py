@@ -27,9 +27,11 @@ def project(tmp_path: Path, monkeypatch) -> Path:
     return proj
 
 
-def test_default_launch_uses_the_project_role(project: Path):
-    """``ai-hats -p <provider>`` with no expression launches active_role, else default_role."""
+def test_default_launch_uses_the_project_role_on_every_harness(project: Path):
+    """A silent launch takes the project role on every harness, not only one of them."""
     import yaml
+
+    from ai_hats.surface_registry import surface_names
 
     config = project / PROJECT_CONFIG
     raw = yaml.safe_load(config.read_text())
@@ -37,12 +39,15 @@ def test_default_launch_uses_the_project_role(project: Path):
     raw["active_role"] = "bare"
     config.write_text(yaml.safe_dump(raw))
 
-    result = CliRunner().invoke(main, ["-p", "claude", "--dry-run-json"])
-
-    assert result.exit_code == 0, result.output
-    record = json.loads(result.output)
-    assert record["role"] == "bare"
-    assert record["composition"]["dsl"] == "re"
+    names = sorted(surface_names())
+    assert "kimi" in names and len(names) > 1
+    for name in names:
+        result = CliRunner().invoke(main, ["-p", name, "--dry-run-json"])
+        assert result.exit_code == 0, (name, result.output)
+        record = json.loads(result.output)
+        assert record["role"] == "bare", name
+        assert record["provider"] == name
+        assert record["composition"]["dsl"] == "re"
 
 
 def test_default_dry_run_uses_the_library_default_candidate(project: Path):
