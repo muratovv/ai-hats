@@ -189,6 +189,21 @@ def test_a_root_named_twice_is_read_once(root: Path):
     assert len(library.layers) == 1
 
 
+def test_a_library_root_is_its_layers(tmp_path: Path):
+    """Passing the package, not a layer, still reads one name per file."""
+    builtin = tmp_path / "lib"
+    for layer in ("core", "usage", "ai-hats-dev"):
+        (builtin / layer).mkdir(parents=True)
+    (builtin / "experimental" / "core").mkdir(parents=True)
+    roots = candidate_roots([builtin, builtin / "core"], builtin_root=builtin)
+    assert [root.path for root in roots] == [
+        builtin / "experimental" / "core",
+        builtin / "usage",
+        builtin / "ai-hats-dev",
+        builtin / "experimental" / "core",
+    ]
+
+
 def test_candidate_roots_map_the_chain_onto_experimental(tmp_path: Path):
     builtin = tmp_path / "lib"
     for layer in ("core", "usage", "ai-hats-dev"):

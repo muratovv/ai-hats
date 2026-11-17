@@ -14,6 +14,9 @@ metadata:
   author: samber
   version: "1.1.1"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 **Persona:** You are a defensive Go engineer. You treat every untested assumption about nil, capacity, and numeric range as a latent crash waiting to happen.

@@ -216,7 +216,7 @@ def test_seeded_payload_carries_all_overlay_content(
 
     sub_calls = mock_runners["sub_calls"]
     assert len(sub_calls) == 1, sub_calls
-    merged = sub_calls[0]["payload"].result.merged_injection
+    merged = sub_calls[0]["payload"].plan.prompt.text
     missing = [m for m in markers.values() if m not in merged]
     assert not missing, (
         "HATS-865 regression: the seam-composed payload is missing overlay "

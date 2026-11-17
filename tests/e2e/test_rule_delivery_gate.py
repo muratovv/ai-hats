@@ -64,7 +64,7 @@ def repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "--quiet"], cwd=str(tmp_path), check=True)
     _git(tmp_path, "config", "user.email", "t@e.x")
     _git(tmp_path, "config", "user.name", "t")
-    cfg = tmp_path / "library/core/traits/trait-existing/config.yaml"
+    cfg = tmp_path / "library/core/trait-existing.yaml"
     cfg.parent.mkdir(parents=True)
     cfg.write_text("name: trait-existing\ninjection: |\n  Hello.\n")
     _git(tmp_path, "add", "library/")
@@ -88,7 +88,7 @@ _NEW_CFG = "name: trait-new\ninjection: |\n  Body.\n"
 @pytest.mark.integration
 def test_blocks_when_checker_fails(repo: Path, tmp_path: Path):
     stub = _make_stub(tmp_path / "fail.sh", rc=1, message="see rule `rule_nope`")
-    _stage_cfg(repo, "library/core/traits/trait-new/config.yaml", _NEW_CFG)
+    _stage_cfg(repo, "library/core/trait-new.yaml", _NEW_CFG)
     res = _run_hook(repo, env={"AI_HATS_RULE_DELIVERY_CMD": f"bash {stub}"})
     assert res.returncode == 1, res.stderr
     assert "[rule-delivery] BLOCKED" in res.stderr
@@ -102,7 +102,7 @@ def test_the_block_names_no_remedy_the_guard_refuses(repo: Path, tmp_path: Path)
     `ack_prefix_guard.py` denies a Bash line binding the flag for the command
     after it — the shape this refusal used to advertise."""
     stub = _make_stub(tmp_path / "fail.sh", rc=1, message="see rule `rule_nope`")
-    _stage_cfg(repo, "library/core/traits/trait-new/config.yaml", _NEW_CFG)
+    _stage_cfg(repo, "library/core/trait-new.yaml", _NEW_CFG)
     res = _run_hook(repo, env={"AI_HATS_RULE_DELIVERY_CMD": f"bash {stub}"})
     assert res.returncode == 1, res.stderr
     assert not findings(res.stderr), res.stderr
@@ -114,7 +114,7 @@ def test_fires_on_the_monorepo_layout(repo: Path, tmp_path: Path):
     stub = _make_stub(tmp_path / "fail.sh", rc=1, message="see rule `rule_nope`")
     _stage_cfg(
         repo,
-        "packages/ai-hats-library/src/ai_hats_library/core/traits/trait-new/config.yaml",
+        "packages/ai-hats-library/src/ai_hats_library/core/trait-new.yaml",
         _NEW_CFG,
     )
     res = _run_hook(repo, env={"AI_HATS_RULE_DELIVERY_CMD": f"bash {stub}"})
@@ -166,7 +166,7 @@ def test_an_unrooted_library_fails_open_loud(tmp_path: Path):
 @pytest.mark.integration
 def test_allows_when_checker_passes(repo: Path, tmp_path: Path):
     stub = _make_stub(tmp_path / "pass.sh", rc=0)
-    _stage_cfg(repo, "library/core/traits/trait-new/config.yaml", _NEW_CFG)
+    _stage_cfg(repo, "library/core/trait-new.yaml", _NEW_CFG)
     res = _run_hook(repo, env={"AI_HATS_RULE_DELIVERY_CMD": f"bash {stub}"})
     assert res.returncode == 0, res.stderr
 
@@ -184,7 +184,7 @@ def test_non_config_change_is_noop(repo: Path, tmp_path: Path):
 @pytest.mark.integration
 def test_fail_open_when_runner_absent(repo: Path):
     """Missing python/checker → loud no-op (never wedge a commit)."""
-    _stage_cfg(repo, "library/core/traits/trait-new/config.yaml", _NEW_CFG)
+    _stage_cfg(repo, "library/core/trait-new.yaml", _NEW_CFG)
     res = _run_hook(repo, env={"AI_HATS_RULE_DELIVERY_CMD": "/nonexistent/python-xyz"})
     assert res.returncode == 0, res.stderr
     assert "SKIPPED" in res.stderr
@@ -193,7 +193,7 @@ def test_fail_open_when_runner_absent(repo: Path):
 @pytest.mark.integration
 def test_ack_override_allows_block(repo: Path, tmp_path: Path):
     stub = _make_stub(tmp_path / "fail.sh", rc=1, message="would-fail")
-    _stage_cfg(repo, "library/core/traits/trait-new/config.yaml", _NEW_CFG)
+    _stage_cfg(repo, "library/core/trait-new.yaml", _NEW_CFG)
     res = _run_hook(
         repo,
         env={
@@ -216,7 +216,7 @@ def test_real_checker_blocks_dangling_pointer(repo: Path):
 
     _stage_cfg(
         repo,
-        "library/core/traits/trait-bad/config.yaml",
+        "library/core/trait-bad.yaml",
         "name: trait-bad\ninjection: |\n  Do it — see rule `rule_totally_undelivered`.\n",
     )
     res = _run_hook(
@@ -241,7 +241,7 @@ def test_real_checker_allows_existing_rule_without_delivery_field(repo: Path):
 
     _stage_cfg(
         repo,
-        "library/core/traits/trait-good/config.yaml",
+        "library/core/trait-good.yaml",
         "name: trait-good\ninjection: |\n  Follow policy — see rule `rule_existing`.\n",
     )
     res = _run_hook(

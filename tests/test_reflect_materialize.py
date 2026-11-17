@@ -140,7 +140,7 @@ def test_reflect_audits_the_overlaid_composition(tmp_path: Path, monkeypatch) ->
 
     payload = _audit_target(project, "maintainer")
 
-    assert "env_rule_proxmox_infra" in [r.name for r in payload.result.rules]
+    assert payload.plan is not None
     brought = {t.term: t.brought_by for t in payload.plan.trace if t.removed_by is None}
     assert brought["rules::env_rule_proxmox_infra"] == "overrides::project"
     assert brought["ai-hats-framework"] == "maintainer"

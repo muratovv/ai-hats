@@ -5,6 +5,8 @@ description: >-
   two-phase judge split) — produces a draft report with proposed verdicts
   and mutations for the HITL judge to consume.
 ai_hats:
+  schema_version: 1
+  type: skill
   requires:
     cli:
       - name: ai-hats-rack

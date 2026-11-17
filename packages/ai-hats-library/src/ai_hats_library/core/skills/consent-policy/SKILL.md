@@ -5,6 +5,9 @@ description: >-
   supervisor approval, or before a move the role gates: a transition into
   execute or done, a worktree merge or discard, or a critical-path removal.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Consent policy

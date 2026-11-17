@@ -5,6 +5,9 @@ description: >-
   Use before wording or rewording any rule, injection or skill body, and
   when a written instruction has failed to change behaviour.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Prompt Authoring

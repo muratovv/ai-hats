@@ -206,4 +206,24 @@ def find_component_dir(roots: Sequence[Path], subdir: str, name: str) -> Path | 
         candidate = root / subdir / name
         if candidate.is_dir():
             found = candidate
+            continue
+        if subdir in {"roles", "traits"}:
+            flat = root / f"{name}.yaml"
+            if flat.is_file() and _flat_bucket(flat) == subdir:
+                found = flat
+        elif subdir == "rules":
+            flat = root / "rules" / f"{name}.md"
+            if flat.is_file():
+                found = flat
     return found
+
+
+def _flat_bucket(path: Path) -> str:
+    """``roles`` when the composite is tagged ``role``, else ``traits``."""
+    import yaml
+
+    data = yaml.safe_load(path.read_text()) or {}
+    if not isinstance(data, dict) or data.get("type") != "composite":
+        return ""
+    tags = data.get("tags") or []
+    return "roles" if "role" in tags else "traits"

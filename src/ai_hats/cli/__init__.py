@@ -156,6 +156,17 @@ def _tree_callback(ctx: click.Context, _param: click.Parameter, value: bool) -> 
     ctx.exit()
 
 
+def _removed_re(ctx: click.Context, _param: click.Parameter, value: bool) -> bool:
+    """``-re`` is gone. The flag stays so a leftover invocation is an error, not a prompt."""
+    if value and not ctx.resilient_parsing:
+        raise click.UsageError(
+            "-re was removed. Pass the expression with -r:\n"
+            '       ai-hats -r "maintainer + leader"\n'
+            "       ai-hats -r maintainer"
+        )
+    return False
+
+
 @click.group(
     cls=_PassthroughGroup,
     invoke_without_command=True,
@@ -167,14 +178,12 @@ def _tree_callback(ctx: click.Context, _param: click.Parameter, value: bool) -> 
 )
 @click.version_option(version=__version__)
 @session_options
-# Not in `session_options`: `-re` selects the candidate DSL for the projections
-# below, and there is no `-re` session for `headless` to share yet.
 @click.option(
     "-re",
     "experimental",
     is_flag=True,
-    help="Take the next positional as the candidate expression. Without -re that "
-    'positional is the prompt. Example: ai-hats -re "alpha + bare".',
+    callback=_removed_re,
+    help="Removed. Pass the expression with -r.",
 )
 @click.option(
     "--dry-run",
@@ -225,39 +234,25 @@ def main(
     """ai-hats — AI agent role composition framework.
 
     Without a subcommand, launches a wrapped provider CLI session. Positional
-    text is the prompt. `-re "<expr>"` names the expression; otherwise the
-    project role is used. Explicit -r selects reference processing. Unknown
-    flags pass through; own flags and command words are refused. Under -r, put
-    `--` before positional text to send it literally:
+    text is the provider prompt. ``-r`` names an expression over the flat
+    library; without it the project role is used. Unknown flags are passed
+    through to the provider, while ai-hats' own flags and command words are refused.
+    Under ``-r``, put `--` before positional text to send it literally:
 
     \b
-        ai-hats -re "alpha + bare"
+        ai-hats -r "maintainer + leader"
         ai-hats -r maintainer -- githooks --help
     """
     if ctx.invoked_subcommand is None:
         from ..tags import TagValidationError, parse_tags
 
-        if experimental and role:
-            raise click.UsageError(
-                "-re takes the expression as its argument; do not combine it with -r:\n"
-                '       ai-hats -re "<expr>"'
-            )
-        explicit_re = experimental
-        experimental = experimental or role is None
-        # Only -re claims a positional. Without it the leftover is the prompt,
-        # whatever it looks like.
-        if explicit_re and ctx.args:
-            expression = ctx.args[0]
-            if not expression.startswith("-") or expression.startswith("- "):
-                role = expression
-                ctx.args = ctx.args[1:]
+        experimental = True
 
         if "+" in ctx.args:
             raise click.UsageError(
                 "bare '+' in provider arguments — an expression with spaces must be quoted:\n"
-                '       ai-hats -re "maintainer + leader"\n'
-                '       reference path:  ai-hats -r "maintainer + leader"\n'
-                "       or written without spaces:  ai-hats -re maintainer+leader"
+                '       ai-hats -r "maintainer + leader"\n'
+                "       or written without spaces:  ai-hats -r maintainer+leader"
             )
 
         # ``ctx.args`` is the one argv both branches below read, so the alias

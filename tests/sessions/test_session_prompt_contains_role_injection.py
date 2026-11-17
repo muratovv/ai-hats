@@ -176,11 +176,11 @@ def test_bare_session_includes_full_role_injection(
         f"({ROLE_MARKER_INTRO!r} not in prompt). Full prompt:\n{text}"
     )
 
-    # Layout invariant: injection sits between PRIORITIES and RULES.
+    # Body opens ahead of PRIORITIES; RULES follow that block (ADR-0035 D5).
     pri_pos = text.find(SECTION_HEADER_PRIORITIES)
     rules_pos = text.find(SECTION_HEADER_RULES)
     dev_pos = text.find(TRAIT_MARKER_DEV)
-    assert 0 <= pri_pos < dev_pos < rules_pos, (
+    assert 0 <= dev_pos < pri_pos < rules_pos, (
         f"injection in wrong layout slot: "
         f"PRIORITIES@{pri_pos}, ai-hats-dev@{dev_pos}, RULES@{rules_pos}"
     )

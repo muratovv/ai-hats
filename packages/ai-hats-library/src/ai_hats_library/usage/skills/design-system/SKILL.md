@@ -6,6 +6,9 @@ description: >-
   accepted, when the project already has a system file, or when the next
   screen would otherwise invent a second palette.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Design System

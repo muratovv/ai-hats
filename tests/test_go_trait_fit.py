@@ -9,12 +9,12 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-import yaml
+from ai_hats.models import ComponentConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
 SKILL_DIR = LIB / "usage/skills/go-trait-fit"
-WIZARD_CFG = LIB / "core/roles/initial-wizard/config.yaml"
+WIZARD_CFG = LIB / "core/initial-wizard.yaml"
 
 
 def _load_script():
@@ -134,13 +134,13 @@ def test_missing_go_mod_suggests_nothing(tmp_path, capsys):
 
 def test_wizard_composes_the_skill():
     """Registration is the half the script cannot prove."""
-    cfg = yaml.safe_load(WIZARD_CFG.read_text())
-    assert "go-trait-fit" in cfg["composition"]["skills"]
+    cfg = ComponentConfig.from_yaml(WIZARD_CFG)
+    assert "go-trait-fit" in cfg.composition.skills
 
 
 def test_wizard_injection_names_no_stack():
     """The Go instruction lives in the skill; the prompt only says "a stack"."""
-    injection = yaml.safe_load(WIZARD_CFG.read_text())["injection"]
+    injection = ComponentConfig.from_yaml(WIZARD_CFG).injection
     step4 = injection.split("### Step 4")[1].split("### Step 5")[0]
     for stack_word in ("go.mod", "go-dev", "pyproject", "Cargo"):
         assert stack_word not in step4, f"Step 4 hardcodes {stack_word!r}"

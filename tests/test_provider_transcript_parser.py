@@ -56,20 +56,17 @@ def test_agy_parser_falls_back_to_trace_without_jsonl(tmp_path: Path) -> None:
 
 
 def test_seam_injects_provider_parser(tmp_path: Path) -> None:
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import PROJECT_CONFIG
+
     sentinel = object()
     provider = MagicMock(name="provider")
     provider.transcript_parser.return_value = sentinel
-    asm = MagicMock(name="assembler")
-    asm.resolver.list_components.return_value = ["judge"]
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch(
-            "ai_hats.materialize.compose_for_role",
-            return_value=MagicMock(errors=[], merged_injection="P"),
-        ),
-        patch("ai_hats.surface_registry.get_surface", return_value=provider),
-    ):
-        payload = build_composition_payload(tmp_path, role_override="judge")
+    project = tmp_path / "proj"
+    project.mkdir()
+    ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
+    with patch("ai_hats.surface_registry.get_surface", return_value=provider):
+        payload = build_composition_payload(project, role_override="judge")
 
     writer = payload.audit_writer_factory()
     assert writer.parser is sentinel

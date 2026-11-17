@@ -5,14 +5,13 @@ description: >-
   composing a role that authors the shipped library (the `ai-hats-dev`
   trait), or when diagnosing why the ticket-ids hook blocked a commit.
 ai_hats:
+  schema_version: 1
+  type: skill
   # hook-carrier skill. The assembler installs the script below into
   # `.githooks/pre-commit.d/` at composition time. Over STAGED library
   # `.md`/`.yaml`/`.yml` (excluding `hooks/` and `git_hooks/`) it refuses a
   # `<PREFIX>-<digits>` tracker id, where the prefix is learned from the
   # project's own card ids. Per-commit override AI_HATS_TICKET_IDS_ACK=1.
-  git_hooks:
-    pre-commit:
-      - git_hooks/pre-commit-ticket-ids.sh
 license: MIT
 ---
 

@@ -54,7 +54,7 @@ def unnamed(*slots: Expr | None) -> Expr:
         current = slot
     if current is None:
         raise ProcessingError(
-            '-re needs an expression, an active value, or library.default: ai-hats -re "<expr>"'
+            'needs an expression, an active value, or library.default: ai-hats "<expr>"'
         )
     return current
 

@@ -6,6 +6,9 @@ description: >-
   built-in tasks/HYP/PROP, or registering and searching backlogs across
   several projects.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Rack Advanced

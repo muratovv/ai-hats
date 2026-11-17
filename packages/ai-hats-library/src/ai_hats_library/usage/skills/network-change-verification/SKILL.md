@@ -6,6 +6,9 @@ description: >-
   exposing a new service externally, or when troubleshooting connectivity
   issues.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Network Change Verification
 

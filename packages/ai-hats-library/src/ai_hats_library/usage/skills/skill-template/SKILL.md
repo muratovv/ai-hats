@@ -5,6 +5,9 @@ description: >-
   creating a new skill, reviewing an existing one for structural
   compliance, or deciding which pattern fits a new behavior.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Skill Template

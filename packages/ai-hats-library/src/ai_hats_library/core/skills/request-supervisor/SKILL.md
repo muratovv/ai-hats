@@ -5,6 +5,9 @@ description: >-
   supervisor. Use before any communication with the user or parent-agent,
   or whenever uncertain whether to act autonomously or escalate.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Request Supervisor

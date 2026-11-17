@@ -6,13 +6,12 @@ description: >-
   when changing the CLI, a shell script, the install flow or any installed
   hook, and when handing over, merging or closing a card.
 ai_hats:
+  schema_version: 1
+  type: skill
   # hook-carrier skill. `ai-hats self init` installs one
   # dispatcher per event in `.githooks/`; the script below is resolved from this
   # directory and run in place at push time (nothing is copied).
   # Hard gate: no env-var bypass; `git push --no-verify` is the only escape.
-  git_hooks:
-    pre-push:
-      - git_hooks/pre-push-e2e-master.sh
 license: MIT
 ---
 

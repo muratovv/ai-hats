@@ -1298,7 +1298,13 @@ def test_every_shipped_library_config_survives_the_strict_loader():
 
     import ai_hats_library
 
-    roots = sorted(Path(ai_hats_library.__file__).parent.rglob("config.yaml"))
+    import yaml
+
+    roots = []
+    for path in sorted(Path(ai_hats_library.__file__).parent.rglob("*.yaml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if isinstance(data, dict) and data.get("type") == "composite":
+            roots.append(path)
     assert roots, "no library configs found — the probe would prove nothing"
     for path in roots:
         ComponentConfig.from_yaml(path)

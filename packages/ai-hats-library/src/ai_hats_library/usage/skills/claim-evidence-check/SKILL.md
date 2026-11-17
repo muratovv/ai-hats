@@ -7,6 +7,9 @@ description: >-
   quotes; before a text is handed back or published; or when asked whether
   a text is accurate.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Claim–Evidence Check

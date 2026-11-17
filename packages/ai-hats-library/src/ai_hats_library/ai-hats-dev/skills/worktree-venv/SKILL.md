@@ -4,12 +4,11 @@ description: >-
   Provisions a Python venv inside every freshly created worktree —
   infrastructure only, no agent-side decision logic
 ai_hats:
+  schema_version: 1
+  type: skill
   # hook-carrier skill. The lifecycle bundle spawns this script in
   # place from the skill dir after `git worktree add` (a migration retired the
   # materialized wt-hooks tree; `migrations.py` sweeps what it left behind).
-  worktree:
-    wt_in:
-      - script: hooks/provision-venv.sh
 license: MIT
 ---
 

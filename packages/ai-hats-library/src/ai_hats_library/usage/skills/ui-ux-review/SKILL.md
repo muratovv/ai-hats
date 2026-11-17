@@ -8,6 +8,9 @@ description: >-
   LLM-generated interface 'works but looks like a prototype', or before
   shipping a user-facing screen.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # UI/UX Review

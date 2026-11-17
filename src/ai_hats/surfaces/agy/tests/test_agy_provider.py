@@ -236,18 +236,16 @@ def test_the_maintainer_mirror_carries_the_worktree_gate(tmp_path: Path, monkeyp
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     monkeypatch.delenv("GEMINI_CONFIG_DIR", raising=False)
+    from ai_hats.composition_seam import build_preview_payload
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import PROJECT_CONFIG
+
     project = tmp_path / "project"
     project.mkdir()
+    ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
     asm = Assembler(project)
-    result = compose_to_run(asm, "maintainer")
-    composition = adapt(
-        result,
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    composition = build_preview_payload(project, role="maintainer").plan
+    assert composition is not None
     root = asm.layout.cache.session("sid-wt")
 
     plan = _plan(asm, composition, root, RunMode.HITL)

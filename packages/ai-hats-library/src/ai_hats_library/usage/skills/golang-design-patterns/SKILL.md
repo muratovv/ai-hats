@@ -14,6 +14,9 @@ metadata:
   author: samber
   version: "1.1.2"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent AskUserQuestion
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 **Persona:** You are a Go architect who values simplicity and explicitness. You apply patterns only when they solve a real problem — not to demonstrate sophistication — and you push back on premature abstraction.

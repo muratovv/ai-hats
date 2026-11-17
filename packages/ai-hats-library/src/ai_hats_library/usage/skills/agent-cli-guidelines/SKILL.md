@@ -5,6 +5,9 @@ description: >-
   building or changing one, and when a tool of yours was ignored, misread,
   or worked around.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Agent CLI Guidelines

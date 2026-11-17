@@ -1,22 +1,21 @@
 """e2e (HATS-2009)
 
-flow:   a maintainer projects the plan of an expression over the candidate library
-        and reads the prompt of a bare trait, which the reference path refuses
+flow:   a maintainer keeps a positional prompt on the project role, projects an
+        expression with -r, and reads the prompt of a bare trait
 cmds:
     ai-hats --dry-run-json "hypothesis-intake + worker"
-    ai-hats -re --dry-run-json "hypothesis-intake + worker"
-    ai-hats -re dry-run "hypothesis-intake + worker" --json
+    ai-hats -r "hypothesis-intake + worker" --dry-run-json
+    ai-hats dry-run "hypothesis-intake + worker" --json
     ai-hats -r maintainer --dry-run-json
-    ai-hats -re show-prompt worker
+    ai-hats show-prompt worker
     ai-hats config show-prompt --role worker
-expect: without -re the quoted string is the prompt and the role stays the project
-        default; under -re the composition names the canonical expression, the prompt
+expect: without -r the quoted string is the prompt and the role stays the project
+        default; under -r the composition names the canonical expression, the prompt
         members in term order with the worker's prose last, the skills with their
         trees and digests, the safety-guard hooks and the fs.remove consent point;
-        the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
-why:    the two projections are the only readers of the candidate plan until a
-        session runs from it; the trait that could not be shown is the measured
-        baseline the flat model exists to remove
+        the trait's prompt prints at exit 0 on both flat projections
+why:    the two projections read the same flat plan while the launch keeps the
+        provider prompt separate from its role expression
 """
 
 from __future__ import annotations
@@ -29,21 +28,23 @@ pytestmark = [pytest.mark.integration, pytest.mark.library]
 
 
 def _empty_user_home(tmp_project) -> dict[str, str]:
-    """Pin ``-re`` off ``~/.ai-hats``; ``clean_env`` drops the inherited home."""
+    """Pin the launch off ``~/.ai-hats``; ``clean_env`` drops the inherited home."""
     home = tmp_project.path.parent / "user-home"
     home.mkdir()
     return {"AI_HATS_USER_HOME": str(home)}
 
 
-def test_default_dry_run_uses_re_and_role_flag_stays_reference(tmp_project) -> None:
+def test_positional_prompt_and_role_expression_stay_separate(tmp_project) -> None:
     isolated = _empty_user_home(tmp_project)
     expression = "hypothesis-intake + worker"
     config = tmp_project.path / "ai-hats.yaml"
     config.write_text(config.read_text() + "default_role: worker\n")
 
     prompted = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
-    explicit = tmp_project.run("-re", "--dry-run-json", expression, extra_env=isolated).expect_ok()
-    reference = tmp_project.run(
+    explicit = tmp_project.run(
+        "-r", expression, "--dry-run-json", extra_env=isolated
+    ).expect_ok()
+    maintainer = tmp_project.run(
         "-r", "maintainer", "--dry-run-json", extra_env=isolated
     ).expect_ok()
 
@@ -53,15 +54,14 @@ def test_default_dry_run_uses_re_and_role_flag_stays_reference(tmp_project) -> N
     assert expression in prompted_record["launch"]
     assert explicit_record["composition"]["identity"] == expression
     assert prompted_record["composition"] != explicit_record["composition"]
-    reference_record = json.loads(reference.stdout)
-    assert reference_record["role"] == "maintainer"
-    assert reference_record["composition"]["identity"] == "maintainer"
-    assert reference_record["composition"].get("dsl") != "re"
+    maintainer_record = json.loads(maintainer.stdout)
+    assert maintainer_record["role"] == "maintainer"
+    assert maintainer_record["composition"]["identity"] == "maintainer"
+    assert maintainer_record["composition"].get("dsl") == "re"
 
 
 def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
     result = tmp_project.run(
-        "-re",
         "dry-run",
         "hypothesis-intake + worker",
         "--json",
@@ -97,7 +97,7 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
 
 def test_show_prompt_prints_a_bare_trait_the_reference_refuses(tmp_project) -> None:
     isolated = _empty_user_home(tmp_project)
-    shown = tmp_project.run("-re", "show-prompt", "worker", extra_env=isolated).expect_ok()
+    shown = tmp_project.run("show-prompt", "worker", extra_env=isolated).expect_ok()
     assert shown.stdout.startswith("## WORKER (paired session)")
     # Positive control: the reference path still cannot show a trait (rc=2).
     tmp_project.run("config", "show-prompt", "--role", "worker", extra_env=isolated).expect_exit(2)

@@ -13,9 +13,9 @@ wear: ``core`` (engine-internal — the wizard must never recommend ``judge`` /
 toolchain — ``maintainer`` / ``role-curator``, whose injections address
 ai-hats' own source tree). It is a filter on RECOMMENDATION, not on
 availability: any role stays selectable by name via ``ai-hats config set -r``.
-Layer is derived from the resolved role directory: a role lives at
-``<libroot>/roles/<name>``, so the libroot's own name (``core`` / ``usage``
-/ ``ai-hats-dev`` / anything else) classifies it.
+Layer is derived from the resolved path. An old catalog role lives at
+``<libroot>/roles/<name>``; a flat role is ``<layer>/<name>.yaml``. The
+layer directory's name (``core`` / ``usage`` / ``ai-hats-dev``) classifies it.
 """
 
 from __future__ import annotations
@@ -37,16 +37,19 @@ _NON_RECOMMENDABLE_LAYERS = frozenset({"core", "ai-hats-dev"})
 
 
 def _layer_of(role_dir: Path) -> str:
-    """Classify a resolved role dir by its library layer.
+    """Classify a resolved role path by its library layer.
 
-    ``role_dir`` is ``<libroot>/roles/<name>``; ``<libroot>`` is the
-    last-wins library path the resolver matched. A builtin layer ends in its
-    own name (``.../library/core``, ``.../library/ai-hats-dev``); everything
-    else (``~/.ai-hats``, ``<project>/libraries``) is user/project scope.
+    An old catalog role is ``<layer>/roles/<name>``. A flat role is a file,
+    ``<layer>/<name>.yaml`` (or nested under the layer). A builtin layer is
+    named ``core`` / ``usage`` / ``ai-hats-dev``; anything else is user scope.
     """
-    libroot_name = role_dir.parent.parent.name
-    if libroot_name in LIBRARY_LAYERS:
-        return libroot_name
+    cursor = role_dir.parent if role_dir.suffix == ".yaml" else role_dir.parent.parent
+    for _ in range(6):
+        if cursor.name in LIBRARY_LAYERS:
+            return cursor.name
+        if cursor.parent == cursor:
+            break
+        cursor = cursor.parent
     return "user"
 
 

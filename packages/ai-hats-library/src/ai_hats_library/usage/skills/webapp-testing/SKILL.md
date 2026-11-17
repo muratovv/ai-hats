@@ -7,6 +7,9 @@ description: >-
   screenshots. Use as the task_complete gate for any UI change, or to
   debug 'it compiles but the page is broken'.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Webapp Testing
 

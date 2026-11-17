@@ -5,6 +5,9 @@ description: >-
   before adding or removing a trait, rule or skill, and when a component
   you wrote is not reaching the agent.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Library Editing

@@ -19,6 +19,9 @@ metadata:
   author: samber
   version: "1.1.1"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 > **Community default.** A company skill that explicitly supersedes `samber/cc-skills-golang@golang-naming` skill takes precedence.

@@ -6,6 +6,9 @@ description: >-
   multiple new skills or rules, when a role's token budget is too high, or
   after retrospectives identify component issues.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Skill Optimization

@@ -7,6 +7,9 @@ description: >-
   a network or IPC layer is involved, or when drafting an architectural
   ADR for new distributed components.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Distributed Systems Checklist
 

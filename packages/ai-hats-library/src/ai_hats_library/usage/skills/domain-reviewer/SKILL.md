@@ -7,6 +7,9 @@ description: >-
   security plus performance plus correctness), or for pre-release review
   of critical system components.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Domain & Module Reviewer
 

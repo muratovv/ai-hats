@@ -1,7 +1,0 @@
-name: integration::google
-composition:
-  traits: []
-  rules: []
-  skills:
-    - gworkspace-cli
-injection: ""

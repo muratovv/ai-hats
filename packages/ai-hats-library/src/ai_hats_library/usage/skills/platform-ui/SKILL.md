@@ -5,6 +5,9 @@ description: >-
   first paint when building a web UI. Use when adding or changing a
   control, a layout, a theme, or the first screen of a page.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Platform UI

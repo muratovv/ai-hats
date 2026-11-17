@@ -33,31 +33,31 @@ def _prompt_body(full_text: str) -> str:
 
 
 def test_show_prompt_is_the_prompt_dry_run_dumps(tmp_project) -> None:
-    full = tmp_project.run("-re", "dry-run", EXPR, "--full").expect_ok().stdout
-    shown = tmp_project.run("-re", "show-prompt", EXPR).expect_ok().stdout
+    full = tmp_project.run("dry-run", EXPR, "--full").expect_ok().stdout
+    shown = tmp_project.run("show-prompt", EXPR).expect_ok().stdout
     body = _prompt_body(full)
     assert shown.rstrip("\n") in body, "the surface frames the context file around the same bytes"
     assert "## WORKER (paired session)" in shown
 
 
 def test_text_and_json_are_one_record(tmp_project) -> None:
-    text = tmp_project.run("-re", "dry-run", EXPR).expect_ok().stdout
-    record = json.loads(tmp_project.run("-re", "dry-run", EXPR, "--json").expect_ok().stdout)
+    text = tmp_project.run("dry-run", EXPR).expect_ok().stdout
+    record = json.loads(tmp_project.run("dry-run", EXPR, "--json").expect_ok().stdout)
     assert text.startswith(f"role      {record['role']} -> {record['provider']}")
     assert (
         record["composition"]["digest"]
-        == json.loads(tmp_project.run("-re", "dry-run", EXPR, "--json").expect_ok().stdout)[
-            "composition"
-        ]["digest"]
+        == json.loads(tmp_project.run("dry-run", EXPR, "--json").expect_ok().stdout)["composition"][
+            "digest"
+        ]
     ), "two plannings of one input are one plan"
 
 
 def test_a_processing_warning_reaches_both_projections(tmp_project) -> None:
     expr = "safety-guard + worker"  # the first term brings no prose: body-first warning
-    record = json.loads(tmp_project.run("-re", "dry-run", expr, "--json").expect_ok().stdout)
+    record = json.loads(tmp_project.run("dry-run", expr, "--json").expect_ok().stdout)
     assert any(
         "first body prompt, worker::prompt, comes through term 2" in n for n in record["notes"]
     )
-    shown = tmp_project.run("-re", "show-prompt", expr).expect_ok()
+    shown = tmp_project.run("show-prompt", expr).expect_ok()
     assert "WARN: the first body prompt, worker::prompt, comes through term 2" in shown.stderr
     assert shown.stdout.startswith("## WORKER"), "the warning does not withhold the prompt"

@@ -72,11 +72,11 @@ def test_show_prompt_text_mode_active_role(project_with_maintainer):
     assert "Glossary-first" in out, "ai-hats-dev trait injection missing"
     assert "Agent Protocol" in out, "trait-agent injection missing"
     assert "primary development assistant for the" in out, "role maintainer's own injection missing"
-    # Layout: injection sits in the PRIORITIES..RULES band.
+    # Body opens where its first member appears, ahead of PRIORITIES (ADR-0035 D5).
     pri = out.find("## PRIORITIES")
     rules = out.find("## RULES")
     dev = out.find("Glossary-first")
-    assert 0 <= pri < dev < rules
+    assert 0 <= dev < pri < rules
 
 
 def test_show_prompt_explicit_role(project_with_maintainer):
@@ -97,7 +97,6 @@ def test_show_prompt_stats_mode_emits_json(project_with_maintainer):
     payload = json.loads(res.output)
     assert payload["role"] == "maintainer"
     assert payload["provider"] == "claude"
-    assert payload["trait_count"] >= 5  # at minimum trait-base/agent/etc
-    assert payload["injection_chars"] > 1000  # the bug produced 0 here
-    assert payload["prompt_chars"] > payload["injection_chars"]
-    assert payload.get("rule_count", 0) >= 8
+    assert payload["prompt_chars"] > 1000
+    assert payload["skill_count"] >= 1
+    assert len(payload["prompt_members"]) >= 1

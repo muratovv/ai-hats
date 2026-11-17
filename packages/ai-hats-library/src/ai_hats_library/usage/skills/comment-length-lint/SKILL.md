@@ -5,10 +5,8 @@ description: >-
   every `.py` you Edit/Write and forwards them non-blockingly; fail-open,
   no manual invocation.
 ai_hats:
-  runtime_hooks:
-    PostToolUse:
-      - matcher: Edit|Write|MultiEdit
-        script: hooks/comment_length_lint.py
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

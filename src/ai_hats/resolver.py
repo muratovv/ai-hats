@@ -18,6 +18,13 @@ def read_rule_body(rule_dir: Path) -> str:
     eager-loading every composed rule body into ``ResolvedComponent.injection``
     each session (dead work; only the 6 always-on rules ever reached a channel).
     """
+    if rule_dir.is_file():
+        text = rule_dir.read_text()
+        if text.startswith("---\n"):
+            parts = text.split("---", 2)
+            if len(parts) == 3:
+                return parts[2].lstrip("\n")
+        return text
     rule_md = rule_dir / "rule.md"
     return rule_md.read_text() if rule_md.exists() else ""
 
@@ -45,6 +52,8 @@ class LibraryResolver:
         path = self.resolve(name, component_type)
         if path is None:
             return None
+        if path.is_file():
+            return ComponentConfig.from_yaml(path)
         config_file = path / "config.yaml"
         if not config_file.exists():
             return None
@@ -71,6 +80,8 @@ class LibraryResolver:
         rule_dir = self.resolve_rule_dir(name)
         if rule_dir is None:
             return None
+        if rule_dir.is_file():
+            return read_rule_body(rule_dir)
         rule_md = rule_dir / "rule.md"
         if not rule_md.exists():
             return None
@@ -102,6 +113,7 @@ class LibraryResolver:
         seen = set()
         for lib_path in self.library_paths:
             base = lib_path / subdir
+            seen.update(self._flat_names(lib_path, component_type))
             if not base.exists():
                 continue
             marker = {
@@ -129,6 +141,53 @@ class LibraryResolver:
                     continue
                 seen_dirs.add(resolved_root)
         return sorted(seen)
+
+    @staticmethod
+    def _flat_names(root: Path, component_type: ComponentType) -> set[str]:
+        """Composites and ``rules/<name>.md`` that sit beside the old catalogs."""
+        import yaml
+
+        skip = {
+            "skills",
+            "hooks",
+            "rules",
+            "pipelines",
+            "initial_injections",
+            "operations",
+            "experimental",
+            "__pycache__",
+        }
+        found: set[str] = set()
+        if component_type == ComponentType.RULE:
+            rules = root / "rules"
+            if rules.is_dir():
+                for path in rules.rglob("*.md"):
+                    rel = path.relative_to(rules).with_suffix("")
+                    found.add("::".join(rel.parts))
+            return found
+        if component_type not in {ComponentType.ROLE, ComponentType.TRAIT}:
+            return found
+        if not root.is_dir():
+            return found
+        for path in root.rglob("*.yaml"):
+            rel_parts = path.relative_to(root).parts[:-1]
+            if any(part in skip for part in rel_parts):
+                continue
+            try:
+                data = yaml.safe_load(path.read_text()) or {}
+            except yaml.YAMLError:
+                continue
+            if not isinstance(data, dict) or data.get("type") != "composite":
+                continue
+            tags = data.get("tags") or []
+            is_role = "role" in tags
+            if component_type == ComponentType.ROLE and not is_role:
+                continue
+            if component_type == ComponentType.TRAIT and is_role:
+                continue
+            rel = path.relative_to(root).with_suffix("")
+            found.add("::".join(rel.parts))
+        return found
 
     @staticmethod
     def _type_subdir(component_type: ComponentType) -> str:

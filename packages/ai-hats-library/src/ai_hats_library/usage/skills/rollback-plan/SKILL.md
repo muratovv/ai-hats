@@ -5,6 +5,9 @@ description: >-
   before applying any infrastructure or configuration change, before
   database migrations, or before any change with production impact.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Rollback Plan
 

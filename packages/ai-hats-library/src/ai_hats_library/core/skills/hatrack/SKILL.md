@@ -7,6 +7,8 @@ description: >-
   transition, backlog read, field edit, document, link, hypothesis, or
   proposal.
 ai_hats:
+  schema_version: 1
+  type: skill
   # ADR-0016: this skill drives the ai-hats-rack `rack` CLI for the whole backlog
   # surface — lifecycle, fields, documents, links, hypotheses, proposals. One
   # DECLARED CLI need; verified-and-warned at compose time.

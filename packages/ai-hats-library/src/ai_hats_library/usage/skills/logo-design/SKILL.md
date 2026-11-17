@@ -5,6 +5,9 @@ description: >-
   Use when drawing a new mark, critiquing one, redesigning one, or
   exporting assets from a mark the person has already picked.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Logo Design

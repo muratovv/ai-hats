@@ -5,6 +5,9 @@ description: >-
   lifts structure from a precedent doc, enumerates six or more items to
   document, or adds or renames a code-side name (skill, role, path, CLI).
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Doc Protocol

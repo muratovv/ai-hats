@@ -31,9 +31,7 @@ GATES_SH = "scripts/gates.sh"
 #: The gates' carrier, not a role that composes it: the rows moved to
 #: a trait so three roles could share one copy, and reading a role here would
 #: render an empty table the day a role stops declaring its own.
-CARRIER_RELPATH = (
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-gates/config.yaml"
-)
+CARRIER_RELPATH = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-gates.yaml"
 SKILL_RELPATH = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
 
 STAGES_MARK = "gate-table:stages"
@@ -96,17 +94,39 @@ def _frontmatter(text: str) -> str:
 
 def read_gates(repo: Path) -> list[Gate]:
     """Every gate the carrier trait binds, in its order, then the git hooks'."""
-    config = yaml.safe_load((repo / CARRIER_RELPATH).read_text(encoding="utf-8"))
+    config_path = repo / CARRIER_RELPATH
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     found: dict[str, list[str]] = {}
     scripts: dict[str, str] = {}
-    for trail, row in _walk_rows(config.get("composition", {}).get("apps", {}), ()):
-        run = str(row["run"])
-        if not run.startswith("quality-gate/"):
-            continue
-        name = Path(run).stem
-        scripts[name] = run.split("/", 1)[1]
-        points = ", ".join(str(point) for point in row.get("at", []))
-        found.setdefault(name, []).append(f"`{'.'.join(trail)}`: `{points}`")
+    apps = (config.get("composition") or {}).get("apps") or {}
+    if apps:
+        for trail, row in _walk_rows(apps, ()):
+            run = str(row["run"])
+            if not run.startswith("quality-gate/"):
+                continue
+            name = Path(run).stem
+            scripts[name] = run.split("/", 1)[1]
+            points = ", ".join(str(point) for point in row.get("at", []))
+            found.setdefault(name, []).append(f"`{'.'.join(trail)}`: `{points}`")
+    else:
+        hook_dir = config_path.parent / "hooks" / "quality-gate"
+        for path in sorted(hook_dir.glob("*.yaml")):
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            run = Path(str(data.get("run") or ""))
+            if data.get("kind") == "git":
+                script_rel = f"git_hooks/{run.name}"
+                text = (repo / SKILL_RELPATH / script_rel).read_text(encoding="utf-8")
+                match = re.search(r"^GATE='([^']+)'", text, re.M)
+                name = match.group(1) if match else run.stem
+                scripts[name] = script_rel
+                found.setdefault(name, []).append(f"`git {data.get('at')}`")
+                continue
+            name = run.stem
+            scripts[name] = f"hooks/{run.name}"
+            app = str(data.get("app") or "")
+            obj = data.get("object")
+            trail = f"{app}.{obj}" if obj else app
+            found.setdefault(name, []).append(f"`{trail}`: `{data.get('at')}`")
     skill = yaml.safe_load(_frontmatter((repo / SKILL_RELPATH / "SKILL.md").read_text("utf-8")))
     for event, hooks in (skill.get("ai_hats", {}).get("git_hooks") or {}).items():
         for script in hooks:
@@ -115,6 +135,10 @@ def read_gates(repo: Path) -> list[Gate]:
             if match:
                 scripts[match.group(1)] = script
                 found.setdefault(match.group(1), []).append(f"`git {event}`")
+    order = ["review-gate", "done-gate", "merge-gate", "push-gate"]
+    found = {name: found[name] for name in order if name in found} | {
+        name: where for name, where in found.items() if name not in order
+    }
     gates = []
     for name, where in found.items():
         stages = _bash(repo, f"{SKILL_RELPATH}/{scripts[name]}", "--stages").split()

@@ -5,6 +5,9 @@ description: >-
   Use when starting or redesigning a screen, and when a first pass
   would look the same on any similar brief.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Design Direction

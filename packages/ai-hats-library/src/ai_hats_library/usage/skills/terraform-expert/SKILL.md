@@ -6,6 +6,9 @@ description: >-
   configurations, planning infrastructure changes, or managing state and
   provider versions.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Terraform/OpenTofu Expert
 

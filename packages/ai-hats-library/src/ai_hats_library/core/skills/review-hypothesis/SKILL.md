@@ -6,6 +6,8 @@ description: >-
   `rack hyp`. Use when sweeping active hypotheses during a session review
   (reflect-session, session-reviewer, or judge).
 ai_hats:
+  schema_version: 1
+  type: skill
   requires:
     cli:
       - name: ai-hats-rack

@@ -225,7 +225,7 @@ def test_judge_markers_taught_where_extracted():
 
     Each marker used in library/core/pipelines/*.yaml extract_marker steps
     must be taught in library/core/skills/**/SKILL.md or
-    library/core/roles/**/config.yaml. Silent drift (pipeline extracts
+    library/core/**.yaml. Silent drift (pipeline extracts
     undocumented marker, or agent trained on undeclared marker) fails here.
     """
     from pathlib import Path
@@ -253,28 +253,21 @@ def test_judge_markers_taught_where_extracted():
         except Exception as e:
             raise AssertionError(f"Failed to parse {yaml_file.name}: {e}") from e
 
-    # Verify each marker is taught in library
-    skills_dir = Path("packages/ai-hats-library/src/ai_hats_library/core/skills")
-    roles_dir = Path("packages/ai-hats-library/src/ai_hats_library/core/roles")
+    # A marker is taught in a skill, a prompt, or a composite — not in the pipeline that extracts it.
+    core = Path("packages/ai-hats-library/src/ai_hats_library/core")
 
     for marker, yaml_file in sorted(markers_to_yaml.items()):
         marker_found = False
-
-        # Search SKILL.md files
-        for skill_md in skills_dir.glob("*/SKILL.md"):
-            if marker in skill_md.read_text():
+        for path in core.rglob("*"):
+            if not path.is_file() or path.suffix not in {".md", ".yaml"}:
+                continue
+            if "pipelines" in path.parts:
+                continue
+            if marker in path.read_text():
                 marker_found = True
                 break
 
-        # Search roles config.yaml files
-        if not marker_found:
-            for config_yaml in roles_dir.glob("*/config.yaml"):
-                if marker in config_yaml.read_text():
-                    marker_found = True
-                    break
-
         assert marker_found, (
             f"Marker '{marker}' extracted in {yaml_file} "
-            f"but not taught in library/core/skills/**/SKILL.md "
-            f"or library/core/roles/**/config.yaml"
+            f"but not taught in core skills, prompts, or composites"
         )

@@ -219,8 +219,22 @@ def test_two_skills_shipping_one_script_name_is_a_diagnostic(tmp_path: Path):
     assert "same.sh" in found[0].text and "second" in found[0].text
 
 
-def test_runtime_hooks_are_the_rows_a_surface_wires(maintainer):
-    _asm, _result, plan = maintainer
+def _flat_plan(tmp_path: Path):
+    """The shipped maintainer, read as the flat library. The reference adapt sees no hook yaml."""
+    from ai_hats.composition_seam import build_preview_payload
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import PROJECT_CONFIG
+
+    project = tmp_path / "flat-proj"
+    project.mkdir()
+    ProjectConfig(provider="claude", library_paths=[]).save(project / PROJECT_CONFIG)
+    plan = build_preview_payload(project, role="maintainer").plan
+    assert plan is not None
+    return plan
+
+
+def test_runtime_hooks_are_the_rows_a_surface_wires(tmp_path: Path):
+    plan = _flat_plan(tmp_path)
     guard = [h for h in plan.hooks.runtime if h.run.path.name == "safety_gate.py"]
     assert [(h.at, h.matcher) for h in guard] == [
         (HookEvent.PRE_TOOL_USE, "Bash|run_command|execute")
@@ -239,28 +253,44 @@ def test_a_runtime_hook_binds_to_an_event_of_the_channel_not_to_a_spelling():
         RuntimeHook("PreToolUse", "Edit", run)  # type: ignore[arg-type]
 
 
-def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(maintainer):
-    _asm, result, plan = maintainer
-    gate = next(s.source_path for s in result.skills if s.name == "quality-gate")
-    rows = {(h.app, h.object, h.at): h for h in plan.hooks.external}
-    done = rows[("rack", "tasks", "->done")]
-    assert done.run.path == gate / "hooks" / "done-gate.sh"
+def _by_script(plan, script: str):
+    matches = [
+        hook
+        for hook in plan.hooks.external
+        if hook.run is not None and hook.run.path.name == script
+    ]
+    assert matches, script
+    return matches[-1]
+
+
+def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(tmp_path: Path):
+    plan = _flat_plan(tmp_path)
+    done = _by_script(plan, "done-gate.sh")
+    assert (done.app, done.object, done.at) == ("rack", "tasks", "->done")
     assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-gates")
-    merge = rows[("wt", None, "pre-merge")]
-    assert merge.run.path == gate / "hooks" / "merge-gate.sh" and merge.on_error is OnError.REFUSE
-    push = rows[("git", None, "pre-push")]
-    assert push.run.path.name == "pre-push-e2e-master.sh"
-    assert (push.on_error, push.declared_by) == (None, "skills::quality-gate")
-    create = rows[("wt", None, "create")]
-    assert (
-        create.run.path.name == "provision-venv.sh"
-        and create.declared_by == "skills::worktree-venv"
+    skill, inside = home_of(done.run, plan.skills)
+    assert skill.name == "skills::quality-gate" and str(inside) == "hooks/done-gate.sh"
+    merge = _by_script(plan, "merge-gate.sh")
+    assert (merge.app, merge.object, merge.at) == ("wt", None, "pre-merge")
+    assert merge.on_error is OnError.REFUSE
+    push = _by_script(plan, "pre-push-e2e-master.sh")
+    assert (push.app, push.object, push.at) == ("git", None, "pre-push")
+    assert (push.on_error, push.declared_by) == (None, "ai-hats-dev")
+    create = _by_script(plan, "provision-venv.sh")
+    assert (create.app, create.object, create.at) == ("wt", None, "create")
+    assert create.declared_by == "ai-hats-dev"
+    consent = next(
+        hook
+        for hook in plan.hooks.external
+        if (hook.app, hook.object, hook.at) == ("consent_gate", "rack.transition", "->done")
     )
-    consent = rows[("consent_gate", "rack.transition", "->done")]
     assert consent == ExternalHook(
         "consent_gate", "rack.transition", "->done", None, None, "trait-agent"
     )
-    assert ("consent_gate", "wt.merge", "pre-merge") in rows
+    assert any(
+        (hook.app, hook.object, hook.at) == ("consent_gate", "wt.merge", "pre-merge")
+        for hook in plan.hooks.external
+    )
     assert not any(h.app == "wt" and h.at.startswith("teardown") for h in plan.hooks.external), (
         "the shipped library declares no wt_out hook"
     )
@@ -386,8 +416,8 @@ def test_two_adapts_of_one_composition_are_equal_and_a_changed_input_is_not(main
     assert changed != plan and changed.digest != plan.digest
 
 
-def test_the_plan_digest_folds_every_record_down_the_tree(maintainer):
-    _asm, _result, plan = maintainer
+def test_the_plan_digest_folds_every_record_down_the_tree(tmp_path: Path):
+    plan = _flat_plan(tmp_path)
     executable = plan.hooks.runtime[0].run
     other = dataclasses.replace(executable, content_digest="0" * 64)
     hooks = dataclasses.replace(

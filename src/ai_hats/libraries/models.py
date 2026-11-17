@@ -398,6 +398,79 @@ def _reject_non_string_keys(
         _reject_non_string_keys(value_node, path, (*trail, str(key_node.value)))
 
 
+def _library_root(path: Path) -> Path:
+    """The directory that holds the ``core`` / ``usage`` layers around ``path``."""
+    for parent in path.parents:
+        if (parent / "core").is_dir() and (parent / "usage").is_dir():
+            return parent
+    return path.parent
+
+
+def _prompt_body(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    text = path.read_text()
+    if text.startswith("---\n"):
+        parts = text.split("---", 2)
+        if len(parts) == 3:
+            text = parts[2]
+    return text.lstrip("\n")
+
+
+def _expr_terms(expr: str) -> list[str]:
+    terms: list[str] = []
+    for word in expr.split():
+        if word in {"+", "-"}:
+            continue
+        terms.append(word)
+    return terms
+
+
+def _term_kind(library: Path, term: str) -> str:
+    """``skill`` / ``rule`` / ``trait`` / ``skip`` for one flat ``expr`` term."""
+    if term.endswith("::prompt") or term.endswith("::priorities"):
+        return "skip"
+    rel = term.replace("::", "/")
+    for layer in library.iterdir():
+        if not layer.is_dir():
+            continue
+        if (layer / "skills" / rel / "SKILL.md").is_file():
+            return "skill"
+        if (layer / "rules" / f"{rel}.md").is_file():
+            return "rule"
+        if (layer / f"{rel}.yaml").is_file():
+            return "trait"
+    return "skip"
+
+
+def _component_from_flat(path: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """A ``type: composite`` file as the config the composer already reads."""
+    library = _library_root(path)
+    traits: list[str] = []
+    rules: list[str] = []
+    skills: list[str] = []
+    for term in _expr_terms(str(data.get("expr") or "")):
+        kind = _term_kind(library, term)
+        if kind == "trait":
+            traits.append(term)
+        elif kind == "rule":
+            rules.append(term)
+        elif kind == "skill":
+            skills.append(term.split("::")[-1])
+    folder = path.with_suffix("")
+    priorities = [
+        line.split(". ", 1)[-1].strip()
+        for line in _prompt_body(folder / "priorities.md").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    return {
+        "name": path.stem,
+        "injection": _prompt_body(folder / "prompt.md"),
+        "priorities": priorities,
+        "composition": {"traits": traits, "rules": rules, "skills": skills},
+    }
+
+
 class ComponentConfig(_YamlModel):
     """Parsed config.yaml for a trait or role."""
 
@@ -410,6 +483,8 @@ class ComponentConfig(_YamlModel):
     @classmethod
     def from_yaml(cls, path: Path) -> ComponentConfig:
         data = load_component_yaml(path)
+        if data.get("type") == "composite":
+            data = _component_from_flat(path, data)
         cls._strip_unknown_composition_keys(data, path)
         return cls.model_validate(
             {**data, "source_path": path, "name": data.get("name") or path.parent.name}

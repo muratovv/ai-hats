@@ -5,15 +5,14 @@ description: >-
   role that carries the `ai-hats-dev` trait, or when diagnosing why the
   skill-lint hook blocked a commit.
 ai_hats:
+  schema_version: 1
+  type: skill
   # hook-carrier skill. The assembler installs the script below
   # into `.githooks/pre-commit.d/` at composition time. Over STAGED
   # `{ai_hats_library,library}/**/SKILL.md` it runs two checks: (1) license/provenance
   # regression-guard (always-on, pure bash, covers golang-*); (2) agnix
   # spec-lint against the repo-root `.agnix.toml` (excludes golang-*, fail-open
   # if agnix/node absent). Per-commit override AI_HATS_SKILL_LINT_ACK=1.
-  git_hooks:
-    pre-commit:
-      - git_hooks/pre-commit-skill-lint.sh
 license: MIT
 ---
 

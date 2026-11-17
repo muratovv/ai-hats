@@ -7,6 +7,9 @@ description: >-
   for refactors at plan-stage. NEVER file the HYP at plan-stage
   (precommitment anti-pattern).
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Library-Change Hypothesis Protocol

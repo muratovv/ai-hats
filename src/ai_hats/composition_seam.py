@@ -10,7 +10,7 @@ receive the ready payload; they never import the composition layer.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -229,34 +229,68 @@ def _maybe_sync_active_role(
     return cfg
 
 
-def build_composition_payload(
+def _unknown_role(project_dir: Path, exc: BaseException, hinted: str | None) -> RoleNotFoundError:
+    import re
+
+    from .assembler import Assembler
+    from .models import ComponentType
+
+    match = re.search(r"unknown name '([^']+)'", str(exc))
+    role = match.group(1) if match else (hinted or "")
+    available = Assembler(project_dir).resolver.list_components(ComponentType.ROLE)
+    return RoleNotFoundError(role, available)
+
+
+def _candidate_missed_an_old_role(exc: BaseException) -> bool:
+    text = str(exc)
+    return "unknown name" in text or "needs an expression" in text
+
+
+def _missing_base_role(looked_up: str | None, exc: BaseException) -> bool:
+    """RoleNotFound only when the missing name is the base, not a later term."""
+    if not looked_up or "unknown name" not in str(exc):
+        return False
+    names = [token for token in looked_up.split() if token not in {"+", "-"}]
+    return bool(names) and f"unknown name '{names[0]}'" in str(exc)
+
+
+def _role_name(project_dir: Path, role_override: str | None) -> str:
+    """The role a reference fixture would compose: the override, else the config."""
+    if role_override:
+        return role_override.split("+", 1)[0].strip()
+    from .assembler import Assembler
+
+    cfg = Assembler(project_dir).project_config
+    raw = cfg.active_role or cfg.default_role or ""
+    return raw.split("+", 1)[0].strip()
+
+
+def _old_catalog_role(project_dir: Path, role_override: str | None) -> bool:
+    """True only for an old ``roles/<name>/config.yaml``, not a flat composite."""
+    from .assembler import Assembler
+
+    base = _role_name(project_dir, role_override)
+    if not base:
+        return False
+    return any(
+        (root / "roles" / base / "config.yaml").is_file()
+        for root in Assembler(project_dir).library_paths
+    )
+
+
+def _reference_payload(
     project_dir: Path,
     *,
-    role_override: str | None = None,
-    provider_name: str | None = None,
-    interactive: bool = False,
-    strict: bool = True,
-    experimental: bool = False,
+    role_override: str | None,
+    provider_name: str | None,
+    interactive: bool,
+    strict: bool,
 ) -> CompositionPayload:
-    """Compose the effective role once and bundle everything runners need.
-
-    Ordering preserves the older observable sequence: explicit-role
-    validation, the provider check (``MissingProviderError``), provider
-    resolution, then the HITL first-run ``set_role`` side effect.
-    ``strict=False`` skips the explicit-role raises for tolerant callers
-    (retro reviewer spawn, which owns its own failure mode). ``interactive``
-    gates ONLY that ``set_role`` persist — ``provider_name`` wins over
-    ``cfg.provider`` on either path.
-    """
+    """The pre-flat launch, kept for fixture roles the flat library does not know."""
     from ai_hats_observe import AuditWriter, Session
     from .surface_registry import get_surface
 
-    if experimental:
-        return _candidate_launch(project_dir, role_override, provider_name)
-
     asm, cfg, effective_role, runtime_overlay, spec = _project_context(project_dir, role_override)
-    # Allocated BEFORE the compose it collects from — the hooks
-    # sink below is filled later, by a different producer.
     diagnostics: list[Diagnostic] = []
     result = _compose_validated(
         asm,
@@ -266,11 +300,8 @@ def build_composition_payload(
         spec=spec,
         diagnostics=diagnostics,
     )
-
-    # The batch arm used to hard-read cfg and drop the override here.
     eff_provider = _effective_provider(cfg, provider_name)
     provider = get_surface(eff_provider)
-
     startup_warnings: list[str] = []
     cfg = _maybe_sync_active_role(
         asm,
@@ -282,9 +313,8 @@ def build_composition_payload(
         warnings_sink=startup_warnings,
         result=result,
     )
-
-    from .surfaces import adapt
     from .role_spec import format_role_spec
+    from .surfaces import adapt
 
     role_expression = format_role_spec(
         effective_role,
@@ -311,14 +341,46 @@ def build_composition_payload(
         channel=cfg.harness.channel.value,
         startup_warnings=tuple(startup_warnings),
         diagnostics=tuple(diagnostics),
-        # Observe factories threaded runner→finalize pipelines.
-        # The audit writer carries the provider's transcript parser.
         session_factory=Session,
         audit_writer_factory=partial(AuditWriter, parser=provider.transcript_parser()),
-        # The provider knows WHERE its transcript lives; the parser
-        # (above) knows HOW to read it. Both ride the payload to the finalize steps.
         transcript_resolver=provider.resolve_transcript,
     )
+
+
+def build_composition_payload(
+    project_dir: Path,
+    *,
+    role_override: str | None = None,
+    provider_name: str | None = None,
+    interactive: bool = False,
+    strict: bool = True,
+    experimental: bool = False,
+) -> CompositionPayload:
+    """Launch payload. The flat library wins; an old-form fixture role still composes."""
+    from .processing.errors import ProcessingError
+
+    del experimental
+    try:
+        return _candidate_launch(project_dir, role_override, provider_name)
+    except ProcessingError as exc:
+        named = _role_name(project_dir, None)
+        if role_override is None and named and "needs an expression" in str(exc):
+            try:
+                return _candidate_launch(project_dir, named, provider_name)
+            except ProcessingError as retry:
+                exc = retry
+        looked_up = role_override or named
+        if not _candidate_missed_an_old_role(exc) or not _old_catalog_role(project_dir, looked_up):
+            if strict and _missing_base_role(looked_up, exc):
+                raise _unknown_role(project_dir, exc, looked_up) from exc
+            raise
+        return _reference_payload(
+            project_dir,
+            role_override=role_override,
+            provider_name=provider_name,
+            interactive=interactive,
+            strict=strict,
+        )
 
 
 @dataclass(frozen=True)
@@ -415,26 +477,38 @@ def build_preview_payload(
     ``MissingProviderError`` subclass, both of which ``config show-prompt``
     renders as a friendly exit 2.
 
-    ``experimental`` selects candidate processing (ADR-0033 D4): ``role`` is
-    then an expression over the candidate library, planned by processing instead
-    of the composer and the adapter; the payload carries no ``result``.
+    The flat library wins. An old-form fixture role still previews through the composer.
     """
+    from .processing.errors import ProcessingError
     from .surface_registry import get_surface
 
-    if experimental:
+    del experimental
+    try:
         return _candidate_preview(project_dir, role, provider, cwd=cwd)
-    asm, cfg, eff_role, runtime_overlay, spec = _preview_context(project_dir, role, cwd=cwd)
-    eff_provider = _effective_provider(cfg, provider)
-    preview = _compose_plan(asm, eff_role, runtime_overlay, spec)
-    return CompositionPayload(
-        result=preview.result,
-        provider=get_surface(eff_provider),
-        effective_role=preview.effective_role,
-        role_expression=preview.role_expression,
-        plan=preview.plan,
-        layout=preview.layout,
-        diagnostics=preview.diagnostics,
-    )
+    except ProcessingError as exc:
+        named = _role_name(project_dir, None)
+        if role is None and named and "needs an expression" in str(exc):
+            try:
+                return _candidate_preview(project_dir, named, provider, cwd=cwd)
+            except ProcessingError as retry:
+                exc = retry
+        looked_up = role or named
+        if not _candidate_missed_an_old_role(exc) or not _old_catalog_role(project_dir, looked_up):
+            if _missing_base_role(looked_up, exc):
+                raise _unknown_role(project_dir, exc, looked_up) from exc
+            raise
+        asm, cfg, eff_role, runtime_overlay, spec = _preview_context(project_dir, role, cwd=cwd)
+        eff_provider = _effective_provider(cfg, provider)
+        shown = _compose_plan(asm, eff_role, runtime_overlay, spec)
+        return CompositionPayload(
+            result=shown.result,
+            provider=get_surface(eff_provider),
+            effective_role=shown.effective_role,
+            role_expression=shown.role_expression,
+            plan=shown.plan,
+            layout=shown.layout,
+            diagnostics=shown.diagnostics,
+        )
 
 
 def _fresh_roots(chain: list[Path], paths: list[Path]) -> list[Path]:
@@ -574,6 +648,127 @@ def _candidate_roots(asm, project_dir: Path, diagnostics: list[Diagnostic]):
     return slots, roots
 
 
+def _refuse_unmigrated(project_dir: Path, roots) -> None:
+    """A shipped-style layer that still has both old catalogs refuses.
+
+    A fixture directory that only holds ``roles/<name>/config.yaml`` stays on
+    the reference fallback. The migrator is not run.
+    """
+    from .paths.constants import LIBRARY_LAYERS
+    from .processing.errors import ProcessingError
+
+    del project_dir
+    for root in roots:
+        if root.path.name not in LIBRARY_LAYERS:
+            continue
+        roles = root.path / "roles"
+        traits = root.path / "traits"
+        if not roles.is_dir() or not traits.is_dir():
+            continue
+        old_role = next(roles.glob("*/config.yaml"), None)
+        old_trait = next(traits.glob("*/config.yaml"), None)
+        if old_role is None or old_trait is None:
+            continue
+        raise ProcessingError(
+            f"{old_role}: old library catalog — run "
+            f"python scripts/migrate_experimental.py --root {root.path.parent} --cutover"
+        )
+
+
+def _first_term(text: str | None) -> str | None:
+    if not text:
+        return None
+    for token in text.split():
+        if token not in {"+", "-"}:
+            return token
+    return None
+
+
+def _overlay_role(expression: str | None, slots) -> str | None:
+    """The role name customizations are stored under."""
+    if expression and not expression.lstrip().startswith(("+", "-")):
+        return _first_term(expression)
+    return _first_term(slots.active) or _first_term(slots.default) or _first_term(expression)
+
+
+def _overlay_delta(asm, role: str) -> tuple[str, tuple[tuple[str, str], ...], tuple[str, ...]]:
+    """Global then project: a leading-sign suffix, who added each name, append text."""
+    parts: list[str] = []
+    added: list[tuple[str, str]] = []
+    texts: list[str] = []
+    layers = (
+        (asm._get_global_overlay(role), "global"),
+        (asm._get_overlay(role), "project"),
+    )
+    for layer, label in layers:
+        if layer is None:
+            continue
+        for name in (*layer.remove_traits, *layer.remove_rules, *layer.remove_skills):
+            parts.extend(("-", name))
+        for name in (*layer.add_traits, *layer.add_rules, *layer.add_skills):
+            parts.extend(("+", name))
+            added.append((name, label))
+        text = layer.injection_append.strip()
+        if text:
+            texts.append(text)
+    return " ".join(parts), tuple(added), tuple(texts)
+
+
+def _attribute_overlay_adds(plan, added: tuple[tuple[str, str], ...]):
+    """A term the expression added at the top was brought by the overlay, not the role."""
+    if not added:
+        return plan
+    rows = []
+    changed = False
+    for entry in plan.trace:
+        label = None
+        if entry.removed_by is None and entry.brought_by == plan.identity:
+            for name, layer in added:
+                if entry.term == name or entry.term.endswith(f"::{name}"):
+                    label = layer
+        if label is None:
+            rows.append(entry)
+            continue
+        changed = True
+        rows.append(replace(entry, brought_by=f"overrides::{label}"))
+    return replace(plan, trace=tuple(rows)) if changed else plan
+
+
+def _append_overlay_text(plan, texts: tuple[str, ...]):
+    """``injection_append`` is prose, not a library term: it rides the prompt tail."""
+    if not texts:
+        return plan
+    from .surfaces import PromptBlock, PromptMember
+
+    member = PromptMember(name="overrides::injection", text="\n\n".join(texts), heading=None)
+    prompt = replace(plan.prompt, blocks=(*plan.prompt.blocks, PromptBlock(None, (member,))))
+    return replace(plan, prompt=prompt)
+
+
+def _append_user_rules(plan, layout, paths):
+    """Project ``user-rules/*.md`` follow the library rules. An empty dir adds no block."""
+    from .placeholders import expand_path_placeholders
+    from .role_catalog import expand_role_catalog
+    from .surfaces import PromptBlock, PromptMember
+
+    members = []
+    for path in paths:
+        try:
+            body = path.read_text()
+        except OSError:
+            continue  # the reference reader skips an unreadable file too
+        if not body.strip():
+            continue
+        text = expand_role_catalog(expand_path_placeholders(body, layout), layout.root)
+        members.append(PromptMember(f"rules::{path.stem}", text, path.stem))
+    if not members:
+        return plan
+    prompt = replace(
+        plan.prompt, blocks=(*plan.prompt.blocks, PromptBlock("USER RULES", tuple(members)))
+    )
+    return replace(plan, prompt=prompt)
+
+
 def _candidate_plan(
     project_dir: Path,
     expression: str | None,
@@ -588,19 +783,25 @@ def _candidate_plan(
     asm = Assembler(project_dir, prefer_cwd=prefer_cwd, cwd=cwd)
     diagnostics: list[Diagnostic] = []
     slots, roots = _candidate_roots(asm, project_dir, diagnostics)
+    _refuse_unmigrated(project_dir, roots)
     if not roots:
         raise ProcessingError(
-            "no experimental/ under any library root — the candidate library is produced by "
-            "scripts/migrate_experimental.py"
+            f"{project_dir}: no library root to read — "
+            "python scripts/migrate_experimental.py --root <library> --cutover"
         )
+    role = _overlay_role(expression, slots)
+    suffix, added, texts = _overlay_delta(asm, role) if role else ("", (), ())
+    expr = f"{expression} {suffix}" if expression and suffix else (suffix or expression)
     plan = compose(
-        expression or None,
+        expr or None,
         roots,
         layout=asm.layout,
         diagnostics=diagnostics,
         default=slots.default,
         active=slots.active,
     )
+    plan = _append_overlay_text(_attribute_overlay_adds(plan, added), texts)
+    plan = _append_user_rules(plan, asm.layout, asm.user_rules())
     return asm, plan, tuple(diagnostics)
 
 

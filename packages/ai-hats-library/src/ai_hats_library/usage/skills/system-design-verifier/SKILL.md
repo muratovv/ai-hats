@@ -6,6 +6,9 @@ description: >-
   architecture proposal, before major infrastructure changes, or during
   post-incident analysis of architectural weaknesses.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # System Design Verifier
 

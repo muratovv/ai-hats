@@ -27,16 +27,14 @@ pytestmark = [pytest.mark.integration, pytest.mark.library]
 
 def test_dry_run_shows_gates_and_consent_and_a_removal(tmp_project) -> None:
     # HATS-1969 — the catalog reads the body; the header pin alone is not a basis.
-    shown = json.loads(tmp_project.run("-re", "dry-run", "maintainer", "--json").expect_ok().stdout)
+    shown = json.loads(tmp_project.run("dry-run", "maintainer", "--json").expect_ok().stdout)
     external = shown["composition"]["hooks"]["external"]
     done = [hook for hook in external if hook["app"] == "rack" and hook["at"] == "->done"]
     assert done and done[0]["on_error"] == "refuse" and done[0]["declared_by"]
-    text = tmp_project.run("-re", "dry-run", "maintainer").expect_ok().stdout
+    text = tmp_project.run("dry-run", "maintainer").expect_ok().stdout
     assert "checks" in text and "->done" in text
 
-    consent = json.loads(
-        tmp_project.run("-re", "dry-run", "trait-agent", "--json").expect_ok().stdout
-    )
+    consent = json.loads(tmp_project.run("dry-run", "trait-agent", "--json").expect_ok().stdout)
     points = consent["consent"]
     assert points and {"selector", "path", "from", "to", "declared_by"} <= set(points[0])
     assert any(
@@ -44,25 +42,23 @@ def test_dry_run_shows_gates_and_consent_and_a_removal(tmp_project) -> None:
     )
 
     removed = json.loads(
-        tmp_project.run("-re", "dry-run", "trait-agent - rack.transition::done", "--json")
+        tmp_project.run("dry-run", "trait-agent - rack.transition::done", "--json")
         .expect_ok()
         .stdout
     )
     assert any("disarms consent" in note for note in removed["notes"])
     armed = [point["selector"] for point in removed["consent"]]
     assert "->done" not in armed and "plan->execute" in armed
-    prompt = tmp_project.run(
-        "-re", "show-prompt", "trait-agent - rack.transition::done"
-    ).expect_ok()
+    prompt = tmp_project.run("show-prompt", "trait-agent - rack.transition::done").expect_ok()
     assert "disarms consent" in prompt.stderr
     assert "type: hook" not in prompt.stdout
 
-    listed = tmp_project.run("-re", "list", "hooks", "maintainer").expect_ok().stdout
+    listed = tmp_project.run("list", "hooks", "maintainer").expect_ok().stdout
     assert "->done" in listed
-    operations = tmp_project.run("-re", "list", "operations").expect_ok().stdout.split()
+    operations = tmp_project.run("list", "operations").expect_ok().stdout.split()
     assert operations == ["fs.remove", "rack.transition", "wt.discard", "wt.merge"]
 
-    bare = tmp_project.run("-re", "show-prompt", "maintainer").expect_ok().stdout
+    bare = tmp_project.run("show-prompt", "maintainer").expect_ok().stdout
     members = [
         member["name"]
         for block in shown["composition"]["prompt"]["blocks"]

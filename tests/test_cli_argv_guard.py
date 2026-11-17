@@ -183,16 +183,15 @@ def test_lone_unknown_word_under_reference_role_is_refused_without_being_listed(
     assert "sesion" in _refusal("sesion", raw=("-r", "maintainer", "sesion"))
 
 
-def test_a_lone_word_in_candidate_mode_is_an_expression() -> None:
-    """A lone word is not refused: without -r it is the prompt, under -re the expression.
+def test_a_lone_word_without_a_role_flag_is_a_prompt() -> None:
+    """A lone word is the prompt. Explicit ``-r`` still refuses a leftover word.
 
-    Explicit -r retains the typo refusal, and a reserved word stays reserved.
+    A reserved word stays reserved.
     """
     _allowed("maintainer")
-    _allowed("maintainer", raw=("-re", "maintainer"))
-    _allowed("maintainer+worker", raw=("-re", "maintainer+worker"))
+    _allowed("maintainer+worker")
     assert "maintainer" in _refusal("maintainer", raw=("-r", "other", "maintainer"))
-    assert "githooks" in _refusal("githooks", raw=("-re", "githooks"))
+    assert "githooks" in _refusal("githooks")
 
 
 def test_prose_survives_the_default_refusal() -> None:

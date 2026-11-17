@@ -5,15 +5,14 @@ description: >-
   composing a role that carries the `ai-hats-dev` trait, or when
   diagnosing why the rule-delivery hook blocked a commit.
 ai_hats:
+  schema_version: 1
+  type: skill
   # hook-carrier skill. The assembler installs the script below
   # into `.githooks/pre-commit.d/` at composition time. On a staged
   # `{ai_hats_library,library}/**/config.yaml` it runs
   # `python -m ai_hats.rule_delivery <library root>`
   # and blocks the commit if a `see rule X` pointer names an undeliverable
   # rule. Fail-open if python/ai_hats absent; override AI_HATS_RULE_DELIVERY_ACK=1.
-  git_hooks:
-    pre-commit:
-      - git_hooks/pre-commit-rule-delivery.sh
 license: MIT
 ---
 

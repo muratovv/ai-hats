@@ -261,24 +261,17 @@ def test_the_shipped_declaration_renders_each_grammar_by_its_own_field(tmp_path:
     label, which is the one thing HATS-1726 built this column to prevent: three
     grammars ride one list and each is found by a DIFFERENT field.
     """
-    from ai_hats.assembler import Assembler
+    from ai_hats.composition_seam import build_preview_payload
     from ai_hats.consent_wrapper import CONSENT_APP
-    from ai_hats.materialize import compose_to_run
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import PROJECT_CONFIG
     from ai_hats.session_report import _consent_key
-    from ai_hats.surfaces import adapt
 
     project = tmp_path / "proj"
     project.mkdir()
-    asm = Assembler(project)
-    result = compose_to_run(asm, "maintainer")
-    plan = adapt(
-        result,
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
+    plan = build_preview_payload(project, role="maintainer").plan
+    assert plan is not None
 
     rendered = {}
     for hook in plan.hooks.external:

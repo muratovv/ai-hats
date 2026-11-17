@@ -48,10 +48,13 @@ def _lib_text(*parts: str) -> str:
 
 @pytest.mark.parametrize("trait", ["trait-base", "trait-analyst-base"])
 def test_harness_reminder_left_both_base_traits(trait):
-    cfg = _lib_text("core", "traits", trait, "config.yaml")
-    assert "Harness Reminders" not in cfg
-    assert "rule_harness_reminder_hygiene" not in cfg
-    assert "Least Astonishment" in cfg, f"{trait} render is empty — absence is not evidence"
+    from ai_hats.libraries.models import ComponentConfig
+
+    cfg = ComponentConfig.from_yaml(_LIB_ROOT / "core" / f"{trait}.yaml")
+    text = cfg.injection
+    assert "Harness Reminders" not in text
+    assert "rule_harness_reminder_hygiene" not in text
+    assert "Least Astonishment" in text, f"{trait} render is empty — absence is not evidence"
 
 
 def test_edit_efficiency_folded_into_skill_and_rule_removed():
@@ -65,9 +68,7 @@ def test_edit_efficiency_folded_into_skill_and_rule_removed():
         / "rules"
         / "dev_rule_edit_efficiency"
     ).exists(), "dev_rule_edit_efficiency rule dir should be deleted"
-    assert "dev_rule_edit_efficiency" not in _lib_text(
-        "core", "traits", "trait-agent", "config.yaml"
-    )
+    assert "dev_rule_edit_efficiency" not in _lib_text("core", "trait-agent.yaml")
     skill = _lib_text("core", "skills", "tool-call-hygiene", "SKILL.md")
     assert "Edit efficiency" in skill
     assert "3+ Edits" in skill

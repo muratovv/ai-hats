@@ -40,17 +40,17 @@ def test_the_session_projections_agree(tmp_project) -> None:
     from ai_hats.composition_seam import build_preview_payload
     from ai_hats.costs import analyze_plan
 
-    hitl = tmp_project.run("-re", "dry-run", EXPR, "--json").expect_ok()
-    agent = tmp_project.run("-re", "agent", EXPR, "--dry-run", "--json").expect_ok()
+    hitl = tmp_project.run("dry-run", EXPR, "--json").expect_ok()
+    agent = tmp_project.run("agent", EXPR, "--dry-run", "--json").expect_ok()
     assert json.loads(hitl.stdout)["composition"] == json.loads(agent.stdout)["composition"]
 
-    full = tmp_project.run("-re", "dry-run", EXPR, "--full").expect_ok().stdout
-    shown = tmp_project.run("-re", "show-prompt", EXPR).expect_ok().stdout
+    full = tmp_project.run("dry-run", EXPR, "--full").expect_ok().stdout
+    shown = tmp_project.run("show-prompt", EXPR).expect_ok().stdout
     assert shown.rstrip("\n") in _prompt_body(full)
 
     plan = build_preview_payload(tmp_project.path, role=EXPR, experimental=True).plan
     total = f"{analyze_plan(plan, exact=False).total_tokens:,}"
-    priced = tmp_project.run("-re", "list", "tokens", EXPR, "--approx").expect_ok()
+    priced = tmp_project.run("list", "tokens", EXPR, "--approx").expect_ok()
     assert total in priced.stdout
 
 
@@ -61,7 +61,7 @@ def test_a_live_session_writes_the_plan_and_arms_its_hooks(
     driven = (
         drive_bare_hitl(
             tmp_project,
-            subcommand_args=("-re",),
+            subcommand_args=(),
             extra_args=(EXPR,),
             timeout=90,
         )
@@ -74,7 +74,7 @@ def test_a_live_session_writes_the_plan_and_arms_its_hooks(
     prompts = list(Path(tmp_project.path).glob(".agent/ai-hats/sessions/runs/*/meta_prompt.txt"))
     assert len(prompts) == 1, prompts
     session_dir = prompts[0].parent
-    full = tmp_project.run("-re", "dry-run", EXPR, "--full").expect_ok().stdout
+    full = tmp_project.run("dry-run", EXPR, "--full").expect_ok().stdout
     assert prompts[0].read_text(encoding="utf-8") == _prompt_body(full)
 
     record = json.loads((session_dir / "role_materialization.json").read_text(encoding="utf-8"))
@@ -83,7 +83,7 @@ def test_a_live_session_writes_the_plan_and_arms_its_hooks(
     assert composition["dsl"] == "re"
     assert composition["hooks"]["runtime"], "trait-base brings safety-guard's runtime hooks"
     assert composition["hooks"]["external"]
-    shown = tmp_project.run("-re", "show-prompt", EXPR).expect_ok().stdout
+    shown = tmp_project.run("show-prompt", EXPR).expect_ok().stdout
     assert shown.rstrip("\n") in prompts[0].read_text(encoding="utf-8")
 
     from ai_hats.check_resolve import resolve_carried_checks

@@ -107,8 +107,7 @@ def list_skills():
 
 
 def _require_re(what: str) -> None:
-    if not click.get_current_context().find_root().params.get("experimental"):
-        raise click.UsageError(f"`list {what}` reads the candidate library and runs under -re")
+    del what  # the flat library is the only launch; -re is no longer a gate
 
 
 @list_cmd.command("hooks")
@@ -210,10 +209,6 @@ def list_tokens(name: str, as_trait: bool, approx: bool):
     from ..costs import analyze_composition, analyze_plan
 
     project_dir = resolve_project().layout.root
-    experimental = bool(click.get_current_context().find_root().params.get("experimental"))
-    if experimental and as_trait:
-        console.print("[red]Error[/]: -re list tokens prices an expression, not a trait")
-        return
     if as_trait:
         from ..composer import Composer
 
@@ -222,16 +217,12 @@ def list_tokens(name: str, as_trait: bool, approx: bool):
             Composer(asm.resolver), name, as_trait=True, exact=not approx
         )
     else:
-        from ..composition_seam import build_plan_preview, build_preview_payload
+        from ..composition_seam import build_preview_payload
         from ..diagnostics import emit_to_stderr
         from ..processing import ProcessingError
 
         try:
-            preview = (
-                build_preview_payload(project_dir, role=name, experimental=True)
-                if experimental
-                else build_plan_preview(project_dir, role=name)
-            )
+            preview = build_preview_payload(project_dir, role=name, experimental=True)
         except (RuntimeError, ProcessingError) as exc:
             console.print(f"[red]Error[/]: {exc}")
             return

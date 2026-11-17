@@ -7,6 +7,9 @@ description: >-
   new sub-step during execution, or when tempted to add helpful work not
   explicitly requested.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Scope Guard

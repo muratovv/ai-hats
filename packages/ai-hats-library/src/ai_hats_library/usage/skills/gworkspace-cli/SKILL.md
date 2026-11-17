@@ -7,6 +7,9 @@ description: >-
   Docs content, Gmail messages, Calendar events, Chat messages, or Admin
   SDK objects.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Google Workspace CLI (gws)
 

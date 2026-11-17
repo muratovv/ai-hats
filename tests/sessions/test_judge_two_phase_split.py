@@ -46,16 +46,12 @@ def _composer() -> Composer:
 
 
 def test_judge_auditor_role_exists() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/judge-auditor/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
     assert role.name == "judge-auditor"
 
 
 def test_judge_auditor_composes_base_auditor() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/judge-auditor/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
     trait_names = list(role.composition.traits)
     assert "base-auditor" in trait_names, (
         "judge-auditor must compose base-auditor (L0 baseline) per ADR-0007 §D1"
@@ -66,9 +62,7 @@ def test_judge_auditor_composes_base_auditor() -> None:
 
 
 def test_judge_auditor_skill_declared() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/judge-auditor/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
     skill_names = list(role.composition.skills)
     assert "judge-auditor-protocol" in skill_names
 
@@ -92,7 +86,7 @@ def test_judge_auditor_protocol_skill_exists() -> None:
 def test_judge_role_composes_base_judge() -> None:
     """HATS-513 issue #1: judge inherits base-judge L1 contract,
     symmetric with role-judge (ADR-0007 §D1)."""
-    role = _load("packages/ai-hats-library/src/ai_hats_library/core/roles/judge/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge.yaml")
     assert "base-judge" in list(role.composition.traits), (
         "judge must now compose base-judge (fixes asymmetry with role-judge; HATS-513 issue #1)"
     )

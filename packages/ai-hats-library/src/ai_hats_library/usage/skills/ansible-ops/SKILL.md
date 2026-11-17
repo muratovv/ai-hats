@@ -6,6 +6,9 @@ description: >-
   configuring servers or deploying services, or managing secrets with
   Ansible Vault.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Ansible Ops
 

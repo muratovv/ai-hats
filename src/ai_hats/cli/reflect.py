@@ -450,7 +450,7 @@ def _audit_target(project_dir: Path, target_role: str) -> CompositionPayload:
     from ..composition_seam import build_preview_payload
 
     payload = build_preview_payload(project_dir, role=target_role)
-    if payload.result.errors:
+    if payload.result is not None and payload.result.errors:
         reported = "; ".join(str(e) for e in payload.result.errors)
         raise click.ClickException(f"Cannot compose role {target_role!r}: {reported}")
     return payload

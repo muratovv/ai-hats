@@ -6,6 +6,9 @@ description: >-
   when the push road reports a red master, and before reporting a suite
   green.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # red-attribution

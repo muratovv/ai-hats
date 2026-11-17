@@ -316,15 +316,39 @@ def test_passthrough_no_args_still_launches_session(cli_project, monkeypatch):
     assert calls[0]["experimental"] is True
 
 
-def test_explicit_role_still_launches_reference_processing(cli_project, monkeypatch):
+def test_explicit_role_launches_the_flat_plan(cli_project, monkeypatch):
+    """``-r`` reads the flat library: the payload carries a plan and no composer result."""
+    from pathlib import Path
+
+    from ai_hats.models import ProjectConfig
+    from ai_hats.pipeline.contract import PipelineResult
+
     project, runner = cli_project
-    calls = _capture_launch(monkeypatch)
+    library = (
+        Path(__file__).resolve().parents[1]
+        / "packages"
+        / "ai-hats-library"
+        / "src"
+        / "ai_hats_library"
+    )
+    ProjectConfig(provider="claude", library_paths=[str(library)]).save(project / PROJECT_CONFIG)
+    captured: list = []
 
-    runner.invoke(main, ["-r", "maintainer"])
+    def _capture(_pipeline, params):
+        captured.append(params)
+        return PipelineResult(produced={"exit_code": 0})
 
-    assert len(calls) == 1
-    assert calls[0]["role"] == "maintainer"
-    assert calls[0]["experimental"] is False
+    monkeypatch.setattr("ai_hats.pipeline.run_pipeline", _capture)
+
+    result = runner.invoke(main, ["-r", "maintainer"])
+
+    assert result.exit_code == 0, result.output
+    assert len(captured) == 1
+    payload = captured[0].role.composition
+    assert payload.plan is not None
+    assert payload.result is None
+    assert payload.plan.identity == "maintainer"
+    assert captured[0].role.name == "maintainer"
 
 
 def test_passthrough_known_subcommand_still_dispatches(cli_project, monkeypatch):

@@ -5,6 +5,9 @@ description: >-
   before promoting a service to production, after significant
   infrastructure changes, or during periodic production readiness reviews.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Reliability Checklist
 

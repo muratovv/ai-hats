@@ -7,6 +7,9 @@ description: >-
   fundamentally different task domain, or when explicitly requested by the
   supervisor.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Context Reset

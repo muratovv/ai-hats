@@ -7,6 +7,9 @@ description: >-
   code that touches secrets or credentials, or setting up new servers or
   services.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Infrastructure Security Expert
 

@@ -37,9 +37,7 @@ HOOK = (
     REPO_ROOT
     / "packages/ai-hats-library/src/ai_hats_library/core/skills/git-mastery/git_hooks/pre-commit-docs-index.sh"
 )
-WIZARD_CONFIG = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-)
+WIZARD_CONFIG = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/initial-wizard.yaml"
 
 
 def _git(cwd: Path, *args: str) -> str:

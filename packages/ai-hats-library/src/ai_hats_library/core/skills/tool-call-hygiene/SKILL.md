@@ -6,10 +6,8 @@ description: >-
   grep/find/cat/sed/rg, multiple sequential reads, session-start context
   restore, codebase discovery, or multiple sequential Edits to one file.
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash
-        script: hooks/tool_call_hygiene_guard.sh
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

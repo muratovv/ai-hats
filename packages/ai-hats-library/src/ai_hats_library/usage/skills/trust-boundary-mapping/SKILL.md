@@ -8,6 +8,9 @@ description: >-
   post-incident root-cause for prompt-injection or hallucination-driven
   outages, or writing an ADR for a new MCP server or tool integration.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Trust Boundary Mapping
 

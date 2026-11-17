@@ -1,9 +1,7 @@
-"""The projections of a plan under ``-re`` (ADR-0034 D5, ADR-0036 D5):
+"""The projections of a plan (ADR-0034 D5, ADR-0036 D5):
 ``dry-run`` renders the record, ``show-prompt`` prints the prompt bytes.
 
 Both read the one value processing produced; neither assembles anything.
-The root flag selects the candidate DSL and processing, so each command
-refuses without it and names the reference path's spelling instead.
 """
 
 from __future__ import annotations
@@ -13,17 +11,6 @@ import sys
 import click
 
 from ._helpers import console
-
-
-def _under_re(ctx: click.Context, this: str, reference: str) -> None:
-    root = ctx.find_root()
-    if not root.params.get("experimental"):
-        raise click.UsageError(
-            f"`{this}` is a projection of the candidate path and runs under -re:\n"
-            f'    ai-hats -re {this} "<expr>"\n'
-            f"For the reference path use:\n    {reference}",
-            ctx=ctx,
-        )
 
 
 @click.command("dry-run")
@@ -36,8 +23,8 @@ def dry_run(ctx: click.Context, expr: str, as_json: bool, full: bool) -> None:
     projection (ADR-0036 D5); spawn nothing, write nothing.
 
     \b
-        ai-hats -re dry-run "hypothesis-intake + worker"
-        ai-hats -re dry-run "hypothesis-intake + worker" --json
+        ai-hats dry-run "hypothesis-intake + worker"
+        ai-hats dry-run "hypothesis-intake + worker" --json
     """
     import json as _json
 
@@ -45,7 +32,6 @@ def dry_run(ctx: click.Context, expr: str, as_json: bool, full: bool) -> None:
     from ..session_plan import preview, render_record
     from ._entry import resolve_project
 
-    _under_re(ctx, "dry-run", "ai-hats --dry-run -r <role>")
     shown = preview(
         resolve_project().layout,
         role=expr,
@@ -67,8 +53,8 @@ def show_prompt(ctx: click.Context, expr: str) -> None:
     ``prompt.text`` of the candidate plan (ADR-0036 D5).
 
     \b
-        ai-hats -re show-prompt worker
-        ai-hats -re show-prompt "hypothesis-intake + worker" | grep WORKER
+        ai-hats show-prompt worker
+        ai-hats show-prompt "hypothesis-intake + worker" | grep WORKER
     """
     from ..composition_seam import build_preview_payload
     from ..diagnostics import emit_to_stderr
@@ -76,7 +62,6 @@ def show_prompt(ctx: click.Context, expr: str) -> None:
     from ._entry import resolve_project
     from .assembly import preview_pipeline
 
-    _under_re(ctx, "show-prompt", "ai-hats config show-prompt --role <role>")
     pipeline = preview_pipeline(stats=False)
     try:
         payload = build_preview_payload(

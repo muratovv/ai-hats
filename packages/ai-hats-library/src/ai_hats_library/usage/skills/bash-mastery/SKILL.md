@@ -5,6 +5,9 @@ description: >-
   writing or reviewing shell scripts, creating or modifying Makefiles, or
   choosing CLI tools for automation tasks.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Bash Mastery

@@ -5,6 +5,9 @@ description: >-
   `.d2` file, `docs/assets/diagrams/_palette.d2`, or
   `docs/assets/diagrams/render.sh`.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # d2 diagrams

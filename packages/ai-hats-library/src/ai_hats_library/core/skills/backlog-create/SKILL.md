@@ -7,6 +7,9 @@ description: >-
   hypothesis/proposal mutations, or direct backlog edits, and you need to
   file a fix task or follow-up from a finding and nothing more.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Backlog Create

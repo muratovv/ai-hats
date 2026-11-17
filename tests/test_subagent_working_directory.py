@@ -74,11 +74,7 @@ def test_session_reviewer_role_anchors_cli_calls_and_expands(tmp_path: Path) -> 
     from ai_hats.placeholders import expand_path_placeholders
 
     role = (
-        Path(ai_hats_library.__file__).parent
-        / "core"
-        / "roles"
-        / "session-reviewer"
-        / "config.yaml"
+        Path(ai_hats_library.__file__).parent / "core" / "session-reviewer" / "prompt.md"
     ).read_text()
 
     assert "<project_dir>" in role, "role lost its absolute project anchor"

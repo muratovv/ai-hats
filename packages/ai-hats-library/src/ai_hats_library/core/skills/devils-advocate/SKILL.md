@@ -6,6 +6,9 @@ description: >-
   doing (needed? missed anything? another way?) before scoping. Reached
   through plan-gate, not as an independent trigger.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Devil's Advocate

@@ -653,7 +653,18 @@ def _real_composer() -> Composer:
 
 
 def _all_library_roles() -> list[str]:
-    return sorted(p.parent.name for p in _LIB_BASE.glob("*/roles/*/config.yaml"))
+    import yaml
+
+    names = []
+    for path in _LIB_BASE.glob("*/*.yaml"):
+        data = yaml.safe_load(path.read_text()) or {}
+        if (
+            isinstance(data, dict)
+            and data.get("type") == "composite"
+            and "role" in (data.get("tags") or [])
+        ):
+            names.append(path.stem)
+    return sorted(names)
 
 
 # Every role that composes trait-agent — each inherits the flipped default.

@@ -6,6 +6,9 @@ description: >-
   section (routed from plan-gate), decomposing an epic into child tasks,
   or carving a mid-execute remainder into successor tasks.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Task Slicing

@@ -17,9 +17,12 @@ def test_the_rule_file_is_gone() -> None:
 
 
 def test_the_python_trait_carries_the_hook_not_the_rule() -> None:
-    trait = ComponentConfig.from_yaml(LIBRARY / "usage/traits/dev/python/config.yaml")
+    path = LIBRARY / "usage/dev/python.yaml"
+    trait = ComponentConfig.from_yaml(path)
     assert "dev_rule_silent_fallback" not in trait.composition.rules
     assert "silent-fallback-gate" in trait.composition.skills
+    terms = [word for word in path.read_text(encoding="utf-8").split() if word not in {"+", "-"}]
+    assert "silent_fallback_gate" in terms
     assert "dev_rule_silent_fallback" not in trait.injection
 
 

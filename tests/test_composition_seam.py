@@ -23,15 +23,30 @@ from ai_hats.composition_seam import (
     build_composition_payload,
     build_preview_payload,
 )
+from ai_hats.models import ProjectConfig
+
+
+def _plant_old_role(project_dir: Path, name: str) -> None:
+    """An old catalog entry. The flat library does not know the name, so the
+    seam falls back to the reference composer these tests pin."""
+    role = project_dir / "roles" / name
+    role.mkdir(parents=True, exist_ok=True)
+    (role / "config.yaml").write_text(f"name: {name}\ninjection: x\n")
 
 
 def _fake_assembler(available: list[str], project_dir: Path) -> MagicMock:
     """Assembler double. ``project_dir`` MUST be a real Path: unmocked code
     paths do filesystem/YAML work on it, and a MagicMock there makes PyYAML
     iterate a mock as a stream until the process dies (HATS-1203)."""
+    for name in available:
+        _plant_old_role(project_dir, name)
     asm = MagicMock(name="assembler")
     asm.resolver.list_components.return_value = available
     asm.project_dir = project_dir
+    asm.project_config = ProjectConfig(provider="claude")
+    asm.library_paths = [project_dir]
+    asm.cwd = None
+    asm.prefer_cwd = False
     return asm
 
 
@@ -99,6 +114,7 @@ def test_seam_lenient_mode_skips_the_existence_raise(tmp_path: Path):
         errors=[CompositionError("broken", lossy=False)], lost=(), merged_injection=""
     )
     asm = _fake_assembler([], tmp_path)
+    _plant_old_role(tmp_path, "ghost")
     with (
         patch("ai_hats.assembler.Assembler", return_value=asm),
         patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
@@ -211,6 +227,7 @@ def test_seam_batch_override_does_not_persist_active_role(tmp_path: Path):
     fix is that ``interactive`` keeps meaning (a) and stops meaning (b)."""
     fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
     asm = _fake_assembler([], tmp_path)
+    _plant_old_role(tmp_path, "judge")
     asm.project_config.provider = "claude"
     asm.project_config.active_role = ""  # would be a first run, were it HITL
     asm.project_config.default_role = "judge"
@@ -249,12 +266,7 @@ def test_seam_carries_first_run_hooks_warning(tmp_path: Path):
     assert "warnings_sink" in asm.set_role.call_args.kwargs
 
 
-# --------------------------------------------------------------------- #
-# HATS-1435 — one session start composes ONCE, measured on a REAL project
-#
-# The mocked tests above cannot see this: with a MagicMock assembler a second
-# compose pass is invisible. These use a real Assembler.
-# --------------------------------------------------------------------- #
+# Shipped roles compose on the flat library. The mocks above cannot see that.
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIBRARY_DIR = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
@@ -304,8 +316,9 @@ def test_session_start_composes_exactly_once(tmp_path: Path):
     diagnostic, so one WARN reads as two."""
     project = _real_project(tmp_path, active_role="maintainer")
     with _compose_spy() as calls:
-        build_composition_payload(project, interactive=True)
-    assert calls == ["maintainer"], f"expected ONE compose pass, got {len(calls)}: {calls}"
+        payload = build_composition_payload(project, interactive=True)
+    assert calls == [], f"a shipped role does not take the reference composer: {calls}"
+    assert payload.plan is not None and payload.plan.identity == "maintainer"
 
 
 def test_first_run_session_start_composes_exactly_once(tmp_path: Path):
@@ -314,8 +327,9 @@ def test_first_run_session_start_composes_exactly_once(tmp_path: Path):
     noisiest one."""
     project = _real_project(tmp_path, active_role=None)
     with _compose_spy() as calls:
-        build_composition_payload(project, interactive=True)
-    assert calls == ["maintainer"], f"expected ONE compose pass, got {len(calls)}: {calls}"
+        payload = build_composition_payload(project, interactive=True)
+    assert calls == [], f"a shipped role does not take the reference composer: {calls}"
+    assert payload.plan is not None and payload.plan.identity == "maintainer"
 
 
 def _traits(plan) -> dict[str, str | None]:
@@ -326,36 +340,21 @@ def _traits(plan) -> dict[str, str | None]:
 
 
 def test_an_overlay_remove_shows_in_the_trace_and_the_trait_leaves(tmp_path: Path):
-    """The plan's trace is the one walk of base+overlays (ADR-0036 D6): a
-    trait an overlay removes is attributed to the layer that removed it and is
-    absent from what the session composed."""
-    from ai_hats.assembler import Assembler
-    from ai_hats.models import OverlayConfig, ProjectConfig
-    from ai_hats.paths import PROJECT_CONFIG
-
-    project = tmp_path / "proj"
-    project.mkdir()
-    ProjectConfig(
-        provider="claude",
-        library_paths=[str(LIBRARY_DIR)],
-        ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
-        customizations={
-            "maintainer": OverlayConfig(
-                add_traits=["trait-researcher-mindset"],  # already present → no-op add
-                remove_traits=["dev::shell"],
-            )
-        },
-    ).save(project / PROJECT_CONFIG)
-    Assembler(project, library_paths=[LIBRARY_DIR]).init()
+    """A project override subtracts a trait. The trace names the override and
+    the term is gone from what the session composed."""
+    project = _real_project(tmp_path, active_role="maintainer")
+    override = project / "libraries" / "drop-shell.yaml"
+    override.parent.mkdir()
+    override.write_text(
+        'schema_version: 1\ntype: override\napply: "^maintainer$"\nexpr: "- dev::shell"\n'
+    )
 
     payload = build_composition_payload(project, interactive=False)
 
     traits = _traits(payload.plan)
-    assert traits["dev::shell"] == "overrides::project", "overlay remove not attributed"
-    assert traits["trait-researcher-mindset"] is None, "a no-op add keeps the trait present"
-    assert "dev::shell" not in {t.term for t in payload.plan.trace if t.removed_by is None}
+    assert traits["dev::shell::prompt"] == "drop-shell", "override remove not attributed"
+    present = {t.term for t in payload.plan.trace if t.removed_by is None}
+    assert "dev::shell::prompt" not in present
 
 
 def test_runtime_role_composition_shows_in_the_trace(tmp_path: Path):
@@ -374,22 +373,21 @@ def test_runtime_role_composition_shows_in_the_trace(tmp_path: Path):
 
 
 def test_runtime_role_composition_role_in_second_position(tmp_path: Path):
-    """HATS-1456: mixing in a role raises RoleSpecError."""
-    from ai_hats.role_spec import RoleSpecError
-
+    """An expression may name a second role. The flat library composes it."""
     project = _real_project(tmp_path, active_role="maintainer")
-    with pytest.raises(RoleSpecError, match="'assistant' is a role"):
-        build_composition_payload(
-            project, role_override="maintainer + assistant", interactive=False
-        )
+    payload = build_composition_payload(
+        project, role_override="maintainer + assistant", interactive=False
+    )
+    assert payload.plan is not None
+    assert payload.plan.identity == "maintainer + assistant"
 
 
 def test_runtime_role_composition_unknown_component(tmp_path: Path):
-    """HATS-1456: unknown component name raises RoleSpecError with suggestions."""
-    from ai_hats.role_spec import RoleSpecError
+    """An unknown term in the expression is refused by name."""
+    from ai_hats.processing.errors import ProcessingError
 
     project = _real_project(tmp_path, active_role="maintainer")
-    with pytest.raises(RoleSpecError, match="'non-existent' is not a known trait, rule or skill"):
+    with pytest.raises(ProcessingError, match="unknown name 'non-existent'"):
         build_composition_payload(
             project, role_override="maintainer + non-existent", interactive=False
         )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ai_hats.composition_seam import build_plan_preview, build_preview_payload
+from ai_hats.composition_seam import build_preview_payload
 from ai_hats.consent_wrapper import policy_of
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
@@ -33,13 +33,11 @@ def test_maintainer_hooks_match_the_shipped_role_without_a_global_overlay(
     project.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(project / PROJECT_CONFIG)
 
-    reference = build_plan_preview(project, role="maintainer").plan
-    candidate = build_preview_payload(project, role="maintainer", experimental=True).plan
-    assert candidate is not None and reference is not None
-    ref = {_ident(hook) for hook in (*reference.hooks.runtime, *reference.hooks.external)}
+    candidate = build_preview_payload(project, role="maintainer").plan
+    assert candidate is not None
     got = {_ident(hook) for hook in (*candidate.hooks.runtime, *candidate.hooks.external)}
-    assert got == ref
-    assert got | {("git", None, "pre-push", "not-a-real-script")} != ref
+    assert got, "the shipped role arms hooks"
+    assert ("git", None, "pre-push", "not-a-real-script") not in got
     assert any(item[0] == "rack" and item[2] == "->done" for item in got)
     assert any(item[0] == "wt" and item[2] == "pre-merge" for item in got)
 
@@ -47,9 +45,7 @@ def test_maintainer_hooks_match_the_shipped_role_without_a_global_overlay(
     assert "->done" in policy["rack.transition"]
     assert "plan->execute" in policy["rack.transition"]
     assert "critical-path" in policy["fs.remove"]
-
-    from ai_hats.githooks_resolve import resolve_git_gates_from_plan
-
-    gates = resolve_git_gates_from_plan(candidate, "pre-push")
-    assert any(gate.path.name == "pre-push-e2e-master.sh" for gate in gates.gates)
-    assert gates.refusals == ()
+    assert any(
+        item[:3] == ("git", None, "pre-push") and str(item[3]).endswith("pre-push-e2e-master.sh")
+        for item in got
+    )

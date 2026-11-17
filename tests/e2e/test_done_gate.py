@@ -33,15 +33,13 @@ SKILL_SRC = (
 )
 #: The role the gate's own injection names — read, never edited, by this file.
 MAINTAINER_ROLE = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
 )
 #: The TRAIT that carries the shipped binding since HATS-1955. The rows left the
 #: roles so three of them could share one copy; reading a role here would assert
 #: an empty block and pass for the wrong reason.
 GATES_TRAIT = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-gates/config.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-gates.yaml"
 )
 
 TASKS_SUB = Path(".agent") / "ai-hats" / "tracker" / "backlog" / "tasks"
@@ -373,7 +371,7 @@ def test_the_maintainer_role_is_ai_hats_specific_not_generic():
     owns the composition contract.
     """
     text = MAINTAINER_ROLE.read_text(encoding="utf-8")
-    assert "/ai-hats-dev/roles/" in MAINTAINER_ROLE.as_posix(), (
+    assert "/ai-hats-dev/" in MAINTAINER_ROLE.as_posix(), (
         "ai-hats-dev/ is the layer for what only this repository composes"
     )
     assert "ai-hats codebase" in text

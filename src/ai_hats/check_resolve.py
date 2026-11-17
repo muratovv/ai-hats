@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover — typing only
 #: refused. Line-anchored so ``prechecks:`` is not one; a scan, not a parse —
 #: a false positive costs one compose, a false negative disarms a gate.
 _CHECKS_KEY = re.compile(rb"""^[ \t]*['"]?(?:apps|checks)['"]?[ \t]*:""", re.MULTILINE)
+_WORKFLOW_KIND = re.compile(rb"(?m)^kind:[ \t]*workflow[ \t]*$")
 
 
 #: "the caller did not supply one" — distinct from ``None``, which is a caller
@@ -393,14 +394,32 @@ def _library_roots(project_dir: Path) -> list[Path]:
     )
 
 
+def _declares_workflow(root: Path) -> bool:
+    """A flat ``hooks/**/*.yaml`` with ``kind: workflow`` is a binding the old catalogs no longer hold."""
+    from .paths.constants import LIBRARY_LAYERS
+
+    bases = [root]
+    if root.is_dir():
+        bases.extend(root / name for name in LIBRARY_LAYERS if (root / name).is_dir())
+    for base in bases:
+        hooks = base / "hooks"
+        if not hooks.is_dir():
+            continue
+        for dirpath, _dirnames, filenames in os.walk(hooks, onerror=_reraise, followlinks=True):
+            for filename in filenames:
+                if not filename.endswith((".yaml", ".yml")):
+                    continue
+                if _WORKFLOW_KIND.search(Path(dirpath, filename).read_bytes()):
+                    return True
+    return False
+
+
 def declares_checks(project_dir: Path) -> bool:
-    """Whether any trait or role in reach declares ``composition.apps``.
+    """Whether any library in reach declares a check binding.
 
     A byte scan, not a parse, so a project with no bindings does not compose on
-    every transition (S3). Only traits and roles are read — the two the composer
-    collects from. The margin is real but modest, and it shrinks where it is
-    needed least: both this and the compose resolve the same library roots, and
-    outside ``project_dir`` that costs git subprocesses neither can skip.
+    every transition (S3). Old catalogs declare ``apps:`` / ``checks:``; a flat
+    library declares the same binding as ``kind: workflow`` under ``hooks/``.
     """
     for root in _library_roots(project_dir):
         for kind in ("traits", "roles"):
@@ -412,6 +431,8 @@ def declares_checks(project_dir: Path) -> bool:
                 # memchr throws out files carrying neither word before the regex
                 if (b"apps" in data or b"checks" in data) and _CHECKS_KEY.search(data):
                     return True
+        if _declares_workflow(root):
+            return True
     return False
 
 

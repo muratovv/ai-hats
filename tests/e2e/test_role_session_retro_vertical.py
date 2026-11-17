@@ -642,7 +642,7 @@ class ReviewerSession:
     meta_prompt: str
 
 
-# Stable markers from ``library/core/roles/session-reviewer/config.yaml``
+# Stable markers from ``library/core/session-reviewer.yaml``
 # (priorities header rendered into the system_prompt). If the role's
 # priorities change, this list must follow.
 _REVIEWER_PROMPT_MARKERS = (

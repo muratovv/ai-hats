@@ -5,6 +5,9 @@ description: >-
   requires, read from `go.mod`. Use when picking or customizing a role in
   a repository whose root carries a `go.mod`.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # go-trait-fit
