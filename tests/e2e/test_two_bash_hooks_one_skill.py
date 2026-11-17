@@ -111,10 +111,7 @@ def _skill_with_two_bash_probes(project: Path) -> Path:
             f"run: skills/{SKILL}/hooks/{script}\n"
         )
     (lib / "probe-override.yaml").write_text(
-        "schema_version: 1\n"
-        "type: override\n"
-        "apply: maintainer\n"
-        "expr: + probe-one + probe-two\n"
+        "schema_version: 1\ntype: override\napply: maintainer\nexpr: + probe-one + probe-two\n"
     )
     return dest
 
