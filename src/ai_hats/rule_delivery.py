@@ -63,10 +63,11 @@ def _is_trait_or_skill(name: str, roots: list[Path], project_dir: Path | None = 
 
 def _rule_exists(rule_name: str, roots: list[Path], project_dir: Path | None = None) -> bool:
     all_roots = _get_search_roots(roots, project_dir)
+    flat = f"{rule_name.replace('::', '/')}.md"
     for root in all_roots:
-        if (root / "rules" / rule_name).is_dir():
+        if (root / "rules" / rule_name).is_dir() or (root / "rules" / flat).is_file():
             return True
-        if list(root.rglob(f"rules/{rule_name}")):
+        if list(root.rglob(f"rules/{rule_name}")) or list(root.rglob(f"rules/{flat}")):
             return True
     return False
 
@@ -91,7 +92,8 @@ def find_dangling_rule_pointers(
     for root in roots:
         if not root.exists():
             continue
-        for cfg in sorted(root.rglob("config.yaml")):
+        configs = sorted([*root.rglob("*.yaml"), *root.rglob("prompt.md")])
+        for cfg in configs:
             try:
                 rel = str(cfg.relative_to(root))
             except ValueError:
