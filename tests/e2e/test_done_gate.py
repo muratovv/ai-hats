@@ -125,8 +125,29 @@ def shipped_apps() -> dict:
     test that picked rows apart would be re-implementing a grammar it does not
     own.
     """
-    config = yaml.safe_load(GATES_TRAIT.read_text(encoding="utf-8"))
-    return config["composition"]["apps"]
+    data = yaml.safe_load(GATES_TRAIT.read_text(encoding="utf-8"))
+    apps: dict = {}
+    for token in str(data.get("expr") or "").split():
+        if token in {"+", "-"}:
+            continue
+        hook = next(
+            (path for path in GATES_TRAIT.parent.rglob(f"{token}.yaml") if "hooks" in path.parts),
+            None,
+        )
+        if hook is None:
+            continue
+        row = yaml.safe_load(hook.read_text(encoding="utf-8")) or {}
+        if row.get("kind") != "workflow":
+            continue
+        target = (hook.parent / row["run"]).resolve()
+        run = "/".join(target.parts[target.parts.index("skills") + 1 :])
+        entry = {"run": run, "at": [row["at"]], "on_error": row["on_error"]}
+        bucket = apps.setdefault(row["app"], [] if not row.get("object") else {})
+        if row.get("object"):
+            bucket.setdefault(row["object"], []).append(entry)
+        else:
+            bucket.append(entry)
+    return apps
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +391,7 @@ def test_the_maintainer_role_is_ai_hats_specific_not_generic():
     the role, changing nothing this test is about. `tests/sessions/test_role_split.py`
     owns the composition contract.
     """
-    text = MAINTAINER_ROLE.read_text(encoding="utf-8")
+    text = (MAINTAINER_ROLE.with_suffix("") / "prompt.md").read_text(encoding="utf-8")
     assert "/ai-hats-dev/" in MAINTAINER_ROLE.as_posix(), (
         "ai-hats-dev/ is the layer for what only this repository composes"
     )

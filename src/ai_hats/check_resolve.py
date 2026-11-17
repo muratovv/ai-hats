@@ -94,14 +94,22 @@ def _plan_checks(
         if not plan.hooks.external:
             return ()
         return _checks_from_plan(plan, app, point, identity if identity is not FROM_ENV else None)
-    if identity is None or identity is FROM_ENV or getattr(identity, "dsl", "") != "re":
-        return None
+    if identity is FROM_ENV:
+        try:
+            identity = session_identity()
+        except CheckResolutionError:
+            return None  # the probe below decides whether a torn envelope matters
+    role = None if identity is None else (getattr(identity, "role", None) or None)
     from .composition_seam import armed_plan
+    from .processing.errors import ProcessingError
 
-    resolved = armed_plan(project_dir, identity.role)
+    try:
+        resolved = armed_plan(project_dir, role)
+    except ProcessingError:
+        return None  # an old-catalog role still resolves through the composer
     if resolved is None:
         return ()
-    return _checks_from_plan(resolved, app, point, identity if identity is not FROM_ENV else None)
+    return _checks_from_plan(resolved, app, point, identity)
 
 
 def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[ResolvedCheck, ...]:

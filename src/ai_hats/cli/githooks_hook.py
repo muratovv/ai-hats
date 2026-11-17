@@ -145,9 +145,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # The seam, not a composition of our own: a session role may be an
         # expression (`role + trait`), and only the seam reads one.
+        from ai_hats.processing.errors import ProcessingError
+
         role = identity.role if identity else None
         dsl = identity.dsl if identity else ""
-        plan = armed_plan(project_dir, role) if dsl == "re" else None
+        try:
+            plan = armed_plan(project_dir, role)
+        except ProcessingError:
+            plan = None
         if plan is not None:
             resolution = resolve_git_gates_from_plan(plan, args.event)
         else:
