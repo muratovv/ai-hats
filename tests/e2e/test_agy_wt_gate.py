@@ -14,7 +14,6 @@ from __future__ import annotations
 from ai_hats_core.layout import ProjectLayout
 from _helpers.git import git as _git
 from _helpers.sessions import build_session
-from tests._plan_helpers import composition_of
 
 import json
 import os
@@ -24,7 +23,6 @@ from pathlib import Path
 
 import pytest
 
-from ai_hats.assembler import Assembler
 from ai_hats.constants import HOOK_PRE_TOOL_USE
 from ai_hats.surfaces.agy.provider import AgySurface
 
@@ -46,10 +44,9 @@ def test_agy_materializes_and_enforces_wt_gate_in_main_checkout(tmp_path: Path) 
     _git(main, "commit", "-m", "init")
 
     # Compose maintainer role (includes worktree-isolation skill) and materialize for agy
-    asm = Assembler(REPO_ROOT)
-    composition = composition_of(
-        asm.composer.compose("maintainer"), layout=ProjectLayout.at(main), resolver=asm.resolver
-    )
+    from _helpers.sessions import composition_for
+
+    composition = composition_for(main, "maintainer")
     home = tmp_path / "home"
     home.mkdir()
     build_session(
@@ -125,10 +122,9 @@ def test_agy_wt_gate_denies_create_and_target_file_keys(tmp_path: Path) -> None:
     _git(main, "add", ".")
     _git(main, "commit", "-m", "init")
 
-    asm = Assembler(REPO_ROOT)
-    composition = composition_of(
-        asm.composer.compose("maintainer"), layout=ProjectLayout.at(main), resolver=asm.resolver
-    )
+    from _helpers.sessions import composition_for
+
+    composition = composition_for(main, "maintainer")
     home = tmp_path / "home"
     home.mkdir()
     build_session(

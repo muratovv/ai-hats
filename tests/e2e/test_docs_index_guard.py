@@ -204,7 +204,7 @@ def test_hook_allows_adr_subdir_add(repo_with_docs: Path):
 def test_wizard_injection_references_index():
     """The initial-wizard role injection must point at docs/INDEX.md and
     no longer hardcode the per-step bullet-list of how-to files."""
-    content = WIZARD_CONFIG.read_text()
+    content = (WIZARD_CONFIG.with_suffix("") / "prompt.md").read_text()
     assert "docs/INDEX.md" in content, (
         "wizard config must reference docs/INDEX.md as the source of truth"
     )

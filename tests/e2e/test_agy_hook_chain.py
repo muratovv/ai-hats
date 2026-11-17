@@ -12,7 +12,6 @@ why: the chain was only ever driven on the Claude road, so two shipped guards â€
 
 from __future__ import annotations
 
-from ai_hats_core.layout import ProjectLayout
 
 import json
 import os
@@ -54,16 +53,11 @@ def _session_plan(project: Path, home: Path, *, middleware: bool = False):
     the home the host was probed with â€” hermetic here, not a write into whoever
     runs this.
     """
-    from _helpers.sessions import build_session
-    from tests._plan_helpers import composition_of
+    from _helpers.sessions import build_session, composition_for
 
-    from ai_hats.assembler import Assembler
     from ai_hats.surfaces.agy.provider import AgySurface
 
-    asm = Assembler(REPO_ROOT)
-    composition = composition_of(
-        asm.composer.compose("maintainer"), layout=ProjectLayout.at(project), resolver=asm.resolver
-    )
+    composition = composition_for(project, "maintainer")
     return build_session(
         project,
         composition,

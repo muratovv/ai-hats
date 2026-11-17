@@ -73,6 +73,12 @@ def _install_project_override(project: Path) -> Path:
     data = json.loads(exts.read_text())
     data["project_local"] = [PROJECT_EXT]
     exts.write_text(json.dumps(data, indent=2))
+    # Bindings live beside the layer. Copy them so every run path follows this
+    # skill copy; one leftover shipped path sits outside the skill that won.
+    shutil.copytree(
+        _builtin_skill_dir().parents[1] / "hooks" / SKILL,
+        project / "libraries" / "hooks" / SKILL,
+    )
     return dest
 
 
