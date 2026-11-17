@@ -10,6 +10,10 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+### Removed
+
+- **`-re` and the old library catalogs** (HATS-2154). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). A launch with no flag and `ai-hats -r <expression>` both read the flat library. `-re` is an error and does not build a plan. The shipped library no longer has `roles/`, `traits/`, or `experimental/`. A layer that still has both old catalogs refuses and names the file and `scripts/migrate_experimental.py`. Startup does not run the migrator.
+
 ### Fixed
 
 - **A silent launch uses the project's role** (HATS-2157). `ai-hats` and `ai-hats -p <provider>` with no expression take `active_role`, else `default_role`, when `library.default` and the machine `active` are both empty. This holds for every harness. The machine file is `ProjectLayout.local_config` (`ai-hats-core` 0.14.1).
