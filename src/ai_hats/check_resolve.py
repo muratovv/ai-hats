@@ -82,7 +82,7 @@ def _plan_checks(
     app: str,
     point: str | None,
 ) -> tuple[ResolvedCheck, ...] | None:
-    """Candidate rows, or ``None`` when this call is not a ``-re`` session.
+    """Candidate rows, or ``None`` when this call is not a candidate session.
 
     An empty plan returns ``()`` so the tripwire is not asked about a session that armed nothing.
     """

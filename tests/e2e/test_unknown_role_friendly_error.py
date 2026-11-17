@@ -4,8 +4,8 @@ flow:   a developer specifying an unknown role name on CLI
 cmds:
     ai-hats --role definitely-not-a-real-role
     ai-hats --dry-run            # role named only in ai-hats.yaml
-expect: CLI exits with code 2 listing available roles without printing raw Python
-        traceback
+expect: reference CLI exits 2 with available roles; default candidate exits 2 on an
+        unknown library.default; neither prints a raw Python traceback
 why:    without role error handling, typos in role parameters dump raw RuntimeError
         tracebacks to user
 """
@@ -82,16 +82,11 @@ def test_e2e_unknown_role_exits_clean_with_role_list(
     )
 
 
-def test_e2e_role_from_config_exits_clean(tmp_project) -> None:
-    """A role named only in ``ai-hats.yaml`` is refused with the same contract.
-
-    The ahead-of-compose existence check covers an explicit ``--role`` only, so
-    this arm is refused by the composer instead — a different exception, and the
-    arm every session without ``-r`` takes when a role leaves the library.
-    """
+def test_e2e_candidate_from_config_exits_clean(tmp_project) -> None:
+    """An unknown ``library.default`` is refused without a traceback."""
     config = tmp_project.path / PROJECT_CONFIG
     raw = yaml.safe_load(config.read_text())
-    raw["active_role"] = _BOGUS
+    raw["library"] = {"default": _BOGUS}
     config.write_text(yaml.safe_dump(raw))
 
     result = tmp_project.run("--dry-run", timeout=10.0)
@@ -101,7 +96,7 @@ def test_e2e_role_from_config_exits_clean(tmp_project) -> None:
         f"stdout (tail 500):\n{result.stdout[-500:]}\n"
         f"stderr (tail 500):\n{result.stderr[-500:]}"
     )
-    for marker in (_BOGUS, "ai-hats list roles", "ai-hats config set -r"):
+    for marker in (_BOGUS, "unknown name"):
         assert marker in result.stderr, (
             f"stderr missing marker {marker!r}\nstderr (tail 800):\n{result.stderr[-800:]}"
         )

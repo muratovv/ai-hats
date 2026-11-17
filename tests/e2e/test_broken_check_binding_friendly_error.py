@@ -4,7 +4,7 @@ A broken ``checks:`` binding refuses typed, never with a traceback.
 
 flow:   a developer starting a session on a role whose check binding is broken
 cmds:
-    ai-hats --dry-run
+    ai-hats --dry-run --role broken
 expect: a one-line typed refusal naming the binding, and no `Traceback` anywhere
 why:    without it the composition path dumps 63 lines of stack, and the reader
         cannot tell a mistyped binding from a crash in ai-hats itself
@@ -22,7 +22,7 @@ why:    without it the composition path dumps 63 lines of stack, and the reader
 # proving the renderer after it is gone.
 #
 # Fail-under-revert: drop the CheckBindingError row from
-# _friendly_error_handlers() and both params fail on the `Traceback` assertion.
+# _friendly_error_handlers() and the `Traceback` assertion fails.
 # comment-length: allow — the measured baseline is the point of the test
 
 from __future__ import annotations
@@ -69,11 +69,8 @@ def broken_binding_project(tmp_project):
     return tmp_project
 
 
-@pytest.mark.parametrize("argv", [("--dry-run",), ("--dry-run", "--role", "broken")])
-def test_broken_binding_is_a_typed_refusal_not_a_traceback(
-    broken_binding_project, argv: tuple[str, ...]
-) -> None:
-    result = broken_binding_project.run(*argv, timeout=60.0)
+def test_broken_binding_is_a_typed_refusal_not_a_traceback(broken_binding_project) -> None:
+    result = broken_binding_project.run("--dry-run", "--role", "broken", timeout=60.0)
 
     combined = result.stdout + result.stderr
     assert "Traceback" not in combined, (

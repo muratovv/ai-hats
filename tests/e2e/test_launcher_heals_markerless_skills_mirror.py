@@ -69,7 +69,7 @@ def _launch(project: Path, monkeypatch) -> str:
     )
     monkeypatch.setenv("AI_HATS_STARTUP_HOLD", "0.05")
     monkeypatch.chdir(project)
-    result = CliRunner().invoke(main, [])
+    result = CliRunner().invoke(main, ["-r", "mirror-role"])
     assert result.exit_code == 0, (
         f"launch exited {result.exit_code}\n{result.output}\nexc={result.exception!r}"
     )

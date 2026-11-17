@@ -80,7 +80,7 @@ def test_hitl_session_persists_role_materialization_json(
     _install_pty_capture(monkeypatch, sink)
 
     runner = CliRunner()
-    res = runner.invoke(main, [])
+    res = runner.invoke(main, ["-r", "maintainer"])
     assert res.exit_code == 0, f"ai-hats CLI exited with code {res.exit_code}:\n{res.output}"
 
     sdir = _find_latest_session_dir(project_with_maintainer_default)

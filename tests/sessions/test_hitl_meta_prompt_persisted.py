@@ -138,7 +138,7 @@ def test_hitl_session_persists_meta_prompt_to_session_dir(
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, [])
+    result = CliRunner().invoke(main, ["-r", "maintainer"])
 
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"
@@ -209,7 +209,7 @@ def test_hitl_meta_prompt_matches_system_prompt_file_bytes(
     )
     monkeypatch.setenv("AI_HATS_QUIET", "1")
 
-    result = CliRunner().invoke(main, [])
+    result = CliRunner().invoke(main, ["-r", "maintainer"])
     assert result.exit_code == 0, f"exit={result.exit_code} exc={result.exception!r}"
 
     cache_text = sink.get("prompt_text")

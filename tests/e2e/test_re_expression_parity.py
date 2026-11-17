@@ -4,17 +4,18 @@ comment-length: allow
 
 flow:   a person starts a candidate expression with the same spelling as a role
 cmds:
+    ai-hats --dry-run-json maintainer  # no-resolve: default candidate expression
     ai-hats -re --dry-run-json maintainer
     ai-hats -re --dry-run-json -- maintainer
     ai-hats -re --dry-run-json maintainer+worker
     ai-hats -re --dry-run-json "maintainer + worker"
-    ai-hats maintainer  # no-resolve: bare word, the refusal this flow pins
+    ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
     ai-hats -r maintainer --dry-run
-expect: the bare -re form matches the escaped form, a plus without spaces
-        reaches the expression parser, a quoted sum stays an expression, a bare
-        word without -re is still refused, and -r still dry-runs the role
-why:    -re is a flag, so the expression stayed in the leftover and the argv
-        guard treated one word as a missing command
+expect: default and explicit -re forms match the escaped form, a plus without
+        spaces reaches the expression parser, a quoted sum stays an expression,
+        a provider word under -r is still refused, and -r still dry-runs the role
+why:    candidate mode takes one word as an expression; explicit -r retains the
+        missing-command guard for provider input
 """
 
 # comment-length: allow — catalog flow block for HATS-2134
@@ -36,17 +37,19 @@ def _record(tmp_project, *args: str) -> dict:
 
 
 def test_a_single_token_expression_matches_the_escaped_launch(tmp_project) -> None:
+    default = _record(tmp_project, "--dry-run-json", "maintainer")
     direct = _record(tmp_project, "-re", "--dry-run-json", "maintainer")
     escaped = _record(tmp_project, "-re", "--dry-run-json", "--", "maintainer")
+    assert default == direct == escaped
     assert direct["role"] == escaped["role"] == "maintainer"
     assert direct["composition"]["identity"] == escaped["composition"]["identity"]
     assert direct["composition"]["dsl"] == escaped["composition"]["dsl"] == "re"
 
 
 def test_a_plus_without_spaces_reaches_the_parser(tmp_project) -> None:
-    """The guard's refusal must stay findable on the bare word."""
-    bare = tmp_project.run("maintainer", timeout=15.0).expect_exit(2)
-    assert _GUARD in bare.output
+    """The guard's refusal must stay findable on provider input under -r."""
+    refused = tmp_project.run("-r", "maintainer", "deploy", timeout=15.0).expect_exit(2)
+    assert _GUARD in refused.output
     for args in (
         ("-re", "--dry-run-json", "maintainer+worker"),
         ("-re", "--dry-run-json", "--", "maintainer+worker"),

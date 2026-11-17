@@ -1,6 +1,6 @@
-"""The ``-re`` root flag and its two projections, in process (ADR-0034 D5):
-``dry-run`` and ``show-prompt`` read the candidate plan; without the flag they
-name the reference spelling; the reference flags are untouched."""
+"""Default candidate launch and its explicit ``-re`` spelling (ADR-0034 D5):
+``dry-run`` and ``show-prompt`` read the candidate plan; explicit ``-r`` keeps
+reference processing."""
 
 from __future__ import annotations
 
@@ -25,6 +25,29 @@ def project(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.chdir(proj)
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     return proj
+
+
+def test_default_dry_run_uses_the_library_default_candidate(project: Path):
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: alpha\n")
+
+    result = CliRunner().invoke(main, ["--dry-run-json"])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert record["composition"]["dsl"] == "re"
+
+
+def test_default_positional_expression_matches_explicit_re(project: Path):
+    runner = CliRunner()
+
+    default = runner.invoke(main, ["--dry-run-json", "alpha + bare"])
+    explicit = runner.invoke(main, ["-re", "--dry-run-json", "alpha + bare"])
+
+    assert default.exit_code == 0, default.output
+    assert explicit.exit_code == 0, explicit.output
+    assert json.loads(default.output)["composition"] == json.loads(explicit.output)["composition"]
 
 
 def test_dry_run_json_projects_the_candidate_record(project: Path):
@@ -89,18 +112,20 @@ def test_the_projections_refuse_without_the_flag():
 
 
 def test_a_single_token_expression_matches_the_escaped_launch(project: Path):
-    """`ai-hats -re alpha` is the same candidate record as `ai-hats -re -- alpha`."""
+    """Default and explicit candidate modes accept the same one-token expression."""
     runner = CliRunner()
+    default = runner.invoke(main, ["--dry-run-json", "alpha"])
     direct = runner.invoke(main, ["-re", "--dry-run-json", "alpha"])
     escaped = runner.invoke(main, ["-re", "--dry-run-json", "--", "alpha"])
+    assert default.exit_code == 0, default.output
     assert direct.exit_code == 0, direct.output
     assert escaped.exit_code == 0, escaped.output
-    assert "not an ai-hats command" not in direct.output
-    left = json.loads(direct.output)
-    right = json.loads(escaped.output)
-    assert left["role"] == right["role"] == "alpha"
-    assert left["composition"]["identity"] == right["composition"]["identity"]
-    assert left["composition"]["dsl"] == right["composition"]["dsl"] == "re"
+    assert "not an ai-hats command" not in default.output
+    left = json.loads(default.output)
+    assert left == json.loads(direct.output) == json.loads(escaped.output)
+    assert left["role"] == "alpha"
+    assert left["composition"]["identity"] == "alpha"
+    assert left["composition"]["dsl"] == "re"
 
 
 def test_a_plus_without_spaces_reaches_the_expression_parser(project: Path):
@@ -129,11 +154,19 @@ def test_re_combined_with_a_role_is_refused(project: Path):
     assert "-re" in result.output and "-r" in result.output
 
 
-def test_re_without_an_expression_names_the_forms(project: Path):
-    result = CliRunner().invoke(main, ["-re"])
-    assert result.exit_code == 2, result.output
-    assert 'ai-hats -re "<expr>"' in result.output
-    assert "dry-run" in result.output
+def test_default_and_re_without_an_expression_use_active(project: Path):
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: alpha\n")
+    local = project / ".agent" / "ai-hats" / "local.yaml"
+    local.parent.mkdir(parents=True)
+    local.write_text("active: bare\n")
+
+    for args in (["--dry-run-json"], ["-re", "--dry-run-json"]):
+        result = CliRunner().invoke(main, args)
+        assert result.exit_code == 0, result.output
+        record = json.loads(result.output)
+        assert record["role"] == "bare"
+        assert record["composition"]["dsl"] == "re"
 
 
 def test_agent_dry_run_under_re_matches_the_hitl_record(project: Path):

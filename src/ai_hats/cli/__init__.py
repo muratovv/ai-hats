@@ -173,8 +173,8 @@ def _tree_callback(ctx: click.Context, _param: click.Parameter, value: bool) -> 
     "-re",
     "experimental",
     is_flag=True,
-    help="Candidate path (ADR-0033): launch `<expr>`, or project it with "
-    '`dry-run` / `show-prompt`. Example: ai-hats -re "alpha + bare".',
+    help="Explicit candidate path (the default without -r): launch `<expr>`, or project it "
+    'with `dry-run` / `show-prompt`. Example: ai-hats -re "alpha + bare".',
 )
 @click.option(
     "--dry-run",
@@ -224,13 +224,15 @@ def main(
 ):
     """ai-hats — AI agent role composition framework.
 
-    Without a subcommand, launches a wrapped provider CLI session. Positional
-    text and unknown flags are passed through to the provider — except ai-hats'
-    own flags (--help, -h, --version) and words ai-hats owns, which are refused
-    rather than sent as a prompt. Put `--` first to mean the text literally:
+    Without a subcommand, launches a wrapped provider CLI session. The first
+    positional is a candidate expression; omit it to use active/library.default.
+    Explicit -r selects reference processing instead. Unknown flags are passed
+    through to the provider, while ai-hats' own flags and command words are refused.
+    Under -r, put `--` before positional text to send it literally:
 
     \b
-        ai-hats -- githooks --help
+        ai-hats "maintainer + leader"
+        ai-hats -r maintainer -- githooks --help
     """
     if ctx.invoked_subcommand is None:
         from ..tags import TagValidationError, parse_tags
@@ -240,22 +242,19 @@ def main(
                 "-re takes the expression as its argument; do not combine it with -r:\n"
                 '       ai-hats -re "<expr>"'
             )
-        if experimental:
-            if not ctx.args:
-                raise click.UsageError(
-                    "a session under -re needs an expression:\n"
-                    '       ai-hats -re "<expr>"\n'
-                    '       ai-hats -re dry-run "<expr>" [--json]\n'
-                    '       ai-hats -re show-prompt "<expr>"'
-                )
-            role = ctx.args[0]
-            ctx.args = ctx.args[1:]
+        experimental = experimental or role is None
+        if experimental and ctx.args:
+            expression = ctx.args[0]
+            if not expression.startswith("-") or expression.startswith("- "):
+                role = expression
+                ctx.args = ctx.args[1:]
 
         if "+" in ctx.args:
             raise click.UsageError(
-                "bare '+' in provider arguments — a role spec with spaces must be quoted:\n"
-                '       ai-hats -r "maintainer + leader"\n'
-                "       or written without spaces:  ai-hats -r maintainer+leader"
+                "bare '+' in provider arguments — an expression with spaces must be quoted:\n"
+                '       ai-hats "maintainer + leader"\n'
+                '       reference path:  ai-hats -r "maintainer + leader"\n'
+                "       or written without spaces:  ai-hats maintainer+leader"
             )
 
         # ``ctx.args`` is the one argv both branches below read, so the alias

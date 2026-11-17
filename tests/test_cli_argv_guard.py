@@ -173,25 +173,25 @@ def test_prose_passes_through() -> None:
     _allowed("write a deploy script")
 
 
-def test_lone_unknown_word_is_refused_without_being_listed() -> None:
-    """The default is refusal: RESERVED adds detail, it is not the safety net.
+def test_lone_unknown_word_under_reference_role_is_refused_without_being_listed() -> None:
+    """Under explicit -r, RESERVED adds detail; it is not the safety net.
 
     A command removed tomorrow without a RESERVED entry must still be refused,
     or the original defect returns silently for that word.
     """
-    assert "deploy" in _refusal("deploy")
-    assert "sesion" in _refusal("sesion")
+    assert "deploy" in _refusal("deploy", raw=("-r", "maintainer", "deploy"))
+    assert "sesion" in _refusal("sesion", raw=("-r", "maintainer", "sesion"))
 
 
-def test_a_lone_word_under_re_is_an_expression() -> None:
-    """`-re` already claimed the next word, the way `-r` consumes its value.
+def test_a_lone_word_in_candidate_mode_is_an_expression() -> None:
+    """Default and explicit -re candidate modes claim a single token as the expression.
 
-    A single token is the candidate expression. The same token without the
-    flag stays a typo, and a reserved word stays reserved.
+    Explicit -r retains the typo refusal, and a reserved word stays reserved.
     """
+    _allowed("maintainer")
     _allowed("maintainer", raw=("-re", "maintainer"))
     _allowed("maintainer+worker", raw=("-re", "maintainer+worker"))
-    assert "maintainer" in _refusal("maintainer")
+    assert "maintainer" in _refusal("maintainer", raw=("-r", "other", "maintainer"))
     assert "githooks" in _refusal("githooks", raw=("-re", "githooks"))
 
 

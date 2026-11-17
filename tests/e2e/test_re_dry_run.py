@@ -3,7 +3,9 @@
 flow:   a maintainer projects the plan of an expression over the candidate library
         and reads the prompt of a bare trait, which the reference path refuses
 cmds:
+    ai-hats --dry-run-json "hypothesis-intake + worker"
     ai-hats -re dry-run "hypothesis-intake + worker" --json
+    ai-hats -r maintainer --dry-run-json
     ai-hats -re show-prompt worker
     ai-hats config show-prompt --role worker
 expect: the record's composition names the canonical expression, the prompt members
@@ -30,6 +32,23 @@ def _empty_user_home(tmp_project) -> dict[str, str]:
     home = tmp_project.path.parent / "user-home"
     home.mkdir()
     return {"AI_HATS_USER_HOME": str(home)}
+
+
+def test_default_dry_run_uses_re_and_role_flag_stays_reference(tmp_project) -> None:
+    isolated = _empty_user_home(tmp_project)
+    expression = "hypothesis-intake + worker"
+
+    default = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
+    explicit = tmp_project.run("-re", "--dry-run-json", expression, extra_env=isolated).expect_ok()
+    reference = tmp_project.run(
+        "-r", "maintainer", "--dry-run-json", extra_env=isolated
+    ).expect_ok()
+
+    assert json.loads(default.stdout)["composition"] == json.loads(explicit.stdout)["composition"]
+    reference_record = json.loads(reference.stdout)
+    assert reference_record["role"] == "maintainer"
+    assert reference_record["composition"]["identity"] == "maintainer"
+    assert reference_record["composition"].get("dsl") != "re"
 
 
 def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:

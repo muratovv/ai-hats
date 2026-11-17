@@ -4,8 +4,8 @@ flow:   a developer guessing a subcommand that does not exist
 cmds:
     ai-hats githooks --help  # no-resolve: pins the refusal, no session is launched
     ai-hats task list        # no-resolve: the retired backlog CLI names `rack`
-    ai-hats -- githooks      # no-resolve: `--` still reaches the provider path
-    ai-hats deploy           # no-resolve: an unlisted lone word is refused too
+    ai-hats -r maintainer --dry-run -- githooks  # no-resolve: provider args, no spawn
+    ai-hats -r maintainer deploy       # no-resolve: an unlisted provider word is refused
 expect: exit 2 with a message naming the real invocation, and no new session directory
 why:    without the guard the token reaches the provider as a prompt — five field
         sessions launched claude, printed claude's usage and were SIGTERM'd 6 s
@@ -78,7 +78,7 @@ def test_reserved_word_refused_and_no_session_created(project: Path) -> None:
     assert r.returncode == 2, f"expected a usage error, got {r.returncode}\n{out}"
     assert "githooks" in out
     assert "python -m ai_hats.cli.githooks_hook" in out, "must name where the capability went"
-    assert "ai-hats -- githooks" in out, "must name the escape for a literal prompt"
+    assert "ai-hats -r <role> -- githooks" in out, "must name the escape for a literal prompt"
     assert _session_dirs(project) == before, "a refused invocation must launch no session"
 
 
@@ -97,7 +97,7 @@ def test_unlisted_lone_word_is_refused(project: Path) -> None:
     defect for that word.
     """
     before = _session_dirs(project)
-    r = _run_ai_hats(project, "deploy")
+    r = _run_ai_hats(project, "-r", "maintainer", "deploy")
     out = r.stdout + r.stderr
     assert r.returncode == 2, out
     assert "deploy" in out
@@ -106,7 +106,7 @@ def test_unlisted_lone_word_is_refused(project: Path) -> None:
 
 def test_double_dash_is_not_refused(project: Path) -> None:
     """The escape reaches the provider path — whatever happens next is not the guard."""
-    r = _run_ai_hats(project, "--", "githooks")
+    r = _run_ai_hats(project, "-r", "maintainer", "--dry-run", "--", "githooks")
     out = r.stdout + r.stderr
     assert GUARD_MARKER not in out, f"`--` must bypass the guard entirely\n{out}"
 

@@ -64,7 +64,7 @@ def project(tmp_path: Path, monkeypatch) -> Path:
 
 
 def test_dry_run_reports_the_launch_without_spawning(project: Path):
-    result = CliRunner().invoke(main, ["--dry-run"])
+    result = CliRunner().invoke(main, ["-r", "maintainer", "--dry-run"])
 
     assert result.exit_code == 0, result.output
     assert "run_mode=hitl" in result.output
@@ -75,14 +75,14 @@ def test_dry_run_reports_the_launch_without_spawning(project: Path):
 def test_dry_run_leaves_the_project_byte_identical(project: Path):
     before = _fingerprint(project)
 
-    result = CliRunner().invoke(main, ["--dry-run"])
+    result = CliRunner().invoke(main, ["-r", "maintainer", "--dry-run"])
 
     assert result.exit_code == 0, result.output
     assert _fingerprint(project) == before
 
 
 def test_dry_run_json_is_machine_readable_and_hides_env_values(project: Path):
-    result = CliRunner().invoke(main, ["--dry-run-json"])
+    result = CliRunner().invoke(main, ["-r", "maintainer", "--dry-run-json"])
 
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)

@@ -193,7 +193,7 @@ def test_user_rule_reaches_session_prompt(project_with_user_rule: Path, monkeypa
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, [])
+    result = CliRunner().invoke(main, ["-r", "maintainer"])
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"
         f"stdout:\n{result.output}\nexc:\n{result.exception!r}"
@@ -230,7 +230,7 @@ def test_show_prompt_and_session_agree_on_user_rules(project_with_user_rule: Pat
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    res_session = CliRunner().invoke(main, [])
+    res_session = CliRunner().invoke(main, ["-r", "maintainer"])
     assert res_session.exit_code == 0, (
         f"bare ai-hats exited {res_session.exit_code}\n{res_session.output}"
     )
