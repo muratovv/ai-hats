@@ -10,6 +10,7 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.diagnostics import Diagnostic
 from ai_hats.processing import Root, compose
+from ai_hats.processing.roots import candidate_roots
 from ai_hats.surfaces.plan import CompositionPlan, Hooks, TraceEntry, composition_record
 from tests._flat_library import write_root
 
@@ -24,6 +25,17 @@ def layout(tmp_path: Path) -> ProjectLayout:
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     return write_root(tmp_path / "lib")
+
+
+def test_a_flat_layer_without_experimental_composes(layout: ProjectLayout, tmp_path: Path):
+    """A shipped layer that already holds the flat form is the root. No experimental/ copy."""
+    builtin = tmp_path / "shipped"
+    layer = write_root(builtin / "core")
+    roots = candidate_roots([layer], builtin_root=builtin)
+    assert [root.path for root in roots] == [layer]
+    plan = compose("alpha", roots, layout=layout, diagnostics=[])
+    assert plan.identity == "alpha"
+    assert plan.dsl == "re"
 
 
 def test_a_candidate_plan_names_the_re_marker(root: Path, layout: ProjectLayout):

@@ -241,7 +241,7 @@ def test_machine_active_comes_from_the_project_layout(project: Path, monkeypatch
 
 
 def test_a_silent_candidate_uses_the_project_role(project: Path):
-    """Bare -re has no expression. The role -r would launch is the expression."""
+    """With no expression the configured project role is the expression."""
     cfg = ProjectConfig.from_yaml(project / PROJECT_CONFIG)
     cfg.default_role = "alpha"
     cfg.active_role = "bare"
@@ -252,19 +252,23 @@ def test_a_silent_candidate_uses_the_project_role(project: Path):
     assert payload.plan.identity == "bare"
 
 
-def test_a_project_without_a_candidate_library_says_where_it_comes_from(
-    tmp_path: Path, monkeypatch
-):
+def test_a_shipped_layer_without_experimental_still_composes(tmp_path: Path, monkeypatch):
     proj = tmp_path / "bare"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    # A builtin root that serves the manifest but no experimental/ copy.
     builtin = tmp_path / "builtin"
     (builtin / "core" / "pipelines").mkdir(parents=True)
+    (builtin / "core" / "alpha.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: alpha::prompt\n"
+    )
+    (builtin / "core" / "alpha").mkdir()
+    (builtin / "core" / "alpha" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nALPHA\n"
+    )
     (builtin / "usage").mkdir()
     monkeypatch.setenv("AI_HATS_LIBRARY_ROOT", str(builtin))
-    with pytest.raises(ProcessingError, match="no experimental/ under any library root"):
-        build_preview_payload(proj, role="alpha", experimental=True)
+    payload = build_preview_payload(proj, role="alpha", experimental=True)
+    assert payload.plan is not None and payload.plan.identity == "alpha"
 
 
 def test_a_processing_refusal_surfaces_as_is(project: Path):

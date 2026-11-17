@@ -77,21 +77,22 @@ def candidate_roots(
     builtin_root: Path | None,
     owner_of: Callable[[Path], ComponentLayer] | None = None,
 ) -> list[Root]:
-    """Today's chain mapped onto its ``experimental/`` copies (ADR-0034 D6): a
-    shipped layer under ``builtin_root`` reads ``<builtin_root>/experimental/<layer>``,
-    any other root reads ``<root>/experimental``; a copy that does not exist is
-    not a root. A shipped layer is ``built-in``; ``owner_of`` classifies the rest."""
+    """The chain in flat form (ADR-0034 D6). An ``experimental/`` copy wins
+    while it exists; a shipped layer or any other root with no copy is read
+    as itself. A path that is not a directory is not a root. A shipped layer
+    is ``built-in``; ``owner_of`` classifies the rest."""
     roots: list[Root] = []
     for path in library_paths:
         builtin = (
             builtin_root is not None and path.parent == builtin_root and path.name in LIBRARY_LAYERS
         )
         if builtin:
-            candidate = builtin_root / EXPERIMENTAL_DIRNAME / path.name
+            shadow = builtin_root / EXPERIMENTAL_DIRNAME / path.name
             owner = ComponentLayer.BUILT_IN
         else:
-            candidate = path / EXPERIMENTAL_DIRNAME
+            shadow = path / EXPERIMENTAL_DIRNAME
             owner = owner_of(path) if owner_of is not None else ComponentLayer.BUILT_IN
+        candidate = shadow if shadow.is_dir() else path
         if candidate.is_dir():
             roots.append(Root(candidate, owner=owner))
     return roots

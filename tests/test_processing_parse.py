@@ -198,14 +198,16 @@ def test_candidate_roots_map_the_chain_onto_experimental(tmp_path: Path):
     user = tmp_path / "user"
     (user / "experimental").mkdir(parents=True)
     project = tmp_path / "proj" / "libraries"
-    project.mkdir(parents=True)  # no experimental/ yet: not a candidate root
+    project.mkdir(parents=True)  # already flat: the directory itself is the root
 
     chain = [builtin / "core", builtin / "usage", builtin / "ai-hats-dev", user, project]
     roots = candidate_roots(chain, builtin_root=builtin)
     assert [r.path for r in roots] == [
         builtin / "experimental" / "core",
+        builtin / "usage",
         builtin / "experimental" / "ai-hats-dev",
         user / "experimental",
+        project,
     ]
 
 
