@@ -518,10 +518,15 @@ def _candidate_roots(asm, project_dir: Path, diagnostics: list[Diagnostic]):
     from .paths import builtin_library_root
     from .processing import candidate_roots
     from .processing.roots import root_owner
-    from .processing.slots import read_slots
+    from .processing.slots import machine_active, read_slots
     from .provenance import ComponentLayer
 
-    slots = read_slots(project_dir, asm.project_config, diagnostics)
+    slots = read_slots(
+        project_dir,
+        asm.project_config,
+        diagnostics,
+        active=machine_active(asm.layout.local_config),
+    )
     here = asm.cwd if asm.cwd is not None else FilePath.cwd()
     remap = _worktree_remap(project_dir, here)
     user_configured = [_repoint(path, remap) for path in slots.user_paths]

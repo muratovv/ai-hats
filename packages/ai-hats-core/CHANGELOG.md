@@ -7,6 +7,9 @@ versions adhere to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `ProjectLayout.local_config` — the machine settings file, `base / local.yaml`.
+  The folder is the layout's `base` (0.14.1).
+
 - `ai_hats_core.diagnostics` — `Level`, `Diagnostic` and `emit_to_stderr`, moved
   here from the integrator unchanged so the recovery contract can name the type
   (0.14.0).

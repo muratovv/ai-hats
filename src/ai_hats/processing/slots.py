@@ -27,15 +27,23 @@ class Slots:
     project_paths: tuple[Path, ...]
 
 
-def read_slots(project_dir: Path, config: object, diagnostics: list[Diagnostic]) -> Slots:
-    """``config`` is a loaded project config. Its ``library`` block stays in
-    ``_extra``, so the reference loader never applies it to ``default_role``."""
+def read_slots(
+    project_dir: Path,
+    config: object,
+    diagnostics: list[Diagnostic],
+    *,
+    active: str | None = None,
+) -> Slots:
+    """``active`` arrives parsed. ``library`` stays in ``_extra``, off ``default_role``."""
     extra = getattr(config, "_extra", {})
     default, project_paths = _library_block(extra.get("library"), project_dir)
-    ai_hats_dir = getattr(config, "ai_hats_dir", ".agent/ai-hats")
+    if default is None and active is None:
+        # Legacy names fill only when both new slots are empty — same order as -r.
+        default = _configured_role(config, "default_role")
+        active = _configured_role(config, "active_role")
     return Slots(
         default=default,
-        active=_active(project_dir / ai_hats_dir / "local.yaml"),
+        active=active,
         user_paths=_user_paths(diagnostics),
         project_paths=project_paths,
     )
@@ -58,7 +66,13 @@ def _library_block(raw: object, project_dir: Path) -> tuple[str | None, tuple[Pa
     return default or None, tuple(_resolve(project_dir, item) for item in paths)
 
 
-def _active(path: Path) -> str | None:
+def _configured_role(config: object, name: str) -> str | None:
+    value = getattr(config, name, None)
+    return value if isinstance(value, str) and value else None
+
+
+def machine_active(path: Path) -> str | None:
+    """``active`` from a machine config, or None when the file is absent."""
     if not path.is_file():
         return None
     raw = yaml.safe_load(path.read_text()) or {}

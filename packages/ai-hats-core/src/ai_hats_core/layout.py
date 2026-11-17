@@ -372,6 +372,11 @@ class ProjectLayout:
     # -- base-level singles, each with its own single consumer ----------------
 
     @property
+    def local_config(self) -> Path:
+        """Machine settings. The folder is ``base``, settled when the layout is built."""
+        return self.base / "local.yaml"
+
+    @property
     def state_md(self) -> Path:
         return self.base / "STATE.md"
 
