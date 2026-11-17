@@ -227,6 +227,18 @@ def test_the_candidate_needs_an_expression(project: Path):
         build_preview_payload(project, role=None, experimental=True)
 
 
+def test_a_silent_candidate_uses_the_project_role(project: Path):
+    """Bare -re has no expression. The role -r would launch is the expression."""
+    cfg = ProjectConfig.from_yaml(project / PROJECT_CONFIG)
+    cfg.default_role = "alpha"
+    cfg.active_role = "bare"
+    cfg.save(project / PROJECT_CONFIG)
+
+    payload = build_preview_payload(project, role=None, experimental=True)
+
+    assert payload.plan.identity == "bare"
+
+
 def test_a_project_without_a_candidate_library_says_where_it_comes_from(
     tmp_path: Path, monkeypatch
 ):

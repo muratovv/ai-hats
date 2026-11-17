@@ -33,9 +33,14 @@ def read_slots(project_dir: Path, config: object, diagnostics: list[Diagnostic])
     extra = getattr(config, "_extra", {})
     default, project_paths = _library_block(extra.get("library"), project_dir)
     ai_hats_dir = getattr(config, "ai_hats_dir", ".agent/ai-hats")
+    active = _active(project_dir / ai_hats_dir / "local.yaml")
+    if default is None and active is None:
+        # Legacy names fill only when both new slots are empty — same order as -r.
+        default = _configured_role(config, "default_role")
+        active = _configured_role(config, "active_role")
     return Slots(
         default=default,
-        active=_active(project_dir / ai_hats_dir / "local.yaml"),
+        active=active,
         user_paths=_user_paths(diagnostics),
         project_paths=project_paths,
     )
@@ -56,6 +61,11 @@ def _library_block(raw: object, project_dir: Path) -> tuple[str | None, tuple[Pa
     if not isinstance(paths, list) or not all(isinstance(item, str) for item in paths):
         raise ProcessingError("library.paths must be a list of paths")
     return default or None, tuple(_resolve(project_dir, item) for item in paths)
+
+
+def _configured_role(config: object, name: str) -> str | None:
+    value = getattr(config, name, None)
+    return value if isinstance(value, str) and value else None
 
 
 def _active(path: Path) -> str | None:
