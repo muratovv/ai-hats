@@ -27,13 +27,16 @@ class Slots:
     project_paths: tuple[Path, ...]
 
 
-def read_slots(project_dir: Path, config: object, diagnostics: list[Diagnostic]) -> Slots:
-    """``config`` is a loaded project config. Its ``library`` block stays in
-    ``_extra``, so the reference loader never applies it to ``default_role``."""
+def read_slots(
+    project_dir: Path,
+    config: object,
+    diagnostics: list[Diagnostic],
+    *,
+    active: str | None = None,
+) -> Slots:
+    """``active`` arrives parsed. ``library`` stays in ``_extra``, off ``default_role``."""
     extra = getattr(config, "_extra", {})
     default, project_paths = _library_block(extra.get("library"), project_dir)
-    ai_hats_dir = getattr(config, "ai_hats_dir", ".agent/ai-hats")
-    active = _active(project_dir / ai_hats_dir / "local.yaml")
     if default is None and active is None:
         # Legacy names fill only when both new slots are empty — same order as -r.
         default = _configured_role(config, "default_role")
@@ -68,7 +71,8 @@ def _configured_role(config: object, name: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _active(path: Path) -> str | None:
+def machine_active(path: Path) -> str | None:
+    """``active`` from a machine config, or None when the file is absent."""
     if not path.is_file():
         return None
     raw = yaml.safe_load(path.read_text()) or {}

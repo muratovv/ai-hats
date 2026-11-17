@@ -227,6 +227,19 @@ def test_the_candidate_needs_an_expression(project: Path):
         build_preview_payload(project, role=None, experimental=True)
 
 
+def test_machine_active_comes_from_the_project_layout(project: Path, monkeypatch):
+    """The machine file lives where the project says, not under a fixed folder."""
+    base = project / "custom-base"
+    base.mkdir()
+    (base / "local.yaml").write_text("active: bare\n")
+    monkeypatch.delenv("AI_HATS_PROJECT_DIR", raising=False)
+    monkeypatch.setenv("AI_HATS_DIR", str(base))
+
+    payload = build_preview_payload(project, role=None, experimental=True)
+
+    assert payload.plan.identity == "bare"
+
+
 def test_a_silent_candidate_uses_the_project_role(project: Path):
     """Bare -re has no expression. The role -r would launch is the expression."""
     cfg = ProjectConfig.from_yaml(project / PROJECT_CONFIG)

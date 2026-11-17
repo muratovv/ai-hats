@@ -33,9 +33,7 @@ def test_library_default_stays_out_of_the_reference_role(tmp_path: Path, monkeyp
     home = tmp_path / "home" / ".ai-hats"
     home.mkdir(parents=True)
     (home / "config.yaml").write_text("library:\n  paths:\n    - ~/custom\n")
-    (project / ".agent" / "ai-hats").mkdir(parents=True)
-    (project / ".agent" / "ai-hats" / "local.yaml").write_text("active: maintainer + worker\n")
-    again = read_slots(project, cfg, [])
+    again = read_slots(project, cfg, [], active="maintainer + worker")
     assert again.active == "maintainer + worker"
     assert again.user_paths == (Path("~/custom").expanduser(),)
 
@@ -70,9 +68,7 @@ def test_legacy_roles_fill_only_when_both_new_slots_are_empty(tmp_path: Path):
     assert kept_slots.default == "kept"
     assert kept_slots.active is None
 
-    (project / ".agent" / "ai-hats").mkdir(parents=True)
-    (project / ".agent" / "ai-hats" / "local.yaml").write_text("active: on-machine\n")
-    machine = read_slots(project, cfg, [])
+    machine = read_slots(project, cfg, [], active="on-machine")
     assert machine.default is None
     assert machine.active == "on-machine"
 
