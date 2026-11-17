@@ -12,6 +12,9 @@ a role or trait becomes ``<name>.yaml`` (``type: composite``) with
 ``rules/<name>.md``, a skill tree is copied with ``ai_hats.type: skill`` in its
 frontmatter. ``--only`` limits the run to the transitive closure of the named
 composites; without it every role and trait is translated.
+``--cutover`` replaces the old catalogs in place and removes the copy.
+A second run changes nothing. A file that is not the old catalog and
+already differs is refused by path; move it aside and re-run.
 ``initial_injections/`` and ``pipelines/`` are copied as-is (ADR-0034 D7).
 
 Hook files come from the three frontmatter channels and from ``composition.apps``
@@ -27,6 +30,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -716,9 +720,9 @@ def copy_d7(root: Path, out: Path, report: Report) -> None:
 # ── the run ──────────────────────────────────────────────────────────────────
 
 
-def migrate(root: Path, only: Iterable[str]) -> Report:
+def migrate(root: Path, only: Iterable[str], out: Path | None = None) -> Report:
     report = Report()
-    out = root / EXPERIMENTAL
+    out = root / EXPERIMENTAL if out is None else out
     picked = closure(root, read_composites(root), only)
     for comp in picked.composites.values():
         if comp.kind == "roles" and comp.name not in RUN_MODE:
@@ -835,6 +839,92 @@ def carried_away(root: Path) -> list[str]:
                 if member not in found:
                     found.append(member)
     return found
+
+
+def _has_old_form(root: Path) -> bool:
+    """Roles, traits, or a ``rules/<name>/rule.md`` directory. Flat ``rules/<name>.md`` is not old."""
+    for layer in LAYERS:
+        base = root / layer
+        if (base / "roles").is_dir() or (base / "traits").is_dir():
+            return True
+        rules = base / "rules"
+        if rules.is_dir() and any(rules.rglob("rule.md")):
+            return True
+    return False
+
+
+def _replaced_old_path(root: Path, dest: Path) -> bool:
+    """A path the old catalog owns, so cutover may replace its bytes."""
+    try:
+        parts = dest.relative_to(root).parts
+    except ValueError:
+        return False
+    if len(parts) >= 2 and parts[0] in LAYERS and parts[1] in {"roles", "traits", "skills"}:
+        return True
+    return "rule.md" in parts
+
+
+def _same_payload(src: Path, dest: Path) -> bool:
+    if src.is_symlink() or dest.is_symlink():
+        return src.is_symlink() and dest.is_symlink() and src.readlink() == dest.readlink()
+    return dest.is_file() and src.is_file() and src.read_bytes() == dest.read_bytes()
+
+
+def _place(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink():
+        if dest.is_symlink() or dest.exists():
+            dest.unlink()
+        dest.symlink_to(src.readlink())
+        return
+    dest.write_bytes(src.read_bytes())
+
+
+def _generated_files(generated: Path) -> list[Path]:
+    found: list[Path] = []
+    for path in sorted(generated.rglob("*")):
+        if "__pycache__" in path.parts:
+            continue
+        if path.is_symlink() or path.is_file():
+            found.append(path)
+    return found
+
+
+def cutover(root: Path) -> None:
+    """Replace old catalogs with the flat form. Already flat: leave the tree alone.
+
+    Generation goes to a temp directory. A refusal leaves ``root`` unchanged,
+    including no ``experimental/`` left behind.
+    """
+    if not _has_old_form(root):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        generated = Path(tmp)
+        migrate(root, (), out=generated)
+        planned: list[tuple[Path, Path]] = []
+        for src in _generated_files(generated):
+            dest = root / src.relative_to(generated)
+            if dest.exists() or dest.is_symlink():
+                if _same_payload(src, dest):
+                    continue
+                if not _replaced_old_path(root, dest):
+                    raise Refusal(
+                        f"{dest}: already differs and is not the old catalog — "
+                        "move it aside, then re-run"
+                    )
+            planned.append((src, dest))
+        for src, dest in planned:
+            _place(src, dest)
+    for layer in LAYERS:
+        base = root / layer
+        for kind in ("roles", "traits"):
+            catalog = base / kind
+            if catalog.is_dir():
+                shutil.rmtree(catalog)
+        rules = base / "rules"
+        if rules.is_dir():
+            for rule_md in sorted(rules.rglob("rule.md")):
+                shutil.rmtree(rule_md.parent)
 
 
 def _put(path: Path, text: str) -> None:
@@ -1010,7 +1100,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="where --home writes the flat files")
     parser.add_argument("--known", type=Path, help="flat root of composites that exist")
     parser.add_argument("--carried-away", type=Path, help="flat root to scan for - <composite>")
+    parser.add_argument(
+        "--cutover",
+        action="store_true",
+        help="replace old catalogs in place; a second run changes nothing",
+    )
     args = parser.parse_args(argv)
+    if args.cutover and args.only:
+        print(
+            "error: --cutover translates the whole root; --only would drop the rest",
+            file=sys.stderr,
+        )
+        return 2
+    if args.cutover:
+        if not all((args.root / layer).is_dir() for layer in LAYERS[:2]):
+            print(f"error: {args.root} does not hold core/ and usage/", file=sys.stderr)
+            return 2
+        try:
+            cutover(args.root)
+        except Refusal as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.carried_away is not None:
         try:
             names = carried_away(args.carried_away)
