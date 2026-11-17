@@ -10,6 +10,10 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A silent launch uses the project's role** (HATS-2157). `ai-hats` and `ai-hats -p <provider>` with no expression take `active_role`, else `default_role`, when `library.default` and the machine `active` are both empty. This holds for every harness. The machine file is `ProjectLayout.local_config` (`ai-hats-core` 0.14.1).
+
 ## [0.19.6] - 2026-11-08
 
 ### Fixed
