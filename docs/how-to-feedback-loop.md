@@ -330,7 +330,7 @@ HYP closed          PROP triaged
 
 **[6]** — [`tests/fixtures/real_backlog/PROP-001-sample.yaml`](../tests/fixtures/real_backlog/PROP-001-sample.yaml) — synthetic proposal with `votes[]`.
 
-**[7]** — `packages/ai-hats-library/src/ai_hats_library/core/roles/session-reviewer/config.yaml` — role composition.
+**[7]** — `packages/ai-hats-library/src/ai_hats_library/core/session-reviewer.yaml` — role composition.
 
 **[8]** — `packages/ai-hats-library/src/ai_hats_library/core/skills/review-session/SKILL.md` — orchestrator: four-step session-review procedure.
 

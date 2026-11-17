@@ -107,7 +107,7 @@ A `prompt` without an `id` gets one from the holder (a uuid4), and so does the p
 
 ## Library layer
 
-One of the three tiers the shipped library is split into. All three load at every session, lowest priority first — `core` → `usage` → `ai-hats-dev` — and a later layer wins a name it shares with an earlier one; your own roots (`~/.ai-hats/`, `<project>/libraries/`) sit above all three by the same rule. The flat model keeps the chain and adds `experimental/` inside each root — see [15] D6, [16] D3.
+One of the three tiers the shipped library is split into. All three load at every session, lowest priority first — `core` → `usage` → `ai-hats-dev` — and a later layer wins a name it shares with an earlier one; your own roots (`~/.ai-hats/`, `<project>/libraries/`) sit above all three by the same rule. The flat model keeps the chain. A component is `<layer>/<name>.yaml` in the layer itself — see [15] D6, [16] D3.
 
 | Layer         | Holds                                                                             | Required for a library root |
 | ------------- | --------------------------------------------------------------------------------- | --------------------------- |
@@ -119,7 +119,7 @@ The layer is a property of the **component**, not of the bundle composing it: re
 
 ## Role
 
-A root composition that the agent wears during a session — bundles traits, rules, skills, and an injection block into one config. The shipped library splits into three [layers](#library-layer): `packages/ai-hats-library/src/ai_hats_library/core/roles/` (engine-internal: `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent`), `packages/ai-hats-library/src/ai_hats_library/usage/roles/` (curated user-facing: `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`) and `packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/` (this repo's own: `maintainer`, `role-curator`). Catalog — `ai-hats list roles`; layered structure and override precedence — see [9]. Example: [`packages/ai-hats-library/src/ai_hats_library/usage/roles/assistant/config.yaml`](../packages/ai-hats-library/src/ai_hats_library/usage/roles/assistant/config.yaml). Customization (add / remove / override) — see [6]. Under the flat model a role is a **composite** and "role" names what a person picks, not a type — see [Flat library model](#flat-library-model-adr-0033).
+A root composition that the agent wears during a session — bundles traits, rules, skills, and an injection block into one config. The shipped library splits into three [layers](#library-layer): `packages/ai-hats-library/src/ai_hats_library/core/` (engine-internal: `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent`), `packages/ai-hats-library/src/ai_hats_library/usage/` (curated user-facing: `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`) and `packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/` (this repo's own: `maintainer`, `role-curator`). Catalog — `ai-hats list roles`; layered structure and override precedence — see [9]. Example: [`packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml`](../packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml). Customization (add / remove / override) — see [6]. Under the flat model a role is a **composite** and "role" names what a person picks, not a type — see [Flat library model](#flat-library-model-adr-0033).
 
 Key system roles you will meet in cross-doc prose:
 
@@ -133,7 +133,7 @@ An expression evaluated at session launch time in `-r` / `--role` (e.g. `-r "mai
 
 ## Trait
 
-An ai-hats-native composition primitive: a reusable bundle (rules + skills + injection text) included by one or more roles. Traits are the unit of cross-role reuse — a fix in one trait reaches every role that pulls it in on the next session. Today a trait cannot include another trait; the flat model lifts that — a trait becomes a **composite** like any other ([15] D1). Format: `packages/ai-hats-library/src/ai_hats_library/{core,usage,ai-hats-dev}/traits/<name>/config.yaml`. Catalog — `ai-hats list traits`. Composition rules — see [3]; library layout — see [9].
+An ai-hats-native composition primitive: a reusable bundle (rules + skills + injection text) included by one or more roles. Traits are the unit of cross-role reuse — a fix in one trait reaches every role that pulls it in on the next session. Today a trait cannot include another trait; the flat model lifts that — a trait becomes a **composite** like any other ([15] D1). Format: `<layer>/<name>.yaml`, for example `packages/ai-hats-library/src/ai_hats_library/core/trait-base.yaml`. Catalog — `ai-hats list traits`. Composition rules — see [3]; library layout — see [9].
 
 Key system traits every role inherits transitively:
 

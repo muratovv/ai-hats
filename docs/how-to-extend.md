@@ -787,7 +787,7 @@ After `ai-hats self init`, the composed role is materialized into your project. 
 ## Cookbook entries
 
 - **Add a project-specific rule that bans `git push --force`** — make `<project>/libraries/rules/no-force-push/rule.md` with the constraint, then `ai-hats config customize <role> --add-rule no-force-push`.
-- **Tweak the injection of a built-in trait** — copy `packages/ai-hats-library/src/ai_hats_library/usage/traits/<name>/config.yaml` into your `<project>/libraries/traits/<name>/`, edit the `injection:` block, `ai-hats self init`. Same last-wins rule applies to traits.
+- **Tweak the injection of a built-in trait** — copy `packages/ai-hats-library/src/ai_hats_library/core/trait-base.yaml` into your project library, edit its prompt, `ai-hats self init`. Same last-wins rule applies to traits.
 - **Share a private skill across projects** — put it under `~/.ai-hats/skills/<name>/`. Every project on your machine sees it without further config.
 
 ## Migrating from a removed built-in component
