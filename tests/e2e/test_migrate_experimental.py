@@ -2,24 +2,20 @@
 
 # comment-length: allow — the e2e header is the test's contract
 
-flow:   a maintainer regenerates the candidate copy of the whole shipped library,
-        twice, and feeds the script a root it must refuse
+flow:   a maintainer runs cutover on a copy of the shipped library, twice, and
+        feeds the script a root it must refuse
 cmds:
-    python scripts/migrate_experimental.py --root <copy>
-    python scripts/migrate_experimental.py --root <copy>
+    python scripts/migrate_experimental.py --root <copy> --cutover
+    python scripts/migrate_experimental.py --root <copy> --cutover
     python scripts/migrate_experimental.py --root <synthetic> --only oddball
-expect: the copy's experimental/ is byte-equal to the committed one, including
-        hook files and the shared hooks payload; a symlink that stays inside the
-        library root is kept; the second run changes nothing; a config.yaml key
-        outside the ADR-0034 D6 table refuses naming the file; an apps row becomes
-        a hook file the composite names
-why:    experimental/ is a derived artifact: what is committed must be what the
-        script produces, or the candidate reads a hand-edited library (ADR-0034 D6)
+expect: an already-flat library is left byte-identical and grows no experimental/;
+        the second run changes nothing; a config.yaml key outside the ADR-0034 D6
+        table refuses naming the file
+why:    the shipped tree is the flat form. Cutover on it must not invent a shadow.
 """
 
 from __future__ import annotations
 
-import filecmp
 import shutil
 import subprocess
 import sys
@@ -69,45 +65,15 @@ def library_copy(tmp_path: Path) -> Path:
     return copy
 
 
-def test_the_committed_copy_is_what_the_script_produces(library_copy: Path) -> None:
-    first = _run("--root", str(library_copy))
+def test_cutover_of_a_flat_library_changes_nothing(library_copy: Path) -> None:
+    before = _tree(library_copy)
+    first = _run("--root", str(library_copy), "--cutover")
     assert first.returncode == 0, first.stderr
-    produced = _tree(library_copy / "experimental")
-    assert (library_copy / "experimental" / "hooks").is_dir()
-    assert (
-        library_copy
-        / "experimental"
-        / "core"
-        / "hooks"
-        / "consent"
-        / "fs.remove"
-        / "critical-path.yaml"
-    ).is_file()
-    kept = (
-        library_copy
-        / "experimental"
-        / "core"
-        / "skills"
-        / "safety-guard"
-        / "hooks"
-        / "consent_gate"
-    )
-    assert kept.is_symlink(), "a symlink into the shared hooks payload stays"
-    assert (library_copy / "experimental" / "core" / "pipelines" / "reflect-session.yaml").is_file()
-    assert (
-        library_copy / "experimental" / "core" / "initial_injections" / "reflect-role.md"
-    ).is_file()
-    committed = _tree(LIBRARY / "experimental")
-    assert produced == committed, sorted(set(produced) ^ set(committed))
-    assert filecmp.cmp(
-        library_copy / "experimental" / "core" / "hypothesis-intake.yaml",
-        LIBRARY / "experimental" / "core" / "hypothesis-intake.yaml",
-        shallow=False,
-    )
-
-    second = _run("--root", str(library_copy))
+    assert not (library_copy / "experimental").exists()
+    assert _tree(library_copy) == before
+    second = _run("--root", str(library_copy), "--cutover")
     assert second.returncode == 0, second.stderr
-    assert _tree(library_copy / "experimental") == produced, "the second run changes nothing"
+    assert _tree(library_copy) == before
 
 
 def test_a_construct_outside_the_table_refuses_naming_the_file(tmp_path: Path) -> None:

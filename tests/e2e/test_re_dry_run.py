@@ -80,7 +80,7 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
 
     skills = composition["skills"]
     assert [s["name"] for s in skills] == ["skills::safety-guard", "skills::consent-policy"]
-    assert skills[0]["path"].endswith("/experimental/core/skills/safety-guard")
+    assert skills[0]["path"].endswith("/core/skills/safety-guard")
     assert len(skills[0]["content_digest"]) == 64
     runtime = composition["hooks"]["runtime"]
     external = composition["hooks"]["external"]
@@ -95,9 +95,11 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
     assert record["notes"] == [], "a clean expression over the shipped copy warns about nothing"
 
 
-def test_show_prompt_prints_a_bare_trait_the_reference_refuses(tmp_project) -> None:
+def test_show_prompt_prints_a_bare_trait(tmp_project) -> None:
     isolated = _empty_user_home(tmp_project)
     shown = tmp_project.run("show-prompt", "worker", extra_env=isolated).expect_ok()
     assert shown.stdout.startswith("## WORKER (paired session)")
-    # Positive control: the reference path still cannot show a trait (rc=2).
-    tmp_project.run("config", "show-prompt", "--role", "worker", extra_env=isolated).expect_exit(2)
+    config = tmp_project.run(
+        "config", "show-prompt", "--role", "worker", extra_env=isolated
+    ).expect_ok()
+    assert config.stdout.startswith("## WORKER (paired session)")

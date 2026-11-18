@@ -67,7 +67,7 @@ def test_a_live_session_writes_the_plan_and_arms_its_hooks(
         )
         .expect_no_hang()
         .expect_exit_in({0, 130})
-        .expect_start_banner(role=EXPR, provider="claude")
+        .expect_start_banner(role="hypothesis-intake", provider="claude")
     )
     assert "candidate session: 0 hooks, 0 consent points" not in driven.stdout_plain
 

@@ -72,5 +72,7 @@ def test_list_tokens_prices_the_overlaid_role(shared_launcher, tmp_path: Path):
     out = tokens.stdout
     assert OVERLAY_TRAIT in out, f"the overlay-added trait's injection is not priced:\n{out}"
     assert OVERLAY_TRAIT_SKILL in out, f"the overlay-added trait's skill is not priced:\n{out}"
-    assert "overrides::project" in out, f"the overlay's own injection_append is not priced:\n{out}"
+    assert "overrides::injection" in out, (
+        f"the overlay's own injection_append is not priced:\n{out}"
+    )
     assert "Always-on" in out, f"no always-on figure to quote:\n{out}"

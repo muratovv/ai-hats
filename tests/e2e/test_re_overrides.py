@@ -80,24 +80,33 @@ def test_a_project_override_is_visible_in_both_projections(tmp_project):
 
 
 def test_a_leading_sign_over_active_drops_the_skill(tmp_project):
+    home = tmp_project.path.parent / "user-home"
+    home.mkdir()
+    isolated = {"AI_HATS_USER_HOME": str(home)}
     local = tmp_project.path / ".agent" / "ai-hats"
     local.mkdir(parents=True, exist_ok=True)
     (local / "local.yaml").write_text("active: maintainer\n")
 
-    full = json.loads(tmp_project.run("dry-run", "maintainer", "--json").expect_ok().stdout)
+    full = json.loads(
+        tmp_project.run("dry-run", "maintainer", "--json", extra_env=isolated).expect_ok().stdout
+    )
     skills = {skill["name"] for skill in full["composition"]["skills"]}
     assert any(name.endswith("devils-advocate") for name in skills)
 
     cut = json.loads(
-        tmp_project.run("dry-run", "--json", "--", "- devils-advocate").expect_ok().stdout
+        tmp_project.run("dry-run", "--json", "--", "- devils-advocate", extra_env=isolated)
+        .expect_ok()
+        .stdout
     )
     assert cut["composition"]["identity"] == "maintainer - devils-advocate"
     left = {skill["name"] for skill in cut["composition"]["skills"]}
     assert not any(name.endswith("devils-advocate") for name in left)
     phrase = "steelmans the value"  # the skill's own description; OpenCode's index quotes it
-    kept = tmp_project.run("-p", "opencode", "show-prompt", "maintainer").expect_ok()
+    kept = tmp_project.run(
+        "-p", "opencode", "show-prompt", "maintainer", extra_env=isolated
+    ).expect_ok()
     assert phrase in kept.stdout
     cut_prompt = tmp_project.run(
-        "-p", "opencode", "show-prompt", "--", "- devils-advocate"
+        "-p", "opencode", "show-prompt", "--", "- devils-advocate", extra_env=isolated
     ).expect_ok()
     assert phrase not in cut_prompt.stdout

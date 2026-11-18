@@ -6,18 +6,17 @@ cmds:
     ai-hats self init -r assistant -p claude --no-update   # the precondition
     ai-hats config show-prompt -r "assistant + ai-hats-framework"
     ai-hats config show-prompt -r "assistant - trait-se-mindset"
-    ai-hats config show-prompt -r "assistant+ai-hats-framework"    # compact form
+    ai-hats config show-prompt -r "assistant+ai-hats-framework"    # glued +, refused
     ai-hats agent "assistant + ai-hats-framework" --task hello --dry-run --json
     ai-hats --dry-run-json -r "assistant + ai-hats-framework"
     ai-hats config set -r "assistant + ai-hats-framework"          # must refuse
     ai-hats -r assistant + ai-hats-framework                       # no-resolve: bare +, must refuse
 expect: an added trait's injection appears in the prompt, a removed one
-        disappears while its siblings stay, and compact and spaced spellings are
-        byte-identical; the composed prompt is measurably larger than the base
-        through both `agent --dry-run --json` and `--dry-run-json`; an unknown
-        component, a role in second position, and a bare unquoted `+` each exit 2
-        with a named error and no traceback; `config set` refuses to persist and
-        leaves ai-hats.yaml byte-identical
+        disappears while its siblings stay; a glued `+` is refused because an
+        operator is its own token; a role in second position composes, because a
+        role is a term; an unknown component exits 2 with a named error and no
+        traceback; `config set` refuses to persist and leaves ai-hats.yaml
+        byte-identical
 why:    composition is the surface where a wrong answer is silent — a trait that
         fails to attach still yields a working prompt, just not the one asked
         for, so only comparing prompts catches it
@@ -50,16 +49,16 @@ def test_e2e_runtime_composition_remove(tmp_project):
 
 
 def test_e2e_runtime_composition_compact_syntax(tmp_project):
-    """Scenario 3: compact form 'assistant+trait' is byte-for-byte identical to spaced form."""
+    """A glued '+' is not an operator. The spaced form is the expression."""
     res_spaced = tmp_project.run(
         "config", "show-prompt", "-r", "assistant + ai-hats-framework", timeout=10.0
     )
     res_compact = tmp_project.run(
         "config", "show-prompt", "-r", "assistant+ai-hats-framework", timeout=10.0
     )
-    assert res_spaced.exit_code == 0
-    assert res_compact.exit_code == 0
-    assert res_spaced.stdout == res_compact.stdout
+    assert res_spaced.exit_code == 0, res_spaced.stderr
+    assert res_compact.exit_code == 2
+    assert "separate token" in res_compact.stdout + res_compact.stderr
 
 
 def test_e2e_runtime_composition_unknown_component_error(tmp_project):
@@ -68,16 +67,16 @@ def test_e2e_runtime_composition_unknown_component_error(tmp_project):
         "config", "show-prompt", "-r", "assistant + non-existent-trait", timeout=10.0
     )
     assert result.exit_code == 2, f"stdout: {result.stdout}\nstderr: {result.stderr}"
-    assert "not a known trait, rule or skill" in result.stderr
+    assert "unknown name 'non-existent-trait'" in result.stdout + result.stderr
     assert "Traceback" not in (result.stdout + result.stderr)
 
 
 def test_e2e_runtime_composition_role_in_second_position(tmp_project):
-    """Scenario 5: role in second position exits with code 2."""
+    """A role is a term. The second role's prose is in the prompt."""
     result = tmp_project.run("config", "show-prompt", "-r", "assistant + architect", timeout=10.0)
-    assert result.exit_code == 2, f"stdout: {result.stdout}\nstderr: {result.stderr}"
-    assert "'architect' is a role" in result.stderr
-    assert "Traceback" not in (result.stdout + result.stderr)
+    assert result.exit_code == 0, f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    assert "# ROLE: PRIMARY AUTOMATION ASSISTANT" in result.stdout
+    assert "# ROLE: SOFTWARE ARCHITECT" in result.stdout
 
 
 def test_e2e_runtime_composition_persisting_refused(tmp_project):
