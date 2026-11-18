@@ -7,7 +7,7 @@ cmds:
 expect: the skill materialized once at the mirror; the checks section names the
         binding the plan cannot show
 why:    the mirror is per SKILL, so no part of the plan depends on a checks row
-"""
+"""  # comment-length: allow — the e2e catalog header format
 
 from __future__ import annotations
 
@@ -18,51 +18,29 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.gates]
 
-ROLE_WITH_CHECK = """\
-name: checked
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - gate-skill
-  apps:
-    wt:
-      - run: gate-skill/check.sh
-        at: [pre-merge]
-        on_error: refuse
-injection: |
-  # ROLE: CHECKED
-  A role that binds one check.
-"""
-
-ROLE_WITHOUT_CHECK = """\
-name: plain
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - gate-skill
-injection: |
-  # ROLE: PLAIN
-  A role that binds nothing.
-"""
-
 SKILL_MD = """\
 ---
 name: gate-skill
 description: A skill shipping one gate script.
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Gate Skill
 """
 
+#: Both roles share this prompt, so the catalog leaf is not a role-shaped path.
+_SHARED_PROMPT = "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nA role.\n"
+
 
 def _seed_library(project_path: Path) -> None:
-    """A project-local library layer: one skill with a script, two roles."""
+    """A flat library: one skill, one workflow hook, two roles.
+
+    ``checked`` names the hook. ``plain`` names the same skill and prompt
+    and does not name the hook. The old ``roles/*/config.yaml`` is not
+    written: launch refuses that file.
+    """
     lib = project_path / "libraries"
     skill_dir = lib / "skills" / "gate-skill"
     skill_dir.mkdir(parents=True)
@@ -72,10 +50,28 @@ def _seed_library(project_path: Path) -> None:
     script.write_text("#!/usr/bin/env bash\nexit 0\n")
     script.chmod(0o755)
 
-    for name, body in (("checked", ROLE_WITH_CHECK), ("plain", ROLE_WITHOUT_CHECK)):
-        role_dir = lib / "roles" / name
-        role_dir.mkdir(parents=True)
-        (role_dir / "config.yaml").write_text(body)
+    prompt = lib / "shared" / "prompt.md"
+    prompt.parent.mkdir()
+    prompt.write_text(_SHARED_PROMPT)
+    hook = lib / "hooks" / "gate.yaml"
+    hook.parent.mkdir()
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: wt\n"
+        "at: pre-merge\n"
+        "run: ../skills/gate-skill/check.sh\n"
+        "on_error: refuse\n"
+    )
+    (lib / "checked.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "expr: shared::prompt + skills::gate-skill + hooks::gate\n"
+    )
+    (lib / "plain.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: shared::prompt + skills::gate-skill\n"
+    )
 
 
 #: The claude plugin's skills root inside a dry-run session — the surface's own
@@ -84,12 +80,12 @@ def _seed_library(project_path: Path) -> None:
 MIRROR_SUFFIX = "/sessions/dry-run/plugin/skills/gate-skill"
 
 
-def _skill_copies(payload: dict) -> list[str]:
-    """Every whole-directory copy the plan makes of the bound skill."""
+def _skill_copies(payload: dict, suffix: str) -> list[str]:
+    """Whole-directory copies of the bound skill whose target ends with ``suffix``."""
     return [
         entry["target"]
         for entry in payload["materialized"]
-        if entry["kind"] == "copy_tree" and entry["target"].endswith("/gate-skill")
+        if entry["kind"] == "copy_tree" and entry["target"].endswith(suffix)
     ]
 
 
@@ -118,33 +114,39 @@ def test_dry_run_plans_the_one_mirror_copy_the_binding_will_run_from(project_wit
     """
     payload = _dry_run(project_with_library, "checked")
 
-    copies = _skill_copies(payload)
+    copies = _skill_copies(payload, MIRROR_SUFFIX)
     assert len(copies) == 1, payload["materialized"]
-    assert copies[0].endswith(MIRROR_SUFFIX)
+    # The flat catalog publishes the same tree again. That copy is not the mirror.
+    assert len(_skill_copies(payload, "/library/skills/gate-skill")) == 1
 
 
 def test_binding_a_check_adds_nothing_to_the_plan(project_with_library):
-    """Tombstone, on the CLI: the channel materializes nothing of its own.
+    """The skill mirror is shared. The hook file is the only extra catalog leaf.
 
-    Two roles over the same skill — one binding it to a point, one not — plan the
-    same targets, because the mirror the check resolves from is written for the
-    skill, not for the binding. That is also why a session older than the binding
-    resolves now (HATS-1538). Content still differs (role name in the prompt and
-    the plugin manifest), so only kind+target are compared.
+    A second copy of the skill, or a ``/checks/`` tree, would be the retired
+    checks materialization. The flat catalog does publish the hook declaration.
     """
     bound = _dry_run(project_with_library, "checked")
     unbound = _dry_run(project_with_library, "plain")
 
-    assert _plan_targets(bound) == _plan_targets(unbound)
-    assert [t for _kind, t in _plan_targets(bound) if "/checks/" in t] == []
+    bound_targets = _plan_targets(bound)
+    unbound_targets = _plan_targets(unbound)
+    extra = [row for row in bound_targets if row not in unbound_targets]
+    missing = [row for row in unbound_targets if row not in bound_targets]
+    # The hook file is a catalog leaf. The skill mirror is written for the skill.
+    assert missing == []
+    assert len(extra) == 1, extra
+    kind, target = extra[0]
+    assert kind == "copy_file"
+    assert target.endswith("/library/hooks/gate.yaml")
+    assert [t for _kind, t in bound_targets if "/checks/" in t] == []
 
 
 def test_the_report_names_the_binding_the_plan_cannot_show(project_with_library):
     """HATS-1548, the inversion: what the plan lost, the report says outright.
 
-    The pair above is exactly why this one is needed — two roles that plan the
-    same targets must still be told apart, or an operator cannot see the gate
-    that will refuse their transition before they start the session.
+    The pair above shares the skill mirror. The report is what tells the bound
+    role from the unbound one before the session starts.
     """
     bound = _dry_run(project_with_library, "checked")
     unbound = _dry_run(project_with_library, "plain")
@@ -169,6 +171,6 @@ def test_the_report_says_where_the_gate_runs_from_and_that_the_plan_carries_it(
     payload = _dry_run(project_with_library, "checked")
 
     (check,) = payload["checks"]
-    assert check["runs_from"] == _skill_copies(payload)[0] + "/check.sh"
+    assert check["runs_from"] == _skill_copies(payload, MIRROR_SUFFIX)[0] + "/check.sh"
     assert check["runs_from"].endswith(MIRROR_SUFFIX + "/check.sh")
     assert check["planned"] is True
