@@ -123,6 +123,29 @@ class ProjectConfig(_YamlModel):
                 f"{path}: schema_version {on_disk_version} is newer than this "
                 f"ai-hats (knows <={KNOWN_SCHEMA_VERSION}) — run 'ai-hats self update'."
             )
+        # Schema 4 still loads. Rewriting it here is what took down a live checkout:
+        # the file is migrated only by scripts/migrate_experimental.py.
+        if isinstance(on_disk_version, int) and on_disk_version >= 5:
+            old = next(
+                (
+                    key
+                    for key in (
+                        "default_role",
+                        "active_role",
+                        "library_paths",
+                        "customizations",
+                        "venv_path",
+                    )
+                    if key in data
+                ),
+                None,
+            )
+            if old is not None:
+                raise ProjectConfigError(
+                    f"{path}: old config key {old!r} — run "
+                    f"python scripts/migrate_experimental.py --home {path.parent} "
+                    f"--out {path.parent / 'libraries'}"
+                )
         if data.get("schema_version", 1) < 2:
             data = _migrate_v1_to_v2(path, data)
         if data.get("schema_version", 1) < 3:
@@ -241,7 +264,7 @@ class ProjectConfig(_YamlModel):
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
-            "schema_version": 4,
+            "schema_version": self.schema_version,
             "provider": self.provider,
             # ai_hats_dir is unconditionally serialized so users
             # see the configurable path in their ai-hats.yaml.
@@ -253,22 +276,22 @@ class ProjectConfig(_YamlModel):
             # projects load with the pydantic default 0 (no field in
             # yaml) and pick up the field on the next save.
             "migration_step": self.migration_step,
-            "library_paths": self.library_paths,
-            "active_role": self.active_role,
-            "default_role": self.default_role,
         }
-        # venv_path is opt-in — omitted from yaml when None so
-        # existing files without the field stay clean and the field appears
-        # only when the user actually picks an override.
-        if self.venv_path is not None:
-            d["venv_path"] = self.venv_path
-        live_customs = {
-            name: overlay.to_dict()
-            for name, overlay in self.customizations.items()
-            if not overlay.is_empty
-        }
-        if live_customs:
-            d["customizations"] = live_customs
+        # Schema 5 keeps these in library.default, local.yaml, and override files.
+        # Writing them back makes the next load refuse the file the migrator just wrote.
+        if self.schema_version < 5:
+            d["library_paths"] = self.library_paths
+            d["active_role"] = self.active_role
+            d["default_role"] = self.default_role
+            if self.venv_path is not None:
+                d["venv_path"] = self.venv_path
+            live_customs = {
+                name: overlay.to_dict()
+                for name, overlay in self.customizations.items()
+                if not overlay.is_empty
+            }
+            if live_customs:
+                d["customizations"] = live_customs
         if not self.feedback.is_default:
             d["feedback"] = self.feedback.to_dict()
         if not self.manage_gitignore:

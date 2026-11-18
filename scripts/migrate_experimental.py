@@ -890,17 +890,33 @@ def _generated_files(generated: Path) -> list[Path]:
     return found
 
 
-def cutover(root: Path) -> None:
-    """Replace old catalogs with the flat form. Already flat: leave the tree alone.
+def _shadow_only(root: Path, generated: Path) -> None:
+    """Refuse an ``experimental/`` file this generation does not carry."""
+    shadow = root / EXPERIMENTAL
+    if not shadow.exists():
+        return
+    for path in sorted(shadow.rglob("*")):
+        if "__pycache__" in path.parts or not (path.is_symlink() or path.is_file()):
+            continue
+        if not (generated / path.relative_to(shadow)).exists():
+            raise Refusal(
+                f"{path}: experimental/ has changes the cutover does not carry — "
+                "move it aside, then re-run"
+            )
 
-    Generation goes to a temp directory. A refusal leaves ``root`` unchanged,
-    including no ``experimental/`` left behind.
+
+def cutover(root: Path) -> None:
+    """Replace old catalogs with the flat form and drop ``experimental/``.
+
+    The reader prefers that directory while it exists. Already flat: leave the tree alone.
+    A refusal leaves ``root`` unchanged.
     """
     if not _has_old_form(root):
         return
     with tempfile.TemporaryDirectory() as tmp:
         generated = Path(tmp)
         migrate(root, (), out=generated)
+        _shadow_only(root, generated)
         planned: list[tuple[Path, Path]] = []
         for src in _generated_files(generated):
             dest = root / src.relative_to(generated)
@@ -915,6 +931,9 @@ def cutover(root: Path) -> None:
             planned.append((src, dest))
         for src, dest in planned:
             _place(src, dest)
+    shadow = root / EXPERIMENTAL
+    if shadow.is_dir():
+        shutil.rmtree(shadow)
     for layer in LAYERS:
         base = root / layer
         for kind in ("roles", "traits"):
@@ -927,11 +946,37 @@ def cutover(root: Path) -> None:
                 shutil.rmtree(rule_md.parent)
 
 
-def _put(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_file() and path.read_text() == text:
-        return
-    path.write_text(text)
+def _stage(staged: list[tuple[Path, bytes | Path]], path: Path, text: str) -> None:
+    staged.append((path, text.encode()))
+
+
+def _payload(item: bytes | Path) -> bytes:
+    return item.read_bytes() if isinstance(item, Path) else item
+
+
+def _differs(path: Path, body: bytes) -> bool:
+    if not path.exists() and not path.is_symlink():
+        return False
+    if not path.is_file():
+        return True
+    return path.read_bytes() != body
+
+
+def _flush(staged: list[tuple[Path, bytes | Path]]) -> None:
+    """Write nothing until every output is new or already the same bytes."""
+    clashes = [path for path, item in staged if _differs(path, _payload(item))]
+    if clashes:
+        listed = ", ".join(str(path) for path in clashes)
+        raise Refusal(f"{listed}: already differs — move it aside, then re-run")
+    for path, item in staged:
+        body = _payload(item)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and path.read_bytes() == body:
+            continue
+        if isinstance(item, Path):
+            shutil.copy2(item, path)
+        else:
+            path.write_bytes(body)
 
 
 def _known_names(root: Path | None) -> set[str] | None:
@@ -959,7 +1004,11 @@ def _stanza_expr(overlay: dict) -> str:
 
 
 def _write_customizations(
-    data: object, out: Path, notes: list[str], known: set[str] | None
+    data: object,
+    out: Path,
+    notes: list[str],
+    known: set[str] | None,
+    staged: list[tuple[Path, bytes | Path]],
 ) -> None:
     """The same override files for a user ``customizations.yaml`` and a project map."""
     if not isinstance(data, dict) or not data:
@@ -974,7 +1023,8 @@ def _write_customizations(
         if isinstance(prose, str) and prose.strip():
             term = f"customize-{role}-injection"
             body = prose if prose.endswith("\n") else f"{prose}\n"
-            _put(
+            _stage(
+                staged,
                 out / f"{term}.md",
                 f"---\nschema_version: {SCHEMA_VERSION}\ntype: prompt\nblock: body\n---\n{body}",
             )
@@ -982,7 +1032,8 @@ def _write_customizations(
         if not expr:
             notes.append(f"customization produced nothing: {role}")
             continue
-        _put(
+        _stage(
+            staged,
             out / "overrides" / f"customize-{role}.yaml",
             f"schema_version: {SCHEMA_VERSION}\ntype: override\n"
             f'apply: "^{role}$"\nexpr: "{expr}"\n',
@@ -1006,16 +1057,93 @@ def _rule_dirs(home: Path, project: dict | None) -> list[Path]:
     return found
 
 
+_OLD_PROJECT_KEYS = (
+    "default_role",
+    "active_role",
+    "library_paths",
+    "customizations",
+    "venv_path",
+)
+_KEPT_PROJECT_KEYS = (
+    "provider",
+    "ai_hats_dir",
+    "migration_step",
+    "manage_gitignore",
+    "task_prefix",
+    "feedback",
+    "harness",
+    "worktree",
+)
+
+
+def _yaml_text(data: dict) -> str:
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    return text if text.endswith("\n") else f"{text}\n"
+
+
+def _local_text(project: dict) -> str | None:
+    local: dict[str, str] = {}
+    if isinstance(project.get("active_role"), str) and project["active_role"]:
+        local["active"] = project["active_role"]
+    if isinstance(project.get("venv_path"), str) and project["venv_path"]:
+        local["venv"] = project["venv_path"]
+    if not local:
+        return None
+    return _yaml_text(local)
+
+
+def _schema5_text(project: dict) -> str:
+    raw_library = project.get("library")
+    library = dict(raw_library) if isinstance(raw_library, dict) else {}
+    default_role = project.get("default_role")
+    if isinstance(default_role, str) and default_role and not library.get("default"):
+        library["default"] = default_role
+    paths = project.get("library_paths")
+    if paths and "paths" not in library:
+        library["paths"] = list(paths)
+    data: dict = {"schema_version": 5}
+    for key in _KEPT_PROJECT_KEYS:
+        if key in project:
+            data[key] = project[key]
+    if "ai_hats_dir" not in data:
+        data["ai_hats_dir"] = ".agent/ai-hats"
+    if library:
+        data["library"] = library
+    for key, value in project.items():
+        if key in data or key in _OLD_PROJECT_KEYS or key == "schema_version":
+            continue
+        data[key] = value
+    return _yaml_text(data)
+
+
+def _pending_project_config(home: Path, project: dict | None, staged: list) -> str | None:
+    """Stage ``local.yaml``. The project file itself is replaced after the flush."""
+    if not project:
+        return None
+    if project.get("schema_version") == 5 and not any(key in project for key in _OLD_PROJECT_KEYS):
+        return None
+    local = _local_text(project)
+    if local is not None:
+        ai_hats_dir = project.get("ai_hats_dir") or ".agent/ai-hats"
+        if not isinstance(ai_hats_dir, str):
+            ai_hats_dir = ".agent/ai-hats"
+        _stage(staged, home / ai_hats_dir / "local.yaml", local)
+    return _schema5_text(project)
+
+
 def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
     """Turn today's customizations, user rules, paths and dropins into flat files."""
     notes: list[str] = []
+    staged: list[tuple[Path, bytes | Path]] = []
     customs = home / "customizations.yaml"
     if customs.is_file():
-        _write_customizations(_load_yaml(customs).get("customizations") or {}, out, notes, known)
+        _write_customizations(
+            _load_yaml(customs).get("customizations") or {}, out, notes, known, staged
+        )
     project_file = home / "ai-hats.yaml"
     project = _load_yaml(project_file) if project_file.is_file() else None
     if project is not None and "customizations" in project:
-        _write_customizations(project.get("customizations") or {}, out, notes, known)
+        _write_customizations(project.get("customizations") or {}, out, notes, known, staged)
     rules: list[Path] = []
     for directory in _rule_dirs(home, project):
         found = sorted(directory.glob("*.md"))
@@ -1028,14 +1156,16 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
         body = rule.read_text()
         if not body.endswith("\n"):
             body += "\n"
-        _put(
+        _stage(
+            staged,
             out / "rules" / f"{rule.stem}.md",
             f"---\nschema_version: {SCHEMA_VERSION}\ntype: prompt\nblock: RULES\n"
             f"heading: {rule.stem}\n---\n{body}",
         )
     if rule_names:
         expr = " ".join(f"+ rules::{name}" for name in rule_names)
-        _put(
+        _stage(
+            staged,
             out / "overrides" / "user-rules.yaml",
             f'schema_version: {SCHEMA_VERSION}\ntype: override\napply: ".*"\nexpr: "{expr}"\n',
         )
@@ -1043,12 +1173,8 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
     if paths_file.is_file():
         paths = _load_yaml(paths_file).get("paths") or []
         lines = "\n".join(f"    - {item}" for item in paths)
-        _put(out / "config.yaml", f"library:\n  paths:\n{lines}\n")
-    if project is not None:
-        if project.get("default_role"):
-            _put(out / "ai-hats.yaml", f"library:\n  default: {project['default_role']}\n")
-        if project.get("active_role"):
-            _put(out / "local.yaml", f"active: {project['active_role']}\n")
+        _stage(staged, out / "config.yaml", f"library:\n  paths:\n{lines}\n")
+    pending_config = _pending_project_config(home, project, staged)
     dropins: list[str] = []
     hooks = home / ".githooks"
     if hooks.is_dir():
@@ -1058,20 +1184,25 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
                 key = f"{event}-{script.stem}"
                 filename = f"{key}{script.suffix}"
                 dropins.append(key)
-                dest = out / "hooks" / "dropin" / filename
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(script, dest)
-                _put(
+                staged.append((out / "hooks" / "dropin" / filename, script))
+                _stage(
+                    staged,
                     out / "hooks" / "dropin" / f"{key}.yaml",
                     f"schema_version: {SCHEMA_VERSION}\ntype: hook\nkind: git\n"
                     f"at: {event}\nrun: {filename}\n",
                 )
     if dropins:
         expr = " ".join(f"+ hooks::dropin::{key}" for key in dropins)
-        _put(
+        _stage(
+            staged,
             out / "overrides" / "dropins.yaml",
             f'schema_version: {SCHEMA_VERSION}\ntype: override\napply: ".*"\nexpr: "{expr}"\n',
         )
+    _flush(staged)
+    if pending_config is not None:
+        config_path = home / "ai-hats.yaml"
+        if not config_path.is_file() or config_path.read_text() != pending_config:
+            config_path.write_text(pending_config)
     return notes
 
 
@@ -1135,7 +1266,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.out is None:
             print("error: --home needs --out", file=sys.stderr)
             return 2
-        for line in migrate_home(args.home, args.out, _known_names(args.known)):
+        try:
+            notes = migrate_home(args.home, args.out, _known_names(args.known))
+        except Refusal as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 1
+        for line in notes:
             print(line)
         return 0
     if not all((args.root / layer).is_dir() for layer in LAYERS[:2]):

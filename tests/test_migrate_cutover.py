@@ -59,6 +59,39 @@ def test_cutover_replaces_the_old_catalog_and_leaves_a_stray_file(tmp_path: Path
     assert _snapshot(root) == snapshot
 
 
+def test_cutover_drops_a_stale_experimental_shadow(tmp_path: Path) -> None:
+    """A shadow left beside the old catalogs must not outrank the migrated layer."""
+    from ai_hats.processing.roots import candidate_roots
+
+    root = _old_root(tmp_path)
+    shadow = root / "experimental" / "core"
+    shadow.mkdir(parents=True)
+    (shadow / "alpha.yaml").write_text("STALE\n")
+
+    result = _run("--root", str(root), "--cutover")
+    assert result.returncode == 0, result.stderr
+    assert not (root / "experimental").exists()
+    chosen = candidate_roots([root / "core"], builtin_root=root)
+    assert chosen[0].path == root / "core"
+    text = (root / "core" / "alpha.yaml").read_text()
+    assert "STALE" not in text
+    assert "type: composite" in text
+
+
+def test_cutover_refuses_a_shadow_file_the_migration_does_not_carry(tmp_path: Path) -> None:
+    """An edit that exists only under experimental/ is not deleted in silence."""
+    root = _old_root(tmp_path)
+    note = root / "experimental" / "core" / "HAND.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("do not lose\n")
+    before = _snapshot(root)
+
+    refused = _run("--root", str(root), "--cutover")
+    assert refused.returncode == 1
+    assert str(note) in refused.stderr
+    assert _snapshot(root) == before
+
+
 def test_cutover_refuses_to_overwrite_a_file_outside_the_old_catalog(tmp_path: Path) -> None:
     root = _old_root(tmp_path)
     existing = root / "core" / "alpha.yaml"

@@ -17,7 +17,7 @@ here; the entry lives under Unreleased until the release that ships it.
 - A layer that still has both `roles/*/config.yaml` and `traits/*/config.yaml`
   refuses at startup. The message names the file and the migrator command.
   The process does not rewrite the directory. A fixture that only has
-  `roles/<name>/config.yaml` still composes through the old reader.
+  `roles/<name>/config.yaml` also refuses: launch does not read that file.
 
 ## Why
 
@@ -43,7 +43,18 @@ For a project or user directory that still has `customizations.yaml`,
 python scripts/migrate_experimental.py --home <dir> --out <dir>/libraries
 ```
 
-That command writes the flat files into `--out`. It does not run on startup.
+That command writes the flat library files (overrides, rules, hooks) into
+`--out`. When `<dir>/ai-hats.yaml` is a project config, the same run rewrites
+that file to schema 5: `provider`, `feedback`, `harness`, `worktree`,
+`task_prefix`, `migration_step`, and `ai_hats_dir` stay; `default_role` becomes
+`library.default`; `library_paths` becomes `library.paths`. `active_role` and
+`venv_path` move to `<ai_hats_dir>/local.yaml` as `active` and `venv`. Those
+two files are not written under `--out`. A second run changes nothing.
+
+A schema 5 file that still has `default_role`, `active_role`, `library_paths`,
+`customizations`, or `venv_path` is refused. The message names this command.
+Schema 4 still loads, and startup does not rewrite it. An automatic rewrite of
+that file is what took down a live checkout; run the command yourself.
 
 ## Timeline
 

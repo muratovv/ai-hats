@@ -564,9 +564,9 @@ def test_from_yaml_deprecated_field_keeps_specific_message(tmp_path, capsys):
 #    fail loud on a newer schema_version) --
 
 
-def test_known_schema_version_is_four():
-    """Lock the constant the migration chain + to_dict literal track."""
-    assert KNOWN_SCHEMA_VERSION == 4
+def test_known_schema_version_is_five():
+    """Lock the constant the migration chain tracks. Schema 4 still loads."""
+    assert KNOWN_SCHEMA_VERSION == 5
 
 
 def test_from_yaml_preserves_unknown_top_level_field_round_trip(tmp_path, capsys):
@@ -589,15 +589,14 @@ def test_from_yaml_preserves_unknown_top_level_field_round_trip(tmp_path, capsys
 
 
 def test_from_yaml_fails_loud_on_newer_schema_version(tmp_path):
-    """HATS-792: schema_version 5 (> KNOWN 4) is refused with a typed error +
-    remediation instead of being silently treated as v4."""
+    """A schema this binary does not know is refused, not treated as the current one."""
     path = tmp_path / PROJECT_CONFIG
-    path.write_text("provider: claude\nschema_version: 5\nai_hats_dir: .agent/ai-hats\n")
+    path.write_text("provider: claude\nschema_version: 6\nai_hats_dir: .agent/ai-hats\n")
 
     with pytest.raises(ProjectConfigError) as exc:
         ProjectConfig.from_yaml(path)
     msg = str(exc.value)
-    assert "schema_version 5 is newer" in msg
+    assert "schema_version 6 is newer" in msg
     assert "ai-hats self update" in msg
 
 

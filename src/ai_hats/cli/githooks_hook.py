@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    from ..composition_seam import armed_plan, compose_for_checks
+    from ..composition_seam import armed_plan, compose_for_checks, flat_plan_missed_the_role
     from ..githooks_resolve import resolve_git_gates, resolve_git_gates_from_plan
     from ..githooks_run import (
         GATE_BROKEN_ACK_ENV,
@@ -151,7 +151,9 @@ def main(argv: list[str] | None = None) -> int:
         dsl = identity.dsl if identity else ""
         try:
             plan = armed_plan(project_dir, role)
-        except ProcessingError:
+        except ProcessingError as exc:
+            if not flat_plan_missed_the_role(exc):
+                raise
             plan = None
         if plan is not None:
             resolution = resolve_git_gates_from_plan(plan, args.event)

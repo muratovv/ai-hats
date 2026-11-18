@@ -12,7 +12,7 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ### Removed
 
-- **`-re` and the old library catalogs** (HATS-2154). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). A launch with no flag and `ai-hats -r <expression>` both read the flat library. `-re` is an error and does not build a plan. The shipped library no longer has `roles/`, `traits/`, or `experimental/`. A layer that still has both old catalogs refuses and names the file and `scripts/migrate_experimental.py`. Startup does not run the migrator.
+- **`-re` and the old library catalogs** (HATS-2154). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). A launch with no flag and `ai-hats -r <expression>` both read the flat library. `-re` is an error and does not build a plan. The shipped library no longer has `roles/`, `traits/`, or `experimental/`. A layer that still has both old catalogs refuses and names the file and `scripts/migrate_experimental.py`. `migrate_experimental.py --home <dir> --out <dir>/libraries` rewrites that project's `ai-hats.yaml` to schema 5 and moves `active` and `venv` to `<ai_hats_dir>/local.yaml`. A schema 5 file that still has an old key is refused and names the migrator. Schema 4 still loads. Startup does not run the migrator.
 
 ### Fixed
 

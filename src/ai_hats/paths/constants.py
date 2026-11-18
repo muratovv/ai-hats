@@ -47,7 +47,7 @@ from ..env import (  # noqa: E402
 # higher value was written by a NEWER ai-hats whose format we cannot read; every
 # reader — the full pydantic one and the bootstrap raw readers alike — refuses
 # it. Lives in the leaf so both can import it without a config dependency.
-KNOWN_SCHEMA_VERSION = 4
+KNOWN_SCHEMA_VERSION = 5
 
 __all__ = [
     "KNOWN_SCHEMA_VERSION",

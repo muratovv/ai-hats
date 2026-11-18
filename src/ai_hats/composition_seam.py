@@ -175,60 +175,6 @@ def _effective_provider(cfg, override: str | None) -> str:
     return eff
 
 
-def _compose_validated(
-    asm,
-    effective_role,
-    *,
-    runtime_overlay: OverlayConfig | None = None,
-    explicit_role: str | None,
-    spec: RoleSpec | None = None,
-    diagnostics: list[Diagnostic] | None = None,
-):
-    """Compose via the facade; an explicitly requested role validates existence
-    before (``RoleNotFoundError``). Loss is refused by ``compose_to_run`` for
-    every role. The former ``explicit_role``-only check tolerated the losses of
-    a role read from config — the arm every real session takes."""
-    from .materialize import compose_to_run
-
-    if explicit_role:
-        from .models import ComponentType
-
-        base_role = spec.role if spec else explicit_role
-        available = asm.resolver.list_components(ComponentType.ROLE)
-        if base_role not in available:
-            raise RoleNotFoundError(base_role, available)
-
-    if runtime_overlay is not None:
-        return compose_to_run(
-            asm, effective_role, runtime_overlay=runtime_overlay, diagnostics=diagnostics
-        )
-    return compose_to_run(asm, effective_role, diagnostics=diagnostics)
-
-
-def _maybe_sync_active_role(
-    asm,
-    cfg,
-    effective_role,
-    eff_provider,
-    *,
-    interactive,
-    role_override,
-    warnings_sink=None,
-    result=None,
-):
-    """HITL first-run / provider-switch: persist ``active_role`` before the
-    session starts (hoisted from ``WrapRunner.run``, semantics intact).
-
-    ``warnings_sink`` collects the set_role materialize warnings so the caller can
-    route them through the read-hold instead of a bare pre-launch print.
-    ``result`` is the seam's composition of ``effective_role``."""
-    first_run_hitl = interactive and effective_role and not role_override
-    if first_run_hitl and (not cfg.active_role or cfg.provider != eff_provider):
-        asm.set_role(effective_role, eff_provider, warnings_sink=warnings_sink, result=result)
-        return asm.project_config
-    return cfg
-
-
 def _unknown_role(project_dir: Path, exc: BaseException, hinted: str | None) -> RoleNotFoundError:
     import re
 
@@ -265,86 +211,55 @@ def _role_name(project_dir: Path, role_override: str | None) -> str:
     return raw.split("+", 1)[0].strip()
 
 
+def flat_plan_missed_the_role(exc: BaseException) -> bool:
+    """The flat plan has no such role. A broken flat file is not this case."""
+    return _candidate_missed_an_old_role(exc)
+
+
 def _old_catalog_role(project_dir: Path, role_override: str | None) -> bool:
     """True only for an old ``roles/<name>/config.yaml``, not a flat composite."""
+    return _old_catalog_file(project_dir, role_override) is not None
+
+
+def _old_catalog_file(project_dir: Path, role_override: str | None) -> Path | None:
     from .assembler import Assembler
 
     base = _role_name(project_dir, role_override)
     if not base:
-        return False
-    return any(
-        (root / "roles" / base / "config.yaml").is_file()
-        for root in Assembler(project_dir).library_paths
-    )
+        return None
+    for root in Assembler(project_dir).library_paths:
+        path = root / "roles" / base / "config.yaml"
+        if path.is_file():
+            return path
+    return None
 
 
-def _reference_payload(
-    project_dir: Path,
-    *,
-    role_override: str | None,
-    provider_name: str | None,
-    interactive: bool,
-    strict: bool,
-) -> CompositionPayload:
-    """The pre-flat launch, kept for fixture roles the flat library does not know."""
-    from ai_hats_observe import AuditWriter, Session
-    from .surface_registry import get_surface
+def _old_catalog_error(project_dir: Path, role: str | None):
+    """Name the old role file and the migrator. Launch does not read the file."""
+    from .processing.errors import ProcessingError
 
-    asm, cfg, effective_role, runtime_overlay, spec = _project_context(project_dir, role_override)
-    diagnostics: list[Diagnostic] = []
-    result = _compose_validated(
-        asm,
-        effective_role,
-        runtime_overlay=runtime_overlay,
-        explicit_role=role_override if strict else None,
-        spec=spec,
-        diagnostics=diagnostics,
-    )
-    eff_provider = _effective_provider(cfg, provider_name)
-    provider = get_surface(eff_provider)
-    startup_warnings: list[str] = []
-    cfg = _maybe_sync_active_role(
-        asm,
-        cfg,
-        effective_role,
-        eff_provider,
-        interactive=interactive,
-        role_override=role_override,
-        warnings_sink=startup_warnings,
-        result=result,
-    )
-    from .role_spec import format_role_spec
-    from .surfaces import adapt
+    path = _old_catalog_file(project_dir, role)
+    if path is None:
+        raise ProcessingError(
+            f"{project_dir}: old library catalog — run python scripts/migrate_experimental.py"
+        )
+    layer = path.parents[2] if len(path.parents) > 2 else None
+    if layer is not None and layer.name in {"core", "usage", "ai-hats-dev"}:
+        command = f"python scripts/migrate_experimental.py --root {layer.parent} --cutover"
+    else:
+        command = (
+            f"python scripts/migrate_experimental.py --home {project_dir} "
+            f"--out {project_dir / 'libraries'}"
+        )
+    return ProcessingError(f"{path}: old library catalog — run {command}")
 
-    role_expression = format_role_spec(
-        effective_role,
-        spec.adds if spec else (),
-        spec.removes if spec else (),
-    )
-    plan = adapt(
-        result,
-        identity=role_expression,
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=_labelled_overlays(asm, effective_role, runtime_overlay),
-        diagnostics=diagnostics,
-    )
-    return CompositionPayload(
-        result=result,
-        provider=provider,
-        effective_role=effective_role,
-        role_expression=role_expression,
-        plan=plan,
-        layout=asm.layout,
-        hooks=asm.hooks,
-        static_cost_analyzer=_static_cost_analyzer(project_dir),
-        channel=cfg.harness.channel.value,
-        startup_warnings=tuple(startup_warnings),
-        diagnostics=tuple(diagnostics),
-        session_factory=Session,
-        audit_writer_factory=partial(AuditWriter, parser=provider.transcript_parser()),
-        transcript_resolver=provider.resolve_transcript,
-    )
+
+def _reraise_flat(project_dir: Path, looked_up: str | None, exc: BaseException, *, strict: bool):
+    if _candidate_missed_an_old_role(exc) and _old_catalog_role(project_dir, looked_up):
+        raise _old_catalog_error(project_dir, looked_up) from exc
+    if strict and _missing_base_role(looked_up, exc):
+        raise _unknown_role(project_dir, exc, looked_up) from exc
+    raise exc
 
 
 def build_composition_payload(
@@ -356,10 +271,10 @@ def build_composition_payload(
     strict: bool = True,
     experimental: bool = False,
 ) -> CompositionPayload:
-    """Launch payload. The flat library wins; an old-form fixture role still composes."""
+    """Launch payload from the flat library. An old role file is a refusal."""
     from .processing.errors import ProcessingError
 
-    del experimental
+    del experimental, interactive  # flat launch does not persist the role
     try:
         return _candidate_launch(project_dir, role_override, provider_name)
     except ProcessingError as exc:
@@ -370,17 +285,7 @@ def build_composition_payload(
             except ProcessingError as retry:
                 exc = retry
         looked_up = role_override or named
-        if not _candidate_missed_an_old_role(exc) or not _old_catalog_role(project_dir, looked_up):
-            if strict and _missing_base_role(looked_up, exc):
-                raise _unknown_role(project_dir, exc, looked_up) from exc
-            raise
-        return _reference_payload(
-            project_dir,
-            role_override=role_override,
-            provider_name=provider_name,
-            interactive=interactive,
-            strict=strict,
-        )
+        _reraise_flat(project_dir, looked_up, exc, strict=strict)
 
 
 @dataclass(frozen=True)
@@ -477,10 +382,9 @@ def build_preview_payload(
     ``MissingProviderError`` subclass, both of which ``config show-prompt``
     renders as a friendly exit 2.
 
-    The flat library wins. An old-form fixture role still previews through the composer.
+    The flat library wins. An old role file is a refusal, not a second reader.
     """
     from .processing.errors import ProcessingError
-    from .surface_registry import get_surface
 
     del experimental
     try:
@@ -492,23 +396,7 @@ def build_preview_payload(
                 return _candidate_preview(project_dir, named, provider, cwd=cwd)
             except ProcessingError as retry:
                 exc = retry
-        looked_up = role or named
-        if not _candidate_missed_an_old_role(exc) or not _old_catalog_role(project_dir, looked_up):
-            if _missing_base_role(looked_up, exc):
-                raise _unknown_role(project_dir, exc, looked_up) from exc
-            raise
-        asm, cfg, eff_role, runtime_overlay, spec = _preview_context(project_dir, role, cwd=cwd)
-        eff_provider = _effective_provider(cfg, provider)
-        shown = _compose_plan(asm, eff_role, runtime_overlay, spec)
-        return CompositionPayload(
-            result=shown.result,
-            provider=get_surface(eff_provider),
-            effective_role=shown.effective_role,
-            role_expression=shown.role_expression,
-            plan=shown.plan,
-            layout=shown.layout,
-            diagnostics=shown.diagnostics,
-        )
+        _reraise_flat(project_dir, role or named, exc, strict=True)
 
 
 def _fresh_roots(chain: list[Path], paths: list[Path]) -> list[Path]:
@@ -649,11 +537,7 @@ def _candidate_roots(asm, project_dir: Path, diagnostics: list[Diagnostic]):
 
 
 def _refuse_unmigrated(project_dir: Path, roots) -> None:
-    """A shipped-style layer that still has both old catalogs refuses.
-
-    A fixture directory that only holds ``roles/<name>/config.yaml`` stays on
-    the reference fallback. The migrator is not run.
-    """
+    """A layer that still has both old catalogs refuses. The migrator is not run."""
     from .paths.constants import LIBRARY_LAYERS
     from .processing.errors import ProcessingError
 

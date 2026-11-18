@@ -11,11 +11,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
-
-from ai_hats_core import CompositionError, CompositionIncompleteError
 
 from ai_hats.composition_seam import (
     MissingProviderError,
@@ -27,8 +25,7 @@ from ai_hats.models import ProjectConfig
 
 
 def _plant_old_role(project_dir: Path, name: str) -> None:
-    """An old catalog entry. The flat library does not know the name, so the
-    seam falls back to the reference composer these tests pin."""
+    """An old catalog entry. Launch refuses it and names the migrator."""
     role = project_dir / "roles" / name
     role.mkdir(parents=True, exist_ok=True)
     (role / "config.yaml").write_text(f"name: {name}\ninjection: x\n")
@@ -51,25 +48,17 @@ def _fake_assembler(available: list[str], project_dir: Path) -> MagicMock:
 
 
 def test_seam_routes_through_facade(tmp_path: Path):
-    """HATS-501/456 invariant, relocated: the composition goes through the
-    facade layer — through ``compose_to_run`` by name, because
-    a session composed from a lossy role would run on the wrong prompt.
+    """An old role file is not composed. The flat launch does not call the facade."""
+    from ai_hats.processing.errors import ProcessingError
 
-    Routing only — NOT a pass count. The mocked assembler never reaches the real
-    ``_get_overlay_provenance``, so this read green through all of HATS-1435,
-    when a session start composed twice. Pass count lives in
-    ``test_session_start_composes_exactly_once`` (real project)."""
-    fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
     asm = _fake_assembler(["judge"], tmp_path)
     with (
         patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_to_run", return_value=fake_result) as facade,
-        patch("ai_hats.surface_registry.get_surface", return_value=MagicMock()),
+        patch("ai_hats.materialize.compose_to_run") as facade,
     ):
-        payload = build_composition_payload(tmp_path, role_override="judge")
-    facade.assert_called_once_with(asm, "judge", diagnostics=ANY)
-    assert payload.result is fake_result
-    assert payload.effective_role == "judge"
+        with pytest.raises(ProcessingError, match="migrate_experimental.py"):
+            build_composition_payload(tmp_path, role_override="judge")
+    facade.assert_not_called()
 
 
 def test_seam_raises_role_not_found_for_explicit_role(tmp_path: Path):
@@ -84,76 +73,65 @@ def test_seam_raises_role_not_found_for_explicit_role(tmp_path: Path):
 
 
 def test_seam_refuses_a_lossy_composition_for_any_role(tmp_path: Path):
-    """This test used to pin the opposite: a raise ONLY when the role
-    was named explicitly, so a role read from ``active_role``/``default_role``
-    had its losses tolerated. Both arms must refuse now — the implicit one is
-    the arm every real session takes."""
+    """An old catalog role refuses on both arms. The flat launch does not compose it."""
+    from ai_hats.processing.errors import ProcessingError
+
     for override in ("ghost", None):
         asm = _fake_assembler(["ghost"], tmp_path)
         asm.project_config.active_role = "ghost"
+        asm.project_config.default_role = "ghost"
         with (
             patch("ai_hats.assembler.Assembler", return_value=asm),
-            patch(
-                "ai_hats.materialize.compose_for_role",
-                side_effect=CompositionIncompleteError(
-                    "ghost", (CompositionError("Trait 'x' not found", lossy=True),)
-                ),
-            ),
+            patch("ai_hats.materialize.compose_for_role") as compose,
         ):
-            with pytest.raises(CompositionIncompleteError, match="did not compose fully"):
+            with pytest.raises(ProcessingError, match="migrate_experimental.py"):
                 build_composition_payload(tmp_path, role_override=override)
+        compose.assert_not_called()
 
 
 def test_seam_lenient_mode_skips_the_existence_raise(tmp_path: Path):
-    """strict=False (retro reviewer spawn) skips ``RoleNotFoundError`` only.
+    """strict=False does not reopen the old role file."""
+    from ai_hats.processing.errors import ProcessingError
 
-    It has narrowed: it no longer buys tolerance of a LOSSY composition.
-    A reviewer running on a half-composed prompt used to surface as HATS-271's
-    empty transcript — a proxy for the cause, two steps downstream."""
-    fake_result = MagicMock(
-        errors=[CompositionError("broken", lossy=False)], lost=(), merged_injection=""
-    )
     asm = _fake_assembler([], tmp_path)
     _plant_old_role(tmp_path, "ghost")
     with (
         patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
-        patch("ai_hats.surface_registry.get_surface", return_value=MagicMock()),
+        patch("ai_hats.materialize.compose_for_role") as compose,
     ):
-        payload = build_composition_payload(
-            tmp_path,
-            role_override="ghost",
-            strict=False,
-        )
-    assert payload.result is fake_result
+        with pytest.raises(ProcessingError, match="migrate_experimental.py"):
+            build_composition_payload(tmp_path, role_override="ghost", strict=False)
+    compose.assert_not_called()
 
 
-def _provider_less_assembler(project_dir: Path) -> MagicMock:
-    """Assembler whose cfg carries an explicitly emptied ``provider:``."""
-    asm = _fake_assembler(["judge"], project_dir)
-    asm.project_config.provider = ""
-    asm.project_config.active_role = "judge"
-    asm.project_config.default_role = "judge"
-    return asm
+def _flat_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, provider: str) -> Path:
+    from ai_hats.paths import PROJECT_CONFIG
+    from tests._flat_library import write_root
+
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    project = tmp_path / "proj"
+    project.mkdir()
+    write_root(project / "libraries")
+    ProjectConfig(
+        provider=provider, library_paths=[], default_role="alpha", ai_hats_dir=".agent/ai-hats"
+    ).save(project / PROJECT_CONFIG)
+    return project
 
 
-def test_seam_interactive_requires_provider(tmp_path: Path):
+def test_seam_interactive_requires_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The former launch-step 'no provider configured' contract, relocated."""
-    fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=_provider_less_assembler(tmp_path)),
-        patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
-    ):
-        with pytest.raises(MissingProviderError) as exc_info:
-            build_composition_payload(tmp_path, interactive=True)
+    project = _flat_project(tmp_path, monkeypatch, provider="")
+    with pytest.raises(MissingProviderError) as exc_info:
+        build_composition_payload(project, role_override="alpha", interactive=True)
     _assert_missing_provider_contract(exc_info.value)
 
 
-def test_preview_seam_requires_provider(tmp_path: Path):
-    """HATS-1224: the dry-run/preview twin raises the same typed error."""
-    with patch("ai_hats.assembler.Assembler", return_value=_provider_less_assembler(tmp_path)):
-        with pytest.raises(MissingProviderError) as exc_info:
-            build_preview_payload(tmp_path)
+def test_preview_seam_requires_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The dry-run/preview twin raises the same typed error."""
+    project = _flat_project(tmp_path, monkeypatch, provider="")
+    with pytest.raises(MissingProviderError) as exc_info:
+        build_preview_payload(project, role="alpha")
     _assert_missing_provider_contract(exc_info.value)
 
 
@@ -165,42 +143,21 @@ def _assert_missing_provider_contract(exc: MissingProviderError) -> None:
     assert "claude" in exc.available
 
 
-def _provider_seam_assembler(project_dir: Path) -> MagicMock:
-    """Assembler whose cfg names ``claude`` and whose role is already active.
-
-    An active role keeps ``first_run_hitl`` false on BOTH paths, so these tests
-    isolate provider resolution from the ``set_role`` side effect.
-    """
-    asm = _fake_assembler(["judge"], project_dir)
-    asm.project_config.provider = "claude"
-    asm.project_config.active_role = "judge"
-    asm.project_config.default_role = "judge"
-    return asm
-
-
-def _resolved_provider(tmp_path: Path, **kwargs) -> str:
-    """The name ``build_composition_payload`` actually resolves a provider for."""
-    fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
-    asm = _provider_seam_assembler(tmp_path)
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
-        patch("ai_hats.surface_registry.get_surface") as get_surface,
-    ):
-        build_composition_payload(tmp_path, role_override="judge", **kwargs)
-    return get_surface.call_args.args[0]
+def _resolved_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **kwargs) -> str:
+    project = _flat_project(tmp_path, monkeypatch, provider="claude")
+    payload = build_composition_payload(project, role_override="alpha", **kwargs)
+    return payload.provider.name
 
 
 @pytest.mark.parametrize("interactive", [False, True])
-def test_seam_explicit_provider_wins_over_cfg(tmp_path: Path, interactive: bool):
-    """HATS-1218 R4: an explicit override beats ``cfg.provider`` on BOTH paths.
-
-    Pre-fix the batch arm hard-read ``cfg.provider``, so ``ai-hats execute -p agy
-    --batch`` accepted the flag and ran the configured surface in silence.
-    """
+def test_seam_explicit_provider_wins_over_cfg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interactive: bool
+):
+    """An explicit provider beats the config on an interactive launch and on a batch one."""
     assert (
         _resolved_provider(
             tmp_path,
+            monkeypatch,
             provider_name="agy",
             interactive=interactive,
         )
@@ -209,11 +166,14 @@ def test_seam_explicit_provider_wins_over_cfg(tmp_path: Path, interactive: bool)
 
 
 @pytest.mark.parametrize("interactive", [False, True])
-def test_seam_absent_override_falls_back_to_cfg(tmp_path: Path, interactive: bool):
-    """HATS-1218 R4, other half: no override still resolves ``cfg.provider``."""
+def test_seam_absent_override_falls_back_to_cfg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interactive: bool
+):
+    """No provider override still resolves the config's provider."""
     assert (
         _resolved_provider(
             tmp_path,
+            monkeypatch,
             provider_name=None,
             interactive=interactive,
         )
@@ -221,49 +181,29 @@ def test_seam_absent_override_falls_back_to_cfg(tmp_path: Path, interactive: boo
     )
 
 
-def test_seam_batch_override_does_not_persist_active_role(tmp_path: Path):
-    """HATS-1218: honouring ``-p`` on the batch path must not drag the
-    interactive-only ``set_role`` write along with it — the whole point of the
-    fix is that ``interactive`` keeps meaning (a) and stops meaning (b)."""
-    fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
-    asm = _fake_assembler([], tmp_path)
-    _plant_old_role(tmp_path, "judge")
-    asm.project_config.provider = "claude"
-    asm.project_config.active_role = ""  # would be a first run, were it HITL
-    asm.project_config.default_role = "judge"
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
-        patch("ai_hats.surface_registry.get_surface", return_value=MagicMock()),
-    ):
-        build_composition_payload(tmp_path, provider_name="agy", interactive=False)
-    asm.set_role.assert_not_called()
+def test_seam_batch_override_does_not_persist_active_role(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A batch ``-p`` does not write the role back into the project config."""
+    from ai_hats.paths import PROJECT_CONFIG
+
+    project = _flat_project(tmp_path, monkeypatch, provider="claude")
+    before = (project / PROJECT_CONFIG).read_text()
+    with patch("ai_hats.assembler.Assembler.set_role") as set_role:
+        build_composition_payload(
+            project, role_override="alpha", provider_name="agy", interactive=False
+        )
+    set_role.assert_not_called()
+    assert (project / PROJECT_CONFIG).read_text() == before
 
 
-def test_seam_carries_first_run_hooks_warning(tmp_path: Path):
-    """HATS-970: a hooks warning raised by the first-run set_role side effect is
-    carried on payload.startup_warnings so WrapRunner surfaces it in the hold."""
-    fake_result = MagicMock(errors=[], lost=(), merged_injection="ROLE PROMPT")
-    asm = _fake_assembler(["judge"], tmp_path)
-    asm.project_config.active_role = ""  # first-run → set_role fires
-    asm.project_config.default_role = "judge"
-    asm.project_config.provider = "agy"
-
-    def _set_role(role, provider, *, warnings_sink=None, result=None):
-        if warnings_sink is not None:
-            warnings_sink.append("core.hooksPath is already set to 'x' — not overwriting")
-
-    asm.set_role.side_effect = _set_role
-
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_for_role", return_value=fake_result),
-        patch("ai_hats.surface_registry.get_surface", return_value=MagicMock()),
-    ):
-        payload = build_composition_payload(tmp_path, interactive=True)
-
-    assert any("core.hooksPath is already set" in w for w in payload.startup_warnings)
-    assert "warnings_sink" in asm.set_role.call_args.kwargs
+def test_seam_carries_first_run_hooks_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A flat launch does not run the old first-run ``set_role`` side effect."""
+    project = _flat_project(tmp_path, monkeypatch, provider="claude")
+    with patch("ai_hats.assembler.Assembler.set_role") as set_role:
+        payload = build_composition_payload(project, role_override="alpha", interactive=True)
+    set_role.assert_not_called()
+    assert payload.startup_warnings == ()
 
 
 # Shipped roles compose on the flat library. The mocks above cannot see that.

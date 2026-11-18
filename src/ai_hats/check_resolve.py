@@ -100,13 +100,15 @@ def _plan_checks(
         except CheckResolutionError:
             return None  # the probe below decides whether a torn envelope matters
     role = None if identity is None else (getattr(identity, "role", None) or None)
-    from .composition_seam import armed_plan
+    from .composition_seam import armed_plan, flat_plan_missed_the_role
     from .processing.errors import ProcessingError
 
     try:
         resolved = armed_plan(project_dir, role)
-    except ProcessingError:
-        return None  # an old-catalog role still resolves through the composer
+    except ProcessingError as exc:
+        if not flat_plan_missed_the_role(exc):
+            raise CheckResolutionError(f"checks: {exc}") from exc
+        return None  # the role is not in the flat library; the composer still answers
     if resolved is None:
         return ()
     return _checks_from_plan(resolved, app, point, identity)
