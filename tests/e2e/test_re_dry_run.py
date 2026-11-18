@@ -4,15 +4,16 @@ flow:   a maintainer projects the plan of an expression over the candidate libra
         and reads the prompt of a bare trait, which the reference path refuses
 cmds:
     ai-hats --dry-run-json "hypothesis-intake + worker"
+    ai-hats -re --dry-run-json "hypothesis-intake + worker"
     ai-hats -re dry-run "hypothesis-intake + worker" --json
     ai-hats -r maintainer --dry-run-json
     ai-hats -re show-prompt worker
     ai-hats config show-prompt --role worker
-expect: the record's composition names the canonical expression, the prompt members
-        in term order with the worker's prose last, the skills with their trees and
-        digests, the safety-guard hooks and the fs.remove consent point; the trait's
-        prompt prints at exit 0 while the reference
-        exits 2 on the same trait
+expect: without -re the quoted string is the prompt and the role stays the project
+        default; under -re the composition names the canonical expression, the prompt
+        members in term order with the worker's prose last, the skills with their
+        trees and digests, the safety-guard hooks and the fs.remove consent point;
+        the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
 why:    the two projections are the only readers of the candidate plan until a
         session runs from it; the trait that could not be shown is the measured
         baseline the flat model exists to remove
@@ -37,14 +38,21 @@ def _empty_user_home(tmp_project) -> dict[str, str]:
 def test_default_dry_run_uses_re_and_role_flag_stays_reference(tmp_project) -> None:
     isolated = _empty_user_home(tmp_project)
     expression = "hypothesis-intake + worker"
+    config = tmp_project.path / "ai-hats.yaml"
+    config.write_text(config.read_text() + "default_role: worker\n")
 
-    default = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
+    prompted = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
     explicit = tmp_project.run("-re", "--dry-run-json", expression, extra_env=isolated).expect_ok()
     reference = tmp_project.run(
         "-r", "maintainer", "--dry-run-json", extra_env=isolated
     ).expect_ok()
 
-    assert json.loads(default.stdout)["composition"] == json.loads(explicit.stdout)["composition"]
+    prompted_record = json.loads(prompted.stdout)
+    explicit_record = json.loads(explicit.stdout)
+    assert prompted_record["role"] == "worker"
+    assert expression in prompted_record["launch"]
+    assert explicit_record["composition"]["identity"] == expression
+    assert prompted_record["composition"] != explicit_record["composition"]
     reference_record = json.loads(reference.stdout)
     assert reference_record["role"] == "maintainer"
     assert reference_record["composition"]["identity"] == "maintainer"
