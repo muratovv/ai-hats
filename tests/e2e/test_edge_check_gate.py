@@ -48,6 +48,9 @@ SKILL_MD = """\
 ---
 name: gate-skill
 description: A skill shipping the gate scripts these tests bind.
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Gate Skill
@@ -174,6 +177,32 @@ def _seed_library(project: Path) -> None:
             _ROLE_YAML.format(name=name, skill=SKILL, script=script, edge=EDGE, on_error=on_error),
             encoding="utf-8",
         )
+    # Launch reads the flat plan. The other roles stay on the old catalog,
+    # which the gate fallback still composes when the flat plan misses them.
+    (lib / "refusing.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: refusing::prompt + skills::gate-skill + hooks::refuse\n",
+        encoding="utf-8",
+    )
+    prompt = lib / "refusing" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: refusing\n",
+        encoding="utf-8",
+    )
+    hook = lib / "hooks" / "refuse.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: rack\n"
+        "object: tasks\n"
+        f"at: {EDGE!r}\n"
+        "run: ../skills/gate-skill/refuse.sh\n"
+        "on_error: refuse\n",
+        encoding="utf-8",
+    )
     misaddressed = lib / "roles" / "misaddressed"
     misaddressed.mkdir(parents=True)
     (misaddressed / "config.yaml").write_text(
