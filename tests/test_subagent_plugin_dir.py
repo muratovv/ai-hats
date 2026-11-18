@@ -35,13 +35,29 @@ def project_with_two_roles(tmp_path: Path) -> tuple[Path, Path]:
     skill_dir = lib / "skills" / "guest-only-skill"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
-        "---\nname: guest-only-skill\ndescription: x\n---\n# guest body\n"
+        "---\nname: guest-only-skill\ndescription: x\nai_hats:\n"
+        "  schema_version: 1\n  type: skill\n---\n# guest body\n"
     )
 
-    # Minimal trait
+    # Minimal trait, also a flat prompt the launch can read.
     trait_dir = lib / "traits" / "trait-base"
     trait_dir.mkdir(parents=True)
     (trait_dir / "config.yaml").write_text("name: trait-base\ninjection: Base.\n")
+    (lib / "trait-base.yaml").write_text("schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n")
+    trait_prompt = lib / "trait-base" / "prompt.md"
+    trait_prompt.parent.mkdir()
+    trait_prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nBase.\n")
+    (lib / "host.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: host::prompt + trait-base\n"
+    )
+    (lib / "guest.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: guest::prompt + trait-base + guest-only-skill\n"
+    )
+    for name, body in (("host", "Host injection.\n"), ("guest", "Guest injection.\n")):
+        path = lib / name / "prompt.md"
+        path.parent.mkdir()
+        path.write_text(f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{body}")
 
     # host role — no skills
     host_dir = lib / "roles" / "host"

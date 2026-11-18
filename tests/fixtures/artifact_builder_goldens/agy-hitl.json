@@ -2,6 +2,7 @@
   "checks": [],
   "composition": {
     "digest": "<path-derived>",
+    "dsl": "re",
     "hooks": {
       "external": [],
       "runtime": []
@@ -13,31 +14,46 @@
           "members": [
             {
               "heading": null,
-              "name": "test-role::priorities"
+              "name": "test-role::prompt"
             }
           ],
-          "name": "PRIORITIES"
+          "name": null
         },
         {
           "members": [
             {
               "heading": null,
-              "name": "test-role::prompt"
+              "name": "test-role::priorities"
             }
           ],
-          "name": null
+          "name": "PRIORITIES"
         }
       ]
     },
     "skills": [
       {
-        "content_digest": "d9d2988a03189d655e9ea88009328b3f00b82b038d56364e7d830093aeaf6b81",
+        "content_digest": "f730da64afba62244cd95d7d37f22691553d73d5362ac5ab2e8154f8c958db21",
         "digest": "<path-derived>",
         "name": "skills::s",
         "path": "<tmp>/lib/skills/s"
       }
     ],
     "trace": [
+      {
+        "brought_by": "test-role",
+        "removed_by": null,
+        "term": "test-role"
+      },
+      {
+        "brought_by": "test-role",
+        "removed_by": null,
+        "term": "test-role::prompt"
+      },
+      {
+        "brought_by": "test-role",
+        "removed_by": null,
+        "term": "test-role::priorities"
+      },
       {
         "brought_by": "test-role",
         "removed_by": null,
@@ -81,9 +97,9 @@
       "target": "<cache>/sessions/dry-run/rules"
     },
     {
-      "digest": "c5981cfc631f2074faf408956766f48f34b027c68f9858c5a20f09c3be570d4d",
+      "digest": "f0be459bd74711eb0399995b61377b5d8ff373228f75f98b22a8e02c67400ed9",
       "kind": "write_text",
-      "size": 36,
+      "size": 38,
       "source": null,
       "target": "<cache>/sessions/dry-run/rules/GEMINI.md"
     },
@@ -95,16 +111,16 @@
       "target": "<cache>/sessions/dry-run/rules/.agents/skills"
     },
     {
-      "digest": "d9d2988a03189d655e9ea88009328b3f00b82b038d56364e7d830093aeaf6b81",
+      "digest": "f730da64afba62244cd95d7d37f22691553d73d5362ac5ab2e8154f8c958db21",
       "kind": "copy_tree",
       "size": null,
       "source": "<tmp>/lib/skills/s",
       "target": "<cache>/sessions/dry-run/rules/.agents/skills/s"
     },
     {
-      "digest": "f22b8706a74e9bf1ad6a09952aacf7733ed23b52dc3a7c5e6111fd7c404f9f9a",
+      "digest": "19c1cb363b2a4f5ac5fc84ac0c41c092714a7cc09312e9f81caccb0c8e50236d",
       "kind": "write_text",
-      "size": 38,
+      "size": 81,
       "source": null,
       "target": "<cache>/sessions/dry-run/rules/.agents/skills/s/SKILL.md"
     },
@@ -128,9 +144,39 @@
       "size": 1083,
       "source": null,
       "target": "<cache>/sessions/dry-run/rules/.agents/hooks.json"
+    },
+    {
+      "digest": null,
+      "kind": "mkdir",
+      "size": null,
+      "source": null,
+      "target": "<cache>/sessions/dry-run/library"
+    },
+    {
+      "digest": null,
+      "kind": "copy_file",
+      "size": null,
+      "source": "<tmp>/lib/test-role/prompt.md",
+      "target": "<cache>/sessions/dry-run/library/test-role/prompt.md"
+    },
+    {
+      "digest": null,
+      "kind": "copy_file",
+      "size": null,
+      "source": "<tmp>/lib/test-role/priorities.md",
+      "target": "<cache>/sessions/dry-run/library/test-role/priorities.md"
+    },
+    {
+      "digest": "f730da64afba62244cd95d7d37f22691553d73d5362ac5ab2e8154f8c958db21",
+      "kind": "copy_tree",
+      "size": null,
+      "source": "<tmp>/lib/skills/s",
+      "target": "<cache>/sessions/dry-run/library/skills/s"
     }
   ],
-  "notes": [],
+  "notes": [
+    "<tmp>/lib/roles/test-role/config.yaml: no 'type' \u2014 read as payload; a hook or prompt with a mistyped 'type' would land here silently"
+  ],
   "policy": {
     "context": true,
     "hooks": true,
