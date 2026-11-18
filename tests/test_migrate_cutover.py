@@ -59,23 +59,33 @@ def test_cutover_replaces_the_old_catalog_and_leaves_a_stray_file(tmp_path: Path
     assert _snapshot(root) == snapshot
 
 
-def test_cutover_drops_a_stale_experimental_shadow(tmp_path: Path) -> None:
-    """A shadow left beside the old catalogs must not outrank the migrated layer."""
-    from ai_hats.processing.roots import candidate_roots
-
+def test_cutover_refuses_a_changed_experimental_shadow(tmp_path: Path) -> None:
+    """A hand edit in the active shadow must survive a refused cutover byte-for-byte."""
     root = _old_root(tmp_path)
-    shadow = root / "experimental" / "core"
-    shadow.mkdir(parents=True)
-    (shadow / "alpha.yaml").write_text("STALE\n")
+    shadow = root / "experimental" / "core" / "alpha.yaml"
+    shadow.parent.mkdir(parents=True)
+    shadow.write_text("USER EDIT\n")
+    before = _snapshot(root)
 
     result = _run("--root", str(root), "--cutover")
+
+    assert result.returncode == 1
+    assert str(shadow) in result.stderr
+    assert "move it aside" in result.stderr
+    assert _snapshot(root) == before
+
+
+def test_cutover_removes_a_byte_identical_generated_shadow(tmp_path: Path) -> None:
+    root = _old_root(tmp_path)
+    generated = _run("--root", str(root))
+    assert generated.returncode == 0, generated.stderr
+    assert (root / "experimental" / "core" / "alpha.yaml").is_file()
+
+    result = _run("--root", str(root), "--cutover")
+
     assert result.returncode == 0, result.stderr
     assert not (root / "experimental").exists()
-    chosen = candidate_roots([root / "core"], builtin_root=root)
-    assert chosen[0].path == root / "core"
-    text = (root / "core" / "alpha.yaml").read_text()
-    assert "STALE" not in text
-    assert "type: composite" in text
+    assert (root / "core" / "alpha.yaml").is_file()
 
 
 def test_cutover_refuses_a_shadow_file_the_migration_does_not_carry(tmp_path: Path) -> None:

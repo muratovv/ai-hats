@@ -890,15 +890,15 @@ def _generated_files(generated: Path) -> list[Path]:
     return found
 
 
-def _shadow_only(root: Path, generated: Path) -> None:
-    """Refuse an ``experimental/`` file this generation does not carry."""
+def _validate_shadow(root: Path, generated: Path) -> None:
+    """Refuse an ``experimental/`` file this generation does not carry byte-for-byte."""
     shadow = root / EXPERIMENTAL
     if not shadow.exists():
         return
     for path in sorted(shadow.rglob("*")):
         if "__pycache__" in path.parts or not (path.is_symlink() or path.is_file()):
             continue
-        if not (generated / path.relative_to(shadow)).exists():
+        if not _same_payload(path, generated / path.relative_to(shadow)):
             raise Refusal(
                 f"{path}: experimental/ has changes the cutover does not carry — "
                 "move it aside, then re-run"
@@ -916,7 +916,7 @@ def cutover(root: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         generated = Path(tmp)
         migrate(root, (), out=generated)
-        _shadow_only(root, generated)
+        _validate_shadow(root, generated)
         planned: list[tuple[Path, Path]] = []
         for src in _generated_files(generated):
             dest = root / src.relative_to(generated)

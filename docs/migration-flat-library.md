@@ -35,6 +35,9 @@ python scripts/migrate_experimental.py --root <library> --cutover
 
 A second run changes nothing. A file that is not the old catalog and already
 differs is refused by path; move that file aside and run the command again.
+The same refusal covers every `experimental/` file whose bytes or symlink target
+differ from the generated flat file: that shadow is the active reader's input,
+so cutover never discards its edits silently.
 
 For a project or user directory that still has `customizations.yaml`,
 `library_paths.yaml`, `default_role`, or `active_role`:
