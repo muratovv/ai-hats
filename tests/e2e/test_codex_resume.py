@@ -38,7 +38,8 @@ def _write_role_library(tmp_path: Path) -> Path:
     skill = library / "skills" / "resume-skill"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
-        "---\nname: resume-skill\ndescription: Force a native Codex session home.\n---\n"
+        "---\nname: resume-skill\ndescription: Force a native Codex session home.\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
         "# Resume skill\n"
     )
     role = library / "roles" / "resume-role"
@@ -47,6 +48,12 @@ def _write_role_library(tmp_path: Path) -> Path:
         "name: resume-role\npriorities: [Reliability]\n"
         "composition:\n  skills: [resume-skill]\ninjection: Resume test role.\n"
     )
+    (library / "resume-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: resume-role::prompt + skills::resume-skill\n"
+    )
+    prompt = library / "resume-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nResume test role.\n")
     return library
 
 

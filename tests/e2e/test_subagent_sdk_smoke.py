@@ -93,6 +93,13 @@ def minimal_claude_project(tmp_path: Path) -> Path:
         "injection: |\n"
         "  You are a one-word echo bot. Respond with exactly what you are asked.\n"
     )
+    (lib / "probe.yaml").write_text("schema_version: 1\ntype: composite\nexpr: probe::prompt\n")
+    prompt = lib / "probe" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "You are a one-word echo bot. Respond with exactly what you are asked.\n"
+    )
 
     ProjectConfig(provider="claude", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
 

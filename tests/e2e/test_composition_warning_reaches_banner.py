@@ -46,8 +46,7 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
 
     role = lib / "roles" / "warn-role"
     role.mkdir(parents=True)
-    role_config = role / "config.yaml"
-    role_config.write_text(
+    (role / "config.yaml").write_text(
         "name: warn-role\npriorities: [Quality]\n"
         "composition:\n"
         "  traits:\n    - trait-base\n"
@@ -58,6 +57,24 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
         "        at: [some-point]\n"
         "injection: R.\n"
     )
+    hook = lib / "hooks" / "rak.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: rak\n"
+        "at: some-point\n"
+        "run: ../skills/gate-skill/g.sh\n"
+        "on_error: refuse\n"
+    )
+    (lib / "warn-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: warn-role::prompt + hooks::rak\n"
+    )
+    prompt = lib / "warn-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n")
+    role_config = hook
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\n"
         "ai_hats_dir: .agent/ai-hats\n"

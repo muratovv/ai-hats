@@ -26,11 +26,18 @@ pytestmark = [pytest.mark.integration, pytest.mark.surfaces]
 
 
 def _seed_role(project_path: Path) -> None:
-    role_dir = project_path / "libraries" / "roles" / "test-role"
+    lib = project_path / "libraries"
+    role_dir = lib / "roles" / "test-role"
     role_dir.mkdir(parents=True, exist_ok=True)
     (role_dir / "config.yaml").write_text(
         "name: test-role\npriorities:\n  - Quality\ninjection: | \n  # Test Role\n"
     )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: test-role::prompt\n"
+    )
+    prompt = lib / "test-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True, exist_ok=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# Test Role\n")
 
 
 def test_e2e_model_alias_reaches_the_provider_argv(tmp_project):

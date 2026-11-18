@@ -33,6 +33,12 @@ def _seed_role(project_path: Path) -> None:
     (role_dir / "config.yaml").write_text(
         "name: test-role\npriorities:\n  - Quality\ninjection: | \n  # Test Role\n"
     )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: test-role::prompt\n"
+    )
+    prompt = lib / "test-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True, exist_ok=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# Test Role\n")
 
 
 def test_e2e_dry_run_materialize_writes_tree_to_disk(tmp_project):
