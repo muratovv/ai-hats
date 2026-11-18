@@ -10,12 +10,10 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.surfaces.codex.provider import CodexSurface
 from ai_hats.surfaces.plan import MaterializationPlan
-from ai_hats_core.layout import ProjectLayout
-from tests._plan_helpers import composition_of
 
 from .env import clean_env
 from .git import git
-from .sessions import build_session, stand_in_session
+from .sessions import build_session, composition_for, stand_in_session
 from .surfaces import write_surface_shims
 
 
@@ -40,13 +38,8 @@ def planned_session(
     monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "user-home"))
     library = Path(__file__).resolve().parents[3] / "packages/ai-hats-library/src/ai_hats_library"
     monkeypatch.setenv("AI_HATS_LIBRARY_ROOT", str(library))
-    assembler = Assembler(project)
-    assembler.init()
-    composition = composition_of(
-        assembler.composer.compose("assistant"),
-        layout=ProjectLayout.at(project),
-        resolver=assembler.resolver,
-    )
+    Assembler(project).init()
+    composition = composition_for(project, "assistant")
     env = clean_env()
     env["AI_HATS_USER_HOME"] = str(tmp_path / "user-home")
     env["PATH"] = os.pathsep.join((str(write_surface_shims(tmp_path / "bin")), os.defpath))

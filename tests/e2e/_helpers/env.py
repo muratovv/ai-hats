@@ -49,6 +49,9 @@ ENV_DENYLIST: frozenset[str] = frozenset(
         # the backlog CLI claim/refuse non-deterministically in e2e subprocesses.
         # Tests that exercise ownership set them explicitly after copying env.
         "AI_HATS_SESSION_ID",
+        "AI_HATS_SESSION_IDENTITY",
+        "AI_HATS_SESSION_CACHE_DIR",
+        "AI_HATS_ROLE",
         "AI_HATS_ROOT_PID",
         # HATS-1280: tests/conftest.py sets this session-wide so a unit run never
         # uninstalls from the developer's venv. Inherited by an e2e subprocess it

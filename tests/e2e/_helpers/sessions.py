@@ -313,6 +313,8 @@ def stand_in_session(
         session_cache_dir=str(ProjectLayout.at(project).cache.session(session_id)),
     )
     env.update(identity.to_env())
+    # to_env does not publish the cache dir, and an inherited one is the live session.
+    env["AI_HATS_SESSION_CACHE_DIR"] = identity.session_cache_dir
     _write_role_materialization(session_dir, project, role)
     return env
 
