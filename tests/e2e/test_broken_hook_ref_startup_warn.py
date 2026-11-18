@@ -46,6 +46,10 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
         "name: hook-role\npriorities: [Quality]\n"
         "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
     )
+    (lib / "hook-role.yaml").write_text("schema_version: 1\ntype: composite\nexpr: hook-role::prompt\n")
+    prompt = lib / "hook-role" / "prompt.md"
+    prompt.parent.mkdir()
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n")
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\n"
         "ai_hats_dir: .agent/ai-hats\n"

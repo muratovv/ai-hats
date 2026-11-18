@@ -1,0 +1,3 @@
+schema_version: 1
+type: composite
+expr: e2e-rthook-role::prompt + e2e-rthook + pre + post
