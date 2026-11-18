@@ -73,7 +73,7 @@
   "tests/test_cli_run_json.py": 3,
   "tests/test_cli_run_tags.py": 2,
   "tests/test_cli_session_list_filters.py": 1,
-  "tests/test_composition_seam.py": 22,
+  "tests/test_composition_seam.py": 10,
   "tests/test_compute_usage_step.py": 9,
   "tests/test_costs.py": 1,
   "tests/test_dry_run_claims_nothing.py": 2,
