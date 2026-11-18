@@ -1,0 +1,3 @@
+schema_version: 1
+type: composite
+expr: e2e-wthook-plain-role::prompt

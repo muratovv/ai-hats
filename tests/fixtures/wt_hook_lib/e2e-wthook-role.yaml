@@ -1,0 +1,3 @@
+schema_version: 1
+type: composite
+expr: e2e-wthook-role::prompt + e2e-wthook + seed + drain
