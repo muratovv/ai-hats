@@ -6,6 +6,7 @@ from pathlib import Path
 
 import ai_hats_library
 import pytest
+import yaml
 
 from ai_hats.composition_seam import build_plan_preview, build_preview_payload
 from ai_hats.models import ProjectConfig
@@ -18,9 +19,13 @@ def _shipped_roles() -> list[str]:
     lib = Path(ai_hats_library.__file__).resolve().parent
     names: list[str] = []
     for layer in _LAYERS:
-        base = lib / layer / "roles"
-        for config in sorted(base.rglob("config.yaml")):
-            names.append("::".join(config.parent.relative_to(base).parts))
+        base = lib / layer
+        for config in sorted(base.rglob("*.yaml")):
+            data = yaml.safe_load(config.read_text()) or {}
+            if data.get("type") != "composite" or "role" not in (data.get("tags") or []):
+                continue
+            names.append("::".join(config.relative_to(base).with_suffix("").parts))
+    assert names, "the flat shipped-role catalog must not be empty"
     return names
 
 
