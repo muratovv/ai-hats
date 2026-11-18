@@ -37,8 +37,10 @@ pytestmark = [pytest.mark.library, pytest.mark.wt]
 
 # The curator prose folded from its own trait into the role (HATS-1900), so the
 # worktree-only edit now lands in the role's injection.
-ROLE_CONFIG = Path("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml")
-ANCHOR = "  # ROLE: ROLE CURATOR\n"
+ROLE_CONFIG = Path(
+    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator/prompt.md"
+)
+ANCHOR = "# ROLE: ROLE CURATOR\n"
 SENTINEL = "SENTINEL_HATS_1501_WORKTREE_EDIT"
 PROJECT_SENTINEL = "SENTINEL_HATS_1699_PROJECT_CONFIG"
 

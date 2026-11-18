@@ -54,18 +54,12 @@ def _bare_env(repo_root: Path) -> dict[str, str]:
 
 def _plant_worktree_only_components(wt: Path) -> None:
     """A role + trait + rule that exist in the WORKTREE's library and nowhere else."""
-    lib = wt / LIB
-    (lib / "usage" / "rules" / RULE).mkdir(parents=True)
-    (lib / "usage" / "rules" / RULE / "rule.md").write_text(f"# Rule: {RULE}\n\nSentinel body.\n")
-    (lib / "usage" / "traits" / TRAIT).mkdir(parents=True)
-    (lib / "usage" / "traits" / TRAIT / "config.yaml").write_text(
-        f"name: {TRAIT}\nrules:\n  - {RULE}\nskills: []\ninjection: |\n  ## {TRAIT}\n"
-    )
-    (lib / "usage" / "roles" / ROLE).mkdir(parents=True)
-    (lib / "usage" / "roles" / ROLE / "config.yaml").write_text(
-        f"name: {ROLE}\npriorities:\n  - Measurement\n"
-        f"composition:\n  traits:\n    - {TRAIT}\n  rules: []\n  skills: []\n"
-        f"injection: |\n  # ROLE: {ROLE}\n"
+    lib = wt / LIB / "usage"
+    (lib / "rules").mkdir(parents=True, exist_ok=True)
+    (lib / "rules" / f"{RULE}.md").write_text(f"# Rule: {RULE}\n\nSentinel body.\n")
+    (lib / f"{TRAIT}.yaml").write_text(f"schema_version: 1\ntype: composite\nexpr: {RULE}\n")
+    (lib / f"{ROLE}.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {TRAIT}\ntags: [role]\n"
     )
 
 
