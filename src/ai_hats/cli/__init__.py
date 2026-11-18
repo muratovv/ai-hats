@@ -146,6 +146,24 @@ class _PassthroughGroup(click.Group):
         formatter.write(buf.getvalue())
 
 
+def _is_prose_prompt(text: str) -> bool:
+    """A leftover the grammar rejects as a sentence, not a broken expression."""
+    from ..processing.errors import ProcessingError
+    from ..processing.expr import parse_expr
+
+    tokens = text.split()
+    # `alpha+bare` and a spaced `+` / `-` are expressions, even when malformed.
+    if len(tokens) == 1 and "+" in tokens[0]:
+        return False
+    if any(token in {"+", "-"} for token in tokens):
+        return False
+    try:
+        parse_expr(text)
+    except ProcessingError:
+        return True
+    return False
+
+
 def _tree_callback(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
     """Render the full command tree and exit. Eager — fires before group body."""
     if not value or ctx.resilient_parsing:
@@ -224,10 +242,10 @@ def main(
 ):
     """ai-hats — AI agent role composition framework.
 
-    Without a subcommand, launches a wrapped provider CLI session. The first
-    positional is a candidate expression; omit it to use active/library.default.
-    Explicit -r selects reference processing instead. Unknown flags are passed
-    through to the provider, while ai-hats' own flags and command words are refused.
+    Without a subcommand, launches a wrapped provider CLI session. An expression
+    (`alpha`, `alpha + bare`) selects the candidate; a sentence is the prompt.
+    Omit both to use active/library.default. Explicit -r selects reference
+    processing. Unknown flags pass through; own flags and command words are refused.
     Under -r, put `--` before positional text to send it literally:
 
     \b
@@ -242,10 +260,13 @@ def main(
                 "-re takes the expression as its argument; do not combine it with -r:\n"
                 '       ai-hats -re "<expr>"'
             )
+        explicit_re = experimental
         experimental = experimental or role is None
         if experimental and ctx.args:
             expression = ctx.args[0]
-            if not expression.startswith("-") or expression.startswith("- "):
+            provider_flag = expression.startswith("-") and not expression.startswith("- ")
+            # -re always claims the leftover, so a bad expression still errors.
+            if not provider_flag and (explicit_re or not _is_prose_prompt(expression)):
                 role = expression
                 ctx.args = ctx.args[1:]
 

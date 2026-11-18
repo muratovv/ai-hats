@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**374 of 374 files catalogued — 383 flows.**
+**375 of 375 files catalogued — 384 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -2869,6 +2869,21 @@ as a claim to check, not as evidence.
 
 - **expect** — byte-identical roots — the divergences of counter 1 (yaml-only project, stray ancestor) and R8 (linked worktree whose main checkout is NOT onboarded) are closed.
 - **why** — the historical resolvers disagreed on the marker table and the hop; `ai-hats wait` answered differently from its neighbours in one cd. The probes import each stack's public resolver inside a real subprocess rather than scraping a human-formatted CLI table: no stock command prints the root, and the subject is the semantics.
+
+## `test_prose_prompt_is_not_an_expression.py`
+
+*pins HATS-2158*
+
+- **flow** — a developer launches grok with a sentence and no role flag
+- **cmds**
+
+  ```console
+  ai-hats -p grok --dry-run-json "давай возьмем задачку"
+  ai-hats -re --dry-run-json "давай возьмем задачку"
+  ```
+
+- **expect** — the sentence is the launch prompt and the role stays the project default; under -re the same sentence is refused as a name
+- **why** — default candidate mode claimed every positional as an expression, so a prompt died in the name grammar before the session started
 
 ## `test_provider_entry_point_discovery.py`
 

@@ -151,6 +151,71 @@ def test_a_single_token_expression_matches_the_escaped_launch(project: Path):
     assert left["composition"]["dsl"] == "re"
 
 
+def _with_default(project: Path) -> None:
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: alpha\n")
+
+
+def test_a_prose_prompt_stays_on_the_default_role(project: Path):
+    """A sentence is the provider prompt. Default mode still launches on library.default."""
+    _with_default(project)
+    prompt = "давай возьмем задачку HATS-2153"
+
+    result = CliRunner().invoke(main, ["-p", "grok", "--dry-run-json", prompt])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert record["provider"] == "grok"
+    assert prompt in record["launch"]
+    assert "is not a name" not in result.output
+
+
+def test_an_english_sentence_is_a_prompt_too(project: Path):
+    """The documented one-argument prose shape stays a prompt, including a glued `+`."""
+    _with_default(project)
+    prompt = "fix the C++ bug in cli.py"
+
+    result = CliRunner().invoke(main, ["--dry-run-json", prompt])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert prompt in record["launch"]
+
+
+def test_an_expression_keeps_a_following_prompt(project: Path):
+    """A real name is still the expression when a prompt follows it."""
+    _with_default(project)
+
+    result = CliRunner().invoke(main, ["--dry-run-json", "bare", "fix the bug"])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "bare"
+    assert "fix the bug" in record["launch"]
+
+
+def test_explicit_re_still_rejects_a_sentence(project: Path):
+    """`-re` means the leftover is the expression, so prose is a grammar error."""
+    _with_default(project)
+
+    result = CliRunner().invoke(main, ["-re", "--dry-run-json", "давай возьмем задачку"])
+
+    assert result.exit_code == 2, result.output
+    assert "is not a name" in result.output
+
+
+def test_a_glued_plus_on_the_default_path_is_still_an_expression(project: Path):
+    """`alpha+bare` without `-re` is the no-spaces spelling, not a prompt."""
+    _with_default(project)
+
+    result = CliRunner().invoke(main, ["--dry-run-json", "alpha+bare"])
+
+    assert result.exit_code == 2, result.output
+    assert "separate token" in result.output
+
+
 def test_a_plus_without_spaces_reaches_the_expression_parser(project: Path):
     """One word with `+` is an expression. The parser asks for spaces around it."""
     runner = CliRunner()
