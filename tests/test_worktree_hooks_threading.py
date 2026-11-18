@@ -134,3 +134,30 @@ def test_carry_is_quiet_when_the_composition_is_clean(tmp_path: Path, caplog):
     with caplog.at_level(logging.WARNING, logger="ai_hats.wt_carry"):
         assert collect_carry_for_project(project)
     assert caplog.text == ""
+
+
+def test_carry_outside_a_session_uses_the_configured_role(tmp_path: Path):
+    """Schema 4 stores the role in ``default_role``. ``wt create`` has no session,
+    so that role is the expression — a flat ``wt_in`` row must still be recorded."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    root = project / "libraries"
+    script = root / "skills" / "zz-seeder" / "hooks" / "seed.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/usr/bin/env bash\nexit 0\n")
+    script.chmod(0o755)
+    (root / "skills" / "zz-seeder" / "SKILL.md").write_text(
+        "---\nname: zz-seeder\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# seeder\n"
+    )
+    (root / "zz-seed-hook.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: worktree\nat: wt_in\n"
+        "run: skills/zz-seeder/hooks/seed.sh\n"
+    )
+    (root / "zz-seeded-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: zz-seeder + zz-seed-hook\ntags: [role]\n"
+    )
+    ProjectConfig(provider="claude", default_role="zz-seeded-role").save(project / PROJECT_CONFIG)
+
+    carry = collect_carry_for_project(project)
+
+    assert carry.get("wt_in") == [{"skill": "zz-seeder", "script": "hooks/seed.sh"}]

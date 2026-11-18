@@ -886,8 +886,21 @@ def armed_plan(project_dir: Path, role: str | None):
     Callers that still ask :func:`compose_for_checks` for a ``CompositionResult``
     hit the tripwire below: there is no projection back into that value.
     """
+    from .processing.errors import ProcessingError
+
     # A caller-supplied checkout would aim the gate at the worktree's copy.
-    _asm, plan, _diagnostics = _candidate_plan(project_dir, role, prefer_cwd=False, cwd=project_dir)
+    try:
+        _asm, plan, _diagnostics = _candidate_plan(
+            project_dir, role, prefer_cwd=False, cwd=project_dir
+        )
+    except ProcessingError as exc:
+        # schema 4 stores the role on default_role, not library.default
+        named = _role_name(project_dir, None) if role is None else ""
+        if not named or "needs an expression" not in str(exc):
+            raise
+        _asm, plan, _diagnostics = _candidate_plan(
+            project_dir, named, prefer_cwd=False, cwd=project_dir
+        )
     if plan.hooks.runtime or plan.hooks.external:
         return plan
     return None
