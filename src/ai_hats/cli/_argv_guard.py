@@ -126,8 +126,8 @@ def classify(
             f"`{flag}` is an ai-hats flag, but here it would reach the provider instead.\n\n{table}"
         )
 
-    # A lone bare word under explicit -r is a missing command; in candidate mode
-    # it is the expression, whether -re was written or defaulted.
+    # A lone bare word is a missing command only under explicit -r. Without -r
+    # the CLI keeps it as the prompt; -re is what claims it as the expression.
     reference_role = any(
         arg in ("-r", "--role")
         or arg.startswith("--role=")

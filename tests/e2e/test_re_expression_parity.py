@@ -2,20 +2,20 @@
 
 comment-length: allow
 
-flow:   a person starts a candidate expression with the same spelling as a role
+flow:   a person passes a word to a launch, and names an expression with -re
 cmds:
-    ai-hats --dry-run-json maintainer  # no-resolve: default candidate expression
+    ai-hats --dry-run-json maintainer
     ai-hats -re --dry-run-json maintainer
     ai-hats -re --dry-run-json -- maintainer
     ai-hats -re --dry-run-json maintainer+worker
     ai-hats -re --dry-run-json "maintainer + worker"
     ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
     ai-hats -r maintainer --dry-run
-expect: default and explicit -re forms match the escaped form, a plus without
-        spaces reaches the expression parser, a quoted sum stays an expression,
-        a provider word under -r is still refused, and -r still dry-runs the role
-why:    candidate mode takes one word as an expression; explicit -r retains the
-        missing-command guard for provider input
+expect: without -re the word is the prompt on the project role; -re and -re --
+        name the expression; a plus without spaces reaches the parser; a quoted
+        sum stays an expression; a provider word under -r is still refused
+why:    -re is the only switch that takes a positional expression, and -r still
+        refuses a missing command
 """
 
 # comment-length: allow — catalog flow block for HATS-2134
@@ -37,10 +37,14 @@ def _record(tmp_project, *args: str) -> dict:
 
 
 def test_a_single_token_expression_matches_the_escaped_launch(tmp_project) -> None:
-    default = _record(tmp_project, "--dry-run-json", "maintainer")
+    config = tmp_project.path / "ai-hats.yaml"
+    config.write_text(config.read_text() + "default_role: worker\n")
+    plain = _record(tmp_project, "--dry-run-json", "maintainer")
     direct = _record(tmp_project, "-re", "--dry-run-json", "maintainer")
     escaped = _record(tmp_project, "-re", "--dry-run-json", "--", "maintainer")
-    assert default == direct == escaped
+    assert plain["role"] == "worker"
+    assert "maintainer" in plain["launch"]
+    assert direct == escaped
     assert direct["role"] == escaped["role"] == "maintainer"
     assert direct["composition"]["identity"] == escaped["composition"]["identity"]
     assert direct["composition"]["dsl"] == escaped["composition"]["dsl"] == "re"

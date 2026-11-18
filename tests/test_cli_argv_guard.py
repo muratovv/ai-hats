@@ -184,7 +184,7 @@ def test_lone_unknown_word_under_reference_role_is_refused_without_being_listed(
 
 
 def test_a_lone_word_in_candidate_mode_is_an_expression() -> None:
-    """Default and explicit -re candidate modes claim a single token as the expression.
+    """A lone word is not refused: without -r it is the prompt, under -re the expression.
 
     Explicit -r retains the typo refusal, and a reserved word stays reserved.
     """

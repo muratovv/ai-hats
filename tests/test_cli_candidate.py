@@ -62,15 +62,24 @@ def test_default_dry_run_uses_the_library_default_candidate(project: Path):
     assert record["composition"]["dsl"] == "re"
 
 
-def test_default_positional_expression_matches_explicit_re(project: Path):
+def test_without_re_an_expression_shaped_string_is_the_prompt(project: Path):
+    """`-re` is what claims the positional. The same string without it is the prompt."""
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: alpha\n")
+    prompt = "alpha + bare"
     runner = CliRunner()
 
-    default = runner.invoke(main, ["--dry-run-json", "alpha + bare"])
-    explicit = runner.invoke(main, ["-re", "--dry-run-json", "alpha + bare"])
+    plain = runner.invoke(main, ["--dry-run-json", prompt])
+    explicit = runner.invoke(main, ["-re", "--dry-run-json", prompt])
 
-    assert default.exit_code == 0, default.output
+    assert plain.exit_code == 0, plain.output
     assert explicit.exit_code == 0, explicit.output
-    assert json.loads(default.output)["composition"] == json.loads(explicit.output)["composition"]
+    plain_record = json.loads(plain.output)
+    explicit_record = json.loads(explicit.output)
+    assert plain_record["role"] == "alpha"
+    assert prompt in plain_record["launch"]
+    assert explicit_record["composition"]["identity"] == prompt
+    assert plain_record["composition"] != explicit_record["composition"]
 
 
 def test_dry_run_json_projects_the_candidate_record(project: Path):
@@ -135,20 +144,97 @@ def test_the_projections_refuse_without_the_flag():
 
 
 def test_a_single_token_expression_matches_the_escaped_launch(project: Path):
-    """Default and explicit candidate modes accept the same one-token expression."""
+    """`-re` and `-re --` take the same expression. Without `-re` the word is the prompt."""
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: bare\n")
     runner = CliRunner()
-    default = runner.invoke(main, ["--dry-run-json", "alpha"])
+    plain = runner.invoke(main, ["--dry-run-json", "alpha"])
     direct = runner.invoke(main, ["-re", "--dry-run-json", "alpha"])
     escaped = runner.invoke(main, ["-re", "--dry-run-json", "--", "alpha"])
-    assert default.exit_code == 0, default.output
+    assert plain.exit_code == 0, plain.output
     assert direct.exit_code == 0, direct.output
     assert escaped.exit_code == 0, escaped.output
-    assert "not an ai-hats command" not in default.output
-    left = json.loads(default.output)
-    assert left == json.loads(direct.output) == json.loads(escaped.output)
+    assert "not an ai-hats command" not in plain.output
+    plain_record = json.loads(plain.output)
+    assert plain_record["role"] == "bare"
+    assert "alpha" in plain_record["launch"]
+    left = json.loads(direct.output)
+    assert left == json.loads(escaped.output)
     assert left["role"] == "alpha"
     assert left["composition"]["identity"] == "alpha"
     assert left["composition"]["dsl"] == "re"
+
+
+def _with_default(project: Path) -> None:
+    config = project / PROJECT_CONFIG
+    config.write_text(config.read_text() + "library:\n  default: alpha\n")
+
+
+def test_a_prose_prompt_stays_on_the_default_role(project: Path):
+    """A sentence is the provider prompt. Default mode still launches on library.default."""
+    _with_default(project)
+    prompt = "давай возьмем задачку HATS-2153"
+
+    result = CliRunner().invoke(main, ["-p", "grok", "--dry-run-json", prompt])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert record["provider"] == "grok"
+    assert prompt in record["launch"]
+    assert "is not a name" not in result.output
+
+
+def test_an_english_sentence_is_a_prompt_too(project: Path):
+    """The documented one-argument prose shape stays a prompt, including a glued `+`."""
+    _with_default(project)
+    prompt = "fix the C++ bug in cli.py"
+
+    result = CliRunner().invoke(main, ["--dry-run-json", prompt])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert prompt in record["launch"]
+
+
+def test_without_re_every_positional_is_the_prompt(project: Path):
+    """A name-shaped word is the prompt too, unless `-re` claims it."""
+    _with_default(project)
+
+    plain = CliRunner().invoke(main, ["--dry-run-json", "bare", "fix the bug"])
+    claimed = CliRunner().invoke(main, ["-re", "--dry-run-json", "bare", "fix the bug"])
+
+    assert plain.exit_code == 0, plain.output
+    plain_record = json.loads(plain.output)
+    assert plain_record["role"] == "alpha"
+    assert "bare" in plain_record["launch"] and "fix the bug" in plain_record["launch"]
+    assert claimed.exit_code == 0, claimed.output
+    claimed_record = json.loads(claimed.output)
+    assert claimed_record["role"] == "bare"
+    assert "fix the bug" in claimed_record["launch"]
+
+
+def test_explicit_re_still_rejects_a_sentence(project: Path):
+    """`-re` means the leftover is the expression, so prose is a grammar error."""
+    _with_default(project)
+
+    result = CliRunner().invoke(main, ["-re", "--dry-run-json", "давай возьмем задачку"])
+
+    assert result.exit_code == 2, result.output
+    assert "is not a name" in result.output
+
+
+def test_a_glued_plus_without_re_is_the_prompt(project: Path):
+    """`alpha+bare` without `-re` is the prompt. The parser sees it only under `-re`."""
+    _with_default(project)
+
+    result = CliRunner().invoke(main, ["--dry-run-json", "alpha+bare"])
+
+    assert result.exit_code == 0, result.output
+    record = json.loads(result.output)
+    assert record["role"] == "alpha"
+    assert "alpha+bare" in record["launch"]
 
 
 def test_a_plus_without_spaces_reaches_the_expression_parser(project: Path):

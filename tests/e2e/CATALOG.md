@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**374 of 374 files catalogued — 383 flows.**
+**375 of 375 files catalogued — 384 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -2870,6 +2870,21 @@ as a claim to check, not as evidence.
 - **expect** — byte-identical roots — the divergences of counter 1 (yaml-only project, stray ancestor) and R8 (linked worktree whose main checkout is NOT onboarded) are closed.
 - **why** — the historical resolvers disagreed on the marker table and the hop; `ai-hats wait` answered differently from its neighbours in one cd. The probes import each stack's public resolver inside a real subprocess rather than scraping a human-formatted CLI table: no stock command prints the root, and the subject is the semantics.
 
+## `test_prose_prompt_is_not_an_expression.py`
+
+*pins HATS-2158*
+
+- **flow** — a developer launches grok with a sentence and no role flag
+- **cmds**
+
+  ```console
+  ai-hats -p grok --dry-run-json "давай возьмем задачку"
+  ai-hats -re --dry-run-json "давай возьмем задачку"
+  ```
+
+- **expect** — the sentence is the launch prompt and the role stays the project default; under -re the same sentence is refused as a name
+- **why** — default candidate mode claimed every positional as an expression, so a prompt died in the name grammar before the session started
+
 ## `test_provider_entry_point_discovery.py`
 
 *pins HATS-870*
@@ -3199,13 +3214,14 @@ as a claim to check, not as evidence.
 
   ```console
   ai-hats --dry-run-json "hypothesis-intake + worker"
+  ai-hats -re --dry-run-json "hypothesis-intake + worker"
   ai-hats -re dry-run "hypothesis-intake + worker" --json
   ai-hats -r maintainer --dry-run-json
   ai-hats -re show-prompt worker
   ai-hats config show-prompt --role worker
   ```
 
-- **expect** — the record's composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
+- **expect** — without -re the quoted string is the prompt and the role stays the project default; under -re the composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
 - **why** — the two projections are the only readers of the candidate plan until a session runs from it; the trait that could not be shown is the measured baseline the flat model exists to remove
 
 ## `test_re_dry_run_hooks.py`
@@ -3233,11 +3249,11 @@ as a claim to check, not as evidence.
 
 *pins HATS-2134*
 
-- **flow** — a person starts a candidate expression with the same spelling as a role
+- **flow** — a person passes a word to a launch, and names an expression with -re
 - **cmds**
 
   ```console
-  ai-hats --dry-run-json maintainer  # no-resolve: default candidate expression
+  ai-hats --dry-run-json maintainer
   ai-hats -re --dry-run-json maintainer
   ai-hats -re --dry-run-json -- maintainer
   ai-hats -re --dry-run-json maintainer+worker
@@ -3246,8 +3262,8 @@ as a claim to check, not as evidence.
   ai-hats -r maintainer --dry-run
   ```
 
-- **expect** — default and explicit -re forms match the escaped form, a plus without spaces reaches the expression parser, a quoted sum stays an expression, a provider word under -r is still refused, and -r still dry-runs the role
-- **why** — candidate mode takes one word as an expression; explicit -r retains the missing-command guard for provider input
+- **expect** — without -re the word is the prompt on the project role; -re and -re -- name the expression; a plus without spaces reaches the parser; a quoted sum stays an expression; a provider word under -r is still refused
+- **why** — -re is the only switch that takes a positional expression, and -r still refuses a missing command
 
 ## `test_re_overrides.py`
 
