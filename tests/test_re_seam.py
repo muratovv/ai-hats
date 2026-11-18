@@ -288,7 +288,7 @@ def test_the_preview_projects_the_candidate_plan(project: Path):
         run_mode=RunMode.HITL,
         experimental=True,
     )
-    assert shown.record["role"] == "alpha"
+    assert shown.record["role"] == "alpha + bare"
     assert shown.record["composition"]["identity"] == "alpha + bare"
     assert shown.record["composition"]["hooks"] == {"runtime": [], "external": []}
     assert shown.record["consent"] == [] and shown.record["checks"] == []
