@@ -56,7 +56,10 @@ def _plant_worktree_only_components(wt: Path) -> None:
     """A role + trait + rule that exist in the WORKTREE's library and nowhere else."""
     lib = wt / LIB / "usage"
     (lib / "rules").mkdir(parents=True, exist_ok=True)
-    (lib / "rules" / f"{RULE}.md").write_text(f"# Rule: {RULE}\n\nSentinel body.\n")
+    (lib / "rules" / f"{RULE}.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\n"
+        f"heading: {RULE}\n---\n# Rule: {RULE}\n\nSentinel body.\n"
+    )
     (lib / f"{TRAIT}.yaml").write_text(f"schema_version: 1\ntype: composite\nexpr: {RULE}\n")
     (lib / f"{ROLE}.yaml").write_text(
         f"schema_version: 1\ntype: composite\nexpr: {TRAIT}\ntags: [role]\n"
@@ -128,11 +131,10 @@ def test_readonly_commands_report_the_worktree_library(repo_root: Path, tmp_path
 
     tokens = _run(wt, "list", "tokens", ROLE)
     assert tokens.returncode == 0, tokens.stderr
-    # The reported symptom, asserted on content: the failure printed
-    # "Error: Role '<name>' not found" at exit 0, and that text CONTAINS the
-    # role name — so only the trait row distinguishes the two outcomes.
+    # The title repeats the role name, and so does "Role '<name>' not found".
+    # The rule row is the worktree-only text that error does not contain.
     assert "not found" not in tokens.stdout, tokens.stdout
-    assert TRAIT in tokens.stdout, "`list tokens` composed the MAIN checkout's library — HATS-1911"
+    assert RULE in tokens.stdout, "`list tokens` composed the MAIN checkout's library — HATS-1911"
 
     status = _run(wt, "config", "status")
     assert status.returncode == 0, status.stderr
