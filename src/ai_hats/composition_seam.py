@@ -684,6 +684,11 @@ def _first_term(text: str | None) -> str | None:
     return None
 
 
+def _reported_role(expression: str | None, identity: str) -> str:
+    """The base a branch and a report carry. The expression stays on the plan."""
+    return _first_term(expression) or _first_term(identity) or identity
+
+
 def _overlay_role(expression: str | None, slots) -> str | None:
     """The role name customizations are stored under."""
     if expression and not expression.lstrip().startswith(("+", "-")):
@@ -834,7 +839,7 @@ def _candidate_preview(
     return CompositionPayload(
         result=None,
         provider=surface,
-        effective_role=plan.identity,
+        effective_role=_reported_role(expression, plan.identity),
         role_expression=plan.identity,
         plan=plan,
         layout=asm.layout,
@@ -852,7 +857,7 @@ def _candidate_launch(
     return CompositionPayload(
         result=None,
         provider=surface,
-        effective_role=plan.identity,
+        effective_role=_reported_role(expression, plan.identity),
         role_expression=plan.identity,
         plan=plan,
         layout=asm.layout,

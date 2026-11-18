@@ -38,7 +38,8 @@ def test_the_candidate_payload_carries_the_plan_and_no_composer_value(project: P
     assert payload.result is None
     assert payload.plan is not None
     assert payload.plan.identity == "alpha + bare"
-    assert payload.effective_role == payload.role_expression == "alpha + bare"
+    assert payload.effective_role == "alpha"
+    assert payload.role_expression == "alpha + bare"
     assert payload.provider.name == "claude"
     assert payload.layout is not None and payload.layout.root == project
     assert [m.name for b in payload.plan.prompt.blocks for m in b.members] == [
@@ -67,7 +68,8 @@ def test_the_launch_payload_is_the_candidate_plan_and_leaves_the_config(project:
     assert payload.plan.identity == "alpha + bare"
     assert payload.plan.dsl == "re"
     assert payload.plan.hooks.runtime == () and payload.plan.hooks.external == ()
-    assert payload.effective_role == payload.role_expression == "alpha + bare"
+    assert payload.effective_role == "alpha"
+    assert payload.role_expression == "alpha + bare"
     assert payload.session_factory is not None
     assert payload.audit_writer_factory is not None
     assert payload.transcript_resolver is not None
@@ -286,7 +288,7 @@ def test_the_preview_projects_the_candidate_plan(project: Path):
         run_mode=RunMode.HITL,
         experimental=True,
     )
-    assert shown.record["role"] == "alpha + bare"
+    assert shown.record["role"] == "alpha"
     assert shown.record["composition"]["identity"] == "alpha + bare"
     assert shown.record["composition"]["hooks"] == {"runtime": [], "external": []}
     assert shown.record["consent"] == [] and shown.record["checks"] == []
