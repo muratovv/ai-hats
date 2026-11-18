@@ -86,6 +86,7 @@ def _payload(surface: Surface, layout: ProjectLayout):
         plan=_composition(),
         result=MagicMock(name="result"),
         effective_role="r",
+        role_expression="r",
         diagnostics=(),
     )
 

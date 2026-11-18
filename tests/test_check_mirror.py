@@ -584,6 +584,7 @@ def test_the_dry_run_reports_the_gate_the_launch_cannot_root(tmp_path: Path, mon
         layout=ProjectLayout.at(project),
         plan=_composition(skills=[skill], checks=[_check(skill)]),
         effective_role="tester",
+        role_expression="tester",
         diagnostics=(),
     )
     monkeypatch.setattr("ai_hats.composition_seam.build_preview_payload", lambda *a, **kw: payload)
