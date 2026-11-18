@@ -2571,17 +2571,17 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer regenerates the candidate copy of the whole shipped library, twice, and feeds the script a root it must refuse
+- **flow** — a maintainer runs cutover on a copy of the shipped library, twice, and feeds the script a root it must refuse
 - **cmds**
 
   ```console
-  python scripts/migrate_experimental.py --root <copy>
-  python scripts/migrate_experimental.py --root <copy>
+  python scripts/migrate_experimental.py --root <copy> --cutover
+  python scripts/migrate_experimental.py --root <copy> --cutover
   python scripts/migrate_experimental.py --root <synthetic> --only oddball
   ```
 
-- **expect** — the copy's experimental/ is byte-equal to the committed one, including hook files and the shared hooks payload; a symlink that stays inside the library root is kept; the second run changes nothing; a config.yaml key outside the ADR-0034 D6 table refuses naming the file; an apps row becomes a hook file the composite names
-- **why** — experimental/ is a derived artifact: what is committed must be what the script produces, or the candidate reads a hand-edited library (ADR-0034 D6)
+- **expect** — an already-flat library is left byte-identical and grows no experimental/; the second run changes nothing; a config.yaml key outside the ADR-0034 D6 table refuses naming the file
+- **why** — the shipped tree is the flat form. Cutover on it must not invent a shadow.
 
 ## `test_migration_no_replay_without_config.py`
 
@@ -3691,14 +3691,14 @@ as a claim to check, not as evidence.
   ai-hats self init -r assistant -p claude --no-update   # the precondition
   ai-hats config show-prompt -r "assistant + ai-hats-framework"
   ai-hats config show-prompt -r "assistant - trait-se-mindset"
-  ai-hats config show-prompt -r "assistant+ai-hats-framework"    # compact form
+  ai-hats config show-prompt -r "assistant+ai-hats-framework"    # glued +, refused
   ai-hats agent "assistant + ai-hats-framework" --task hello --dry-run --json
   ai-hats --dry-run-json -r "assistant + ai-hats-framework"
   ai-hats config set -r "assistant + ai-hats-framework"          # must refuse
   ai-hats -r assistant + ai-hats-framework                       # no-resolve: bare +, must refuse
   ```
 
-- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay, and compact and spaced spellings are byte-identical; the composed prompt is measurably larger than the base through both `agent --dry-run --json` and `--dry-run-json`; an unknown component, a role in second position, and a bare unquoted `+` each exit 2 with a named error and no traceback; `config set` refuses to persist and leaves ai-hats.yaml byte-identical
+- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay; a glued `+` is refused because an operator is its own token; a role in second position composes, because a role is a term; an unknown component exits 2 with a named error and no traceback; `config set` refuses to persist and leaves ai-hats.yaml byte-identical
 - **why** — composition is the surface where a wrong answer is silent — a trait that fails to attach still yields a working prompt, just not the one asked for, so only comparing prompts catches it
 
 ## `test_safe_delete_and_bump_internal.py`
