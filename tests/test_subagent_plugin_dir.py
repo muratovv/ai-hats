@@ -43,7 +43,9 @@ def project_with_two_roles(tmp_path: Path) -> tuple[Path, Path]:
     trait_dir = lib / "traits" / "trait-base"
     trait_dir.mkdir(parents=True)
     (trait_dir / "config.yaml").write_text("name: trait-base\ninjection: Base.\n")
-    (lib / "trait-base.yaml").write_text("schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n")
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n"
+    )
     trait_prompt = lib / "trait-base" / "prompt.md"
     trait_prompt.parent.mkdir()
     trait_prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nBase.\n")
@@ -51,8 +53,7 @@ def project_with_two_roles(tmp_path: Path) -> tuple[Path, Path]:
         "schema_version: 1\ntype: composite\nexpr: host::prompt + trait-base\n"
     )
     (lib / "guest.yaml").write_text(
-        "schema_version: 1\ntype: composite\n"
-        "expr: guest::prompt + trait-base + guest-only-skill\n"
+        "schema_version: 1\ntype: composite\nexpr: guest::prompt + trait-base + guest-only-skill\n"
     )
     for name, body in (("host", "Host injection.\n"), ("guest", "Guest injection.\n")):
         path = lib / name / "prompt.md"
