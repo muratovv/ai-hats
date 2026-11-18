@@ -32,9 +32,8 @@ def _plant_old_role(project_dir: Path, name: str) -> None:
 
 
 def _fake_assembler(available: list[str], project_dir: Path) -> MagicMock:
-    """Assembler double. ``project_dir`` MUST be a real Path: unmocked code
-    paths do filesystem/YAML work on it, and a MagicMock there makes PyYAML
-    iterate a mock as a stream until the process dies (HATS-1203)."""
+    """Assembler double. Filesystem paths MUST be real: a MagicMock makes
+    PyYAML iterate it as a stream until the process dies (HATS-1203)."""
     for name in available:
         _plant_old_role(project_dir, name)
     asm = MagicMock(name="assembler")
@@ -42,6 +41,7 @@ def _fake_assembler(available: list[str], project_dir: Path) -> MagicMock:
     asm.project_dir = project_dir
     asm.project_config = ProjectConfig(provider="claude")
     asm.library_paths = [project_dir]
+    asm.layout.local_config = project_dir / ".agent" / "ai-hats" / "local.yaml"
     asm.cwd = None
     asm.prefer_cwd = False
     return asm
