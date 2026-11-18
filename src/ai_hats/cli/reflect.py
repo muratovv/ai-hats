@@ -425,12 +425,8 @@ def _run_role_audit(layout: ProjectLayout, target_role: str) -> SessionOutcome:
             harness=Hitl(),
             audit=RoleAudit(
                 target=target_role,
-                materialize=lambda scratch: _materialize_target_composition(
-                    scratch / "composed",
-                    target.result,
-                    target_role,
-                    identity=target.plan.identity,
-                    trace=target.plan.trace,
+                materialize=lambda scratch: _materialize_audited_role(
+                    scratch / "composed", target, target_role
                 ),
                 message_template=preamble_template,
             ),
@@ -454,6 +450,66 @@ def _audit_target(project_dir: Path, target_role: str) -> CompositionPayload:
         reported = "; ".join(str(e) for e in payload.result.errors)
         raise click.ClickException(f"Cannot compose role {target_role!r}: {reported}")
     return payload
+
+
+def _materialize_audited_role(base_dir: Path, target, target_role: str) -> Path:
+    """The audited role's breakdown. A flat plan has no composer value."""
+    if target.result is not None:
+        return _materialize_target_composition(
+            base_dir,
+            target.result,
+            target_role,
+            identity=target.plan.identity if target.plan is not None else None,
+            trace=target.plan.trace if target.plan is not None else (),
+        )
+    if target.plan is None:
+        raise click.ClickException(f"Cannot compose role {target_role!r}")
+    return _materialize_plan(base_dir, target.plan, target_role)
+
+
+def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
+    """Write the plan's rules, skills and trace. The auditor reads these files."""
+    import shutil
+
+    import yaml
+
+    from ..surfaces import trace_record
+
+    target_dir = base_dir / target_role
+    if target_dir.exists():
+        shutil.rmtree(target_dir)  # safe-delete: ok reflect-republish
+    target_dir.mkdir(parents=True)
+    rules = [
+        member
+        for block in plan.prompt.blocks
+        for member in block.members
+        if member.name and member.name.startswith("rules::")
+    ]
+    manifest = {
+        "name": target_role,
+        "identity": plan.identity,
+        "priorities": [],
+        "composition": {
+            "traits": [],
+            "rules": [member.name.removeprefix("rules::") for member in rules],
+            "skills": [skill.name for skill in plan.skills],
+        },
+        "trace": trace_record(plan.trace),
+    }
+    (target_dir / "manifest.yaml").write_text(
+        yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True)
+    )
+    if rules:
+        rules_dir = target_dir / "rules"
+        rules_dir.mkdir()
+        for member in rules:
+            (rules_dir / f"{member.name.removeprefix('rules::')}.md").write_text(member.text or "")
+    if plan.skills:
+        skills_dir = target_dir / "skills"
+        skills_dir.mkdir()
+        for skill in plan.skills:
+            (skills_dir / f"{skill.name.split('::')[-1]}.md").write_text(skill.document or "")
+    return target_dir
 
 
 def _materialize_target_composition(
