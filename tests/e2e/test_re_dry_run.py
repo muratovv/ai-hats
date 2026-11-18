@@ -41,9 +41,7 @@ def test_positional_prompt_and_role_expression_stay_separate(tmp_project) -> Non
     config.write_text(config.read_text() + "default_role: worker\n")
 
     prompted = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
-    explicit = tmp_project.run(
-        "-r", expression, "--dry-run-json", extra_env=isolated
-    ).expect_ok()
+    explicit = tmp_project.run("-r", expression, "--dry-run-json", extra_env=isolated).expect_ok()
     maintainer = tmp_project.run(
         "-r", "maintainer", "--dry-run-json", extra_env=isolated
     ).expect_ok()
