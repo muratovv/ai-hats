@@ -163,16 +163,6 @@ class TestEmit:
         assert PROFILE.imposed_status == 0
         assert status_for(PROFILE, refused) == 0
 
-    def test_the_control_a_surface_that_reads_a_status_gets_one(self) -> None:
-        """Without this, the zero above is indistinguishable from a derivation
-        that returns zero for everyone."""
-        from ai_hats.surfaces import profiles
-
-        refused = ChainVerdict(
-            decision=ChainDecision.DENY, reason="no", hatch_env=GATE_BROKEN_ACK_ENV
-        )
-        assert (status_for(profiles.CODEX, refused), status_for(profiles.AGY, refused)) == (2, 0)
-
 
 class TestRows:
     def _session(self, tmp_path: Path, *, hooks: dict | None = None) -> tuple[Path, dict]:

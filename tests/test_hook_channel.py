@@ -362,3 +362,38 @@ class TestNothingIsLostInReduction:
         assert told.nudges, "the refusal was dropped rather than told"
         assert GATE_BROKEN_ACK_ENV in told.nudges[-1].text
         assert told.hatch_env == "", "the hatch was folded into the text; saying it twice misleads"
+
+
+class TestStatusFor:
+    """Exit status is derived from the surface profile, not hardcoded per channel."""
+
+    def test_imposed_refusal_earns_the_profiles_status(self) -> None:
+        from ai_hats.surfaces import profiles
+        from ai_hats.surfaces.hook_channel import GATE_BROKEN_ACK_ENV, status_for
+
+        refused = ChainVerdict(
+            decision=ChainDecision.DENY, reason="no", hatch_env=GATE_BROKEN_ACK_ENV
+        )
+        assert status_for(profiles.CODEX, refused) == 2
+        assert status_for(profiles.CLAUDE, refused) == 0
+        assert status_for(profiles.AGY, refused) == 0
+
+    def test_non_deny_verdict_always_exits_zero(self) -> None:
+        from ai_hats.surfaces import profiles
+        from ai_hats.surfaces.hook_channel import status_for
+
+        allowed = ChainVerdict(decision=ChainDecision.ALLOW)
+        asked = ChainVerdict(decision=ChainDecision.ASK, reason="confirm")
+        assert status_for(profiles.CODEX, allowed) == 0
+        assert status_for(profiles.CODEX, asked) == 0
+
+    def test_forwards_hook_status_carries_the_childs_exit_code(self) -> None:
+        from dataclasses import replace
+
+        from ai_hats.surfaces import profiles
+        from ai_hats.surfaces.hook_channel import status_for
+
+        hook_deny = ChainVerdict(decision=ChainDecision.DENY, reason="blocked", exit_code=2)
+        forwarding = replace(profiles.CLAUDE, forwards_hook_status=True)
+        assert status_for(forwarding, hook_deny) == 2
+        assert status_for(profiles.CLAUDE, hook_deny) == 0
