@@ -99,9 +99,9 @@ def test_hooked_composition_registers_plugin_and_manifest(tmp_path: Path) -> Non
 
     root = layout.cache.session(SESSION_ID)
     manifest_entry = _entry(plan, "hooks.json")
-    plugin_entry = _entry(plan, "ai-hats-hooks.mjs")
+    plugin_entry = _entry(plan, "index.mjs")
     assert manifest_entry.target == root / "opencode" / "hooks.json"
-    assert plugin_entry.target == root / "opencode" / "plugin" / "ai-hats-hooks.mjs"
+    assert plugin_entry.target == root / "opencode" / "plugin" / "ai-hats-hooks" / "index.mjs"
     assert plugin_entry.content == plugin_source()
 
     manifest = json.loads(manifest_entry.content or "")
@@ -115,7 +115,8 @@ def test_hooked_composition_registers_plugin_and_manifest(tmp_path: Path) -> Non
         {"permission": "external_directory", "prefix": f"{layout.cache.root}/", "action": "allow"}
     ]
 
-    assert _config(plan)["plugin"] == [f"file://{plugin_entry.target}"]
+    assert _config(plan)["plugins"] == [str(plugin_entry.target.parent)]
+    assert "plugin" not in _config(plan)
     assert plan.env["AI_HATS_SESSION_CACHE_DIR"] == str(root)
     assert plan.env["AI_HATS_PYTHON"] == str(probe_host().python)
     assert plan.env["AI_HATS_HOOK_SURFACE_TIMEOUT_MS"].isdigit()
@@ -141,7 +142,7 @@ def test_hookless_composition_still_ships_permission_rules(tmp_path: Path) -> No
     assert manifest["permissions"] == [
         {"permission": "external_directory", "prefix": f"{layout.cache.root}/", "action": "allow"}
     ]
-    assert _config(plan).get("plugin"), "permission dispatcher must stay registered"
+    assert _config(plan).get("plugins"), "the dispatcher stays registered"
 
 
 def test_hooks_off_leaves_the_config_without_a_dispatcher(tmp_path: Path) -> None:
@@ -152,8 +153,11 @@ def test_hooks_off_leaves_the_config_without_a_dispatcher(tmp_path: Path) -> Non
         policy=SessionPolicy(hooks=False),
     )
 
-    assert not [e for e in plan.entries if e.target.name in ("hooks.json", "ai-hats-hooks.mjs")]
+    assert not [
+        e for e in plan.entries if e.target.name == "hooks.json" or "ai-hats-hooks" in e.target.parts
+    ]
     assert "plugin" not in _config(plan)
+    assert "plugins" not in _config(plan)
     assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
 
 
@@ -173,11 +177,9 @@ def test_plugin_asset_is_fail_open_on_missing_pin_and_maps_tools() -> None:
     assert "version !== MANIFEST_VERSION" in source
 
 
-def test_plugin_asset_answers_permission_asks_through_server_api() -> None:
-    """Decisions ride the bus event + server reply, rules may defer."""
+def test_plugin_asset_denies_before_the_tool_runs() -> None:
+    """v2 has no tool.execute.before map. The hook throws, and that is the refusal."""
     source = plugin_source()
 
-    assert '"permission.asked"' in source
-    assert "postSessionIdPermissionsPermissionId" in source
-    assert 'action === "allow" ? "once" : "reject"' in source
-    assert "if (!rule) return;" in source, "unruled asks defer to the platform channel"
+    assert 'ctx.tool.hook("execute.before"' in source
+    assert "throw new Error" in source

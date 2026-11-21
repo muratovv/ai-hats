@@ -3,7 +3,7 @@
 flow:   an operator runs an opencode-provider role and expects the composed
         gates to reach tool calls through the plugin ai-hats installs
 cmds:
-    node <session>/opencode/plugin/ai-hats-hooks.mjs   # via a stand-in host
+    node <session>/opencode/plugin/ai-hats-hooks/index.mjs   # via a stand-in host
 expect: a `permissionDecision` refusal throws the call out, a nudge reaches the
         console with its author, a vanished manifest refuses while naming the
         hatch, and that hatch lets a human past
@@ -53,7 +53,7 @@ def _emit(**spoken) -> str:
 def opencode_chain(tmp_path: Path) -> SimpleNamespace:
     """A pinned opencode session: an audit that nudges, then a guard that
     refuses one path — the chain a single-hook test cannot see."""
-    from ai_hats.surfaces.opencode.runtime_hooks import PLUGIN_ASSET, plugin_source
+    from ai_hats.surfaces.opencode.runtime_hooks import PLUGIN_ASSET, PLUGIN_DIR, plugin_source
 
     project = tmp_path / "project"
     project.mkdir()
@@ -83,7 +83,7 @@ def opencode_chain(tmp_path: Path) -> SimpleNamespace:
         + "'\nfi\n",
     )
 
-    plugin = cache / "opencode" / "plugin" / PLUGIN_ASSET
+    plugin = cache / "opencode" / "plugin" / PLUGIN_DIR / PLUGIN_ASSET
     plugin.parent.mkdir(parents=True, exist_ok=True)
     plugin.write_text(plugin_source(), encoding="utf-8")
 

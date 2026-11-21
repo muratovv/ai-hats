@@ -146,6 +146,19 @@ def test_planning_without_the_probed_home_is_refused(tmp_path: Path) -> None:
         )
 
 
+def test_hitl_launch_is_a_private_server_and_the_config_names_the_agent(
+    tmp_path: Path,
+) -> None:
+    """v2 rejects a top-level `--agent`. The child is a private server, and the
+    session agent is selected by `default_agent` in the config it reads."""
+    plan = _plan(_layout(tmp_path), _composition())
+
+    assert plan.launch.args == ("--standalone",)
+    document = _document(plan)
+    assert document["default_agent"] == AGENT_NAME
+    assert AGENT_NAME in document["agent"]
+
+
 def test_context_hitl_plans_the_session_agent(tmp_path: Path) -> None:
     provider = OpenCodeSurface()
     layout = _layout(tmp_path)
@@ -158,7 +171,7 @@ def test_context_hitl_plans_the_session_agent(tmp_path: Path) -> None:
 
     config_path = provider.session_config_path(layout, SESSION_ID)
     assert plan.env[ENV_OPENCODE_CONFIG] == str(config_path)
-    assert plan.launch.args == ("--agent", AGENT_NAME)
+    assert plan.launch.args == ("--standalone",)
     assert plan.context is None, "the prompt rides the config document, not a file"
     agent = _document(plan)["agent"][AGENT_NAME]
     assert agent["mode"] == "primary"
@@ -187,7 +200,7 @@ def test_context_config_carries_no_permission_keys(tmp_path: Path) -> None:
 
     document = _document(plan)
     assert "permission" not in document, "generated config must stay free of policy keys"
-    assert set(document) == {"$schema", "agent", "plugin"}
+    assert set(document) == {"$schema", "agent", "default_agent", "plugins"}
 
 
 def test_a_config_left_off_by_policy_is_not_written(tmp_path: Path) -> None:
@@ -212,7 +225,7 @@ def test_the_config_merge_keeps_a_persons_keys(tmp_path: Path) -> None:
 
     document = json.loads(config_path.read_text())
     assert document["theme"] == "dark"
-    assert set(document) == {"theme", "$schema", "agent", "plugin"}
+    assert set(document) == {"theme", "$schema", "agent", "default_agent", "plugins"}
 
 
 def test_applying_the_plan_writes_nothing_into_project_root(tmp_path: Path) -> None:
@@ -424,6 +437,7 @@ def test_automate_launch_runs_the_agent_headless_with_the_prompt_in_one_token(
     assert launched.args == (
         "opencode",
         "run",
+        "--standalone",
         "--agent",
         AGENT_NAME,
         "--model",
@@ -440,6 +454,24 @@ def test_get_env_pins_framework_identity(tmp_path: Path) -> None:
     env = provider.get_env(tmp_path / "session", ProjectLayout.at(tmp_path))
     assert env[ENV_AI_HATS_DIR].endswith(".agent/ai-hats") or "ai-hats" in env[ENV_AI_HATS_DIR]
     assert env[AI_HATS_PROJECT_DIR_ENV] == str(tmp_path)
+
+
+def test_hitl_directory_positional_stays_a_directory(tmp_path: Path) -> None:
+    provider = OpenCodeSurface()
+    directory = tmp_path / "repo"
+    directory.mkdir()
+    argv = ["opencode", "--standalone", str(directory)]
+    assert provider.get_cli_launch_args(argv, "", False) == argv
+
+
+def test_hitl_positional_text_is_delivered_as_prompt_flag() -> None:
+    """The top-level positional is a directory. A first turn that is not one
+    rides `--prompt`, the flag v2 accepts."""
+    provider = OpenCodeSurface()
+    argv = provider.get_cli_launch_args(
+        ["opencode", "--standalone", "do the task"], "", False
+    )
+    assert argv == ["opencode", "--standalone", "--prompt", "do the task"]
 
 
 def test_get_run_command_inserts_headless_run_subcommand() -> None:

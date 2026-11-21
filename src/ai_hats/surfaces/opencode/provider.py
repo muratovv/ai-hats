@@ -1,14 +1,4 @@
-"""OpenCode adapter for ai-hats.
-
-Role context, skills and runtime hooks are materialized into the ai-hats
-session cache and delivered through OpenCode's per-session ``OPENCODE_CONFIG``
-config file: a composed primary agent carries the role prompt, and the
-runtime-hook dispatcher registers through the config's ``plugin`` array as a
-``file://`` entry. Skills are mirrored under a session-scoped
-``XDG_CONFIG_HOME`` so OpenCode's native skill discovery sees them without
-touching user-owned directories. The project root is never written: no
-``AGENTS.md``, no ``.opencode/``.
-"""
+"""OpenCode adapter: session agent, skills and hooks via OPENCODE_CONFIG. The project root is not written."""
 
 from __future__ import annotations
 
@@ -150,7 +140,12 @@ class OpenCodeSurface(Surface):
                     "prompt": prompt.text,
                 }
             }
-            args += ["--agent", AGENT_NAME]
+            # v2 rejects top-level `--agent`; only a private server reads this file.
+            document["default_agent"] = AGENT_NAME
+            if mode is RunMode.HITL:
+                args += ["--standalone"]
+            else:
+                args += ["--standalone", "--agent", AGENT_NAME]
             env[ENV_OPENCODE_CONFIG] = str(config_path)
         if composition.skills:
             entries.append(describe_mkdir(skills_root))
@@ -171,7 +166,8 @@ class OpenCodeSurface(Surface):
             )
             entries += [manifest, plugin]
             env.update(hook_env)
-            document["plugin"] = [f"file://{plugin.target}"]
+            # v2 loads a directory, and the key is `plugins`. A file:// .mjs does not run.
+            document["plugins"] = [str(plugin.target.parent)]
         if policy.context or policy.hooks:
             entries.append(describe_merge_json(config_path, document))
         env.update(self.get_env(root, layout))
@@ -220,6 +216,40 @@ class OpenCodeSurface(Surface):
                     "unsafe OpenCode option is not allowed by ai-hats: --agent is owned "
                     f"by ai-hats ({AGENT_NAME})"
                 )
+
+    # `--model` is not a top-level flag; listing it keeps its value off `--prompt`.
+    _FLAGS_WITH_VALUE = frozenset(
+        {"--server", "--session", "-s", "--prompt", "--log-level", "--completions", "--model", "-m"}
+    )
+
+    def get_cli_launch_args(
+        self, base_cmd: list[str], session_id: str, is_resume: bool
+    ) -> list[str]:
+        """A bare first turn becomes `--prompt`. One existing directory stays put."""
+        del session_id, is_resume
+        if len(base_cmd) <= 1 or "--prompt" in base_cmd:
+            return base_cmd
+        executable, *args = base_cmd
+        kept: list[str] = []
+        positional: list[str] = []
+        i = 0
+        while i < len(args):
+            token = args[i]
+            if token in self._FLAGS_WITH_VALUE:
+                kept.append(token)
+                if i + 1 < len(args):
+                    kept.append(args[i + 1])
+                    i += 1
+            elif token.startswith("-"):
+                kept.append(token)
+            else:
+                positional.append(token)
+            i += 1
+        if len(positional) == 1 and Path(positional[0]).is_dir():
+            return base_cmd
+        if not positional:
+            return base_cmd
+        return [executable, *kept, "--prompt", " ".join(positional)]
 
     def get_cli_command(self, args: list[str] | None = None) -> list[str]:
         extra = list(args or [])

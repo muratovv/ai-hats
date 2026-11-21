@@ -1,7 +1,7 @@
 """Session-scoped runtime-hook materialization for the OpenCode surface.
 
 OpenCode discovers plugins from config layers, so the provider registers one
-session-local dispatcher plugin through the ``plugin`` array of the
+session-local dispatcher through the ``plugins`` array of the
 ``OPENCODE_CONFIG`` file while the composed hook list stays in the ai-hats
 session cache. The manifest schema (version 1) is shared with the cline and
 codex surfaces.
@@ -25,14 +25,15 @@ from ..plan import CompositionPlan, Host
 
 MANIFEST_VERSION = 1
 
-PLUGIN_ASSET = "ai-hats-hooks.mjs"
+PLUGIN_DIR = "ai-hats-hooks"
+PLUGIN_ASSET = "index.mjs"
 
 
 def plugin_source() -> str:
     """Return the packaged dispatcher plugin source."""
     return (
         resources.files("ai_hats.surfaces.opencode")
-        .joinpath("plugin", PLUGIN_ASSET)
+        .joinpath("plugin", PLUGIN_DIR, PLUGIN_ASSET)
         .read_text(encoding="utf-8")
     )
 
@@ -64,7 +65,9 @@ def plan_hooks(
         )
         + "\n",
     )
-    plugin = describe_write_text(session_dir / "plugin" / PLUGIN_ASSET, plugin_source())
+    plugin = describe_write_text(
+        session_dir / "plugin" / PLUGIN_DIR / PLUGIN_ASSET, plugin_source()
+    )
     env = {
         ENV_SESSION_CACHE_DIR: str(root),
         ENV_AI_HATS_PYTHON: str(host.python),
@@ -76,6 +79,7 @@ def plan_hooks(
 __all__ = [
     "MANIFEST_VERSION",
     "PLUGIN_ASSET",
+    "PLUGIN_DIR",
     "plan_hooks",
     "plugin_source",
 ]

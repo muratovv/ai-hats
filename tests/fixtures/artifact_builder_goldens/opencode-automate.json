@@ -91,6 +91,7 @@
   "launch": [
     "opencode",
     "run",
+    "--standalone",
     "--agent",
     "ai-hats",
     "## PRIORITIES\n1. Quality\n\nRole body.\n\n## AVAILABLE SKILLS\nUse a skill when its description matches the task. Before using it, read the exact SKILL.md path below; resolve its relative references from that skill directory.\n- **s** \u2014 x (`<cache>/sessions/dry-run/opencode-xdg/opencode/skills/s/SKILL.md`)\n\n# WORKING_DIRECTORY\n<project>\n\nThis is the project every path and CLI call below refers to. Run each command with this directory as its working directory \u2014 `rack` resolves its backlog by walking up from where it runs, so a command started elsewhere reads and writes a different project.\n\n# TASK\ndemo"
@@ -132,11 +133,11 @@
       "target": "<cache>/sessions/dry-run/opencode/hooks.json"
     },
     {
-      "digest": "43e36797c77e43bd9a79625a6314d948533e6c9ff48eb92ae7f84cabfee2bf90",
+      "digest": "32d8b21acb0311f83e3e11916b8666b83db26ef5c1b9488e02e6a98ac730fefd",
       "kind": "write_text",
-      "size": 8567,
+      "size": 3680,
       "source": null,
-      "target": "<cache>/sessions/dry-run/opencode/plugin/ai-hats-hooks.mjs"
+      "target": "<cache>/sessions/dry-run/opencode/plugin/ai-hats-hooks/index.mjs"
     },
     {
       "digest": "<path-embedding bytes>",
