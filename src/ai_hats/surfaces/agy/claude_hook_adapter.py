@@ -18,8 +18,26 @@ surface spoke in.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
+from ai_hats.env import ENV_SESSION_CACHE_DIR
+from ai_hats.paths import AI_HATS_PROJECT_DIR_ENV
+
 from ..hook_channel import matches, native_arg_keys, speak_args
 from .profile import PROFILE
+
+_DEFAULT_NATIVE_KEYS = {
+    "command": "CommandLine",
+    "file_path": "Path",
+}
+_DECISION_MAP = {
+    "allow": "allow",
+    "deny": "deny",
+    # "ask" honours cached Allow rules such as command(*); "force_ask" always prompts.
+    "ask": "force_ask",
+    "force_ask": "force_ask",
+}
 
 
 def agy_tool_name(payload: dict) -> str:
@@ -57,49 +75,98 @@ def matches_claude_hook(matcher: str, agy_tool: str) -> bool:
 def to_claude_payload(payload: dict, event: str = "") -> dict:
     """One agy event as the Claude-shaped payload the hook scripts consume.
 
-    ``event`` is written in because agy sends it on argv, not in the payload,
-    and a hook reading no ``hook_event_name`` concludes the caller does not
-    speak the protocol: ``pre_bash_shared_state_guard.sh`` answers that with a
-    hard deny instead of the question it would otherwise put.
+    ``event`` is written in because agy may send it on argv or under camelCase
+    ``hookEventName``, and a hook reading no ``hook_event_name`` concludes the
+    caller does not speak the protocol: ``pre_bash_shared_state_guard.sh``
+    answers that with a hard deny instead of the question it would otherwise put.
     """
     if not isinstance(payload, dict):
         return {}
     adapted = dict(payload)
-    if event and not adapted.get("hook_event_name"):
-        adapted["hook_event_name"] = event
+    if not adapted.get("hook_event_name"):
+        named_event = event or adapted.get("hookEventName")
+        if isinstance(named_event, str) and named_event:
+            adapted["hook_event_name"] = named_event
     adapted["tool_input"] = speak_args(PROFILE, _args_of(payload))
     tool = agy_tool_name(payload)
     if tool:
         adapted["tool_name"] = PROFILE.spoken_name(tool)
+    if resolved_cwd := _workspace_cwd(payload):
+        adapted["cwd"] = resolved_cwd
     return adapted
 
 
-def from_claude_decision(decision: dict, payload: dict) -> dict:
-    """A hook's Claude-shaped verdict, answered in the dialect agy speaks.
+def _is_under(candidate: str, root: str) -> bool:
+    try:
+        return Path(candidate).resolve().is_relative_to(Path(root).resolve())
+    except (OSError, ValueError):
+        return False
 
-    Only the rewritten input needs turning back: the verdict envelope itself is
-    what agy already reads. A ticket written back under `command` reaches a
-    surface that looks for `CommandLine`, finds none, and runs the original line
-    — a consent gate that asks and is then ignored.
+
+def _workspace_cwd(payload: dict) -> str:
+    """Restore the real workspace when agy's ``--add-dir`` sort put ``<sc>/rules`` first."""
+    cwd = payload.get("cwd")
+    cache_dir = os.environ.get(ENV_SESSION_CACHE_DIR, "")
+    if not isinstance(cwd, str) or not cwd or not cache_dir or not _is_under(cwd, cache_dir):
+        return ""
+    workspaces = payload.get("workspacePaths")
+    if isinstance(workspaces, list):
+        for entry in workspaces:
+            if isinstance(entry, str) and entry and not _is_under(entry, cache_dir):
+                return entry
+    return os.environ.get(AI_HATS_PROJECT_DIR_ENV, "")
+
+
+def from_claude_decision(decision: dict, payload: dict) -> dict:
+    """A hook's Claude-shaped verdict, answered in agy 1.5.13 PreToolHookResult protojson.
+
+    agy 1.5.13 rejects unknown fields on ``PreToolHookResult`` and expects ``{}``
+    for ``PostToolUse``; translate Claude's ``hookSpecificOutput`` into top-level
+    ``decision`` / ``reason`` / ``overwrite``, mapping ``updatedInput`` keys back
+    to the argument names agy expects.
     """
     if not isinstance(decision, dict):
         return decision
     output = decision.get("hookSpecificOutput")
     if not isinstance(output, dict):
         return decision
+    if output.get("hookEventName") == "PostToolUse":
+        return {}
+
+    result: dict = {}
+    perm = output.get("permissionDecision")
+    if isinstance(perm, str) and (mapped := _DECISION_MAP.get(perm.lower())):
+        result["decision"] = mapped
+
+    reasons: list[str] = []
+    perm_reason = output.get("permissionDecisionReason")
+    if isinstance(perm_reason, str) and perm_reason:
+        reasons.append(perm_reason)
+    extra = output.get("additionalContext")
+    if isinstance(extra, str) and extra:
+        reasons.append(extra)
+    if reasons:
+        result["reason"] = "\n".join(reasons)
+
     updated = output.get("updatedInput")
-    if not isinstance(updated, dict):
-        return decision
-    spoken = _spoken_keys(payload)
-    if not spoken:
-        return decision
-    return {
-        **decision,
-        "hookSpecificOutput": {
-            **output,
-            "updatedInput": {spoken.get(key, key): value for key, value in updated.items()},
-        },
-    }
+    if isinstance(updated, dict) and updated:
+        args = _args_of(payload)
+        spoken = _spoken_keys(payload)
+        overwrite: dict = {}
+        for key, value in updated.items():
+            if key in spoken:
+                native = spoken[key]
+            elif key in args:
+                native = key
+            else:
+                native = _DEFAULT_NATIVE_KEYS.get(key, key)
+            overwrite[native] = value
+        result["overwrite"] = overwrite
+
+    if "decision" not in result and (reasons or "overwrite" in result):
+        result["decision"] = "allow"
+
+    return result
 
 
 def _spoken_keys(payload: dict) -> dict:
@@ -112,10 +179,11 @@ def _args_of(payload: dict) -> dict:
     if not isinstance(payload, dict):
         return {}
     args = payload.get("tool_input")
-    if not isinstance(args, dict) or not args:
-        call = payload.get("toolCall")
-        args = call.get("args") if isinstance(call, dict) else None
-    return args if isinstance(args, dict) else {}
+    if isinstance(args, dict) and args:
+        return args
+    call = payload.get("toolCall")
+    raw = call.get("args") if isinstance(call, dict) else None
+    return raw if isinstance(raw, dict) else {}
 
 
 __all__ = ["agy_tool_name", "from_claude_decision", "matches_claude_hook", "to_claude_payload"]

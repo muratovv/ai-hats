@@ -125,11 +125,11 @@ def test_dispatcher_without_the_pin_refuses_rather_than_passing_the_call(
 
     proc = _dispatch(env, project)
 
-    assert proc.returncode == 1, proc.stderr
+    assert proc.returncode == 0, proc.stderr
     assert "AI_HATS_SESSION_CACHE_DIR unset" in proc.stderr
-    spoken = json.loads(proc.stdout)["hookSpecificOutput"]
-    assert spoken["permissionDecision"] == "deny"
-    assert "AI_HATS_GATE_BROKEN_ACK" in spoken["permissionDecisionReason"]
+    spoken = json.loads(proc.stdout)
+    assert spoken["decision"] == "deny"
+    assert "AI_HATS_GATE_BROKEN_ACK" in spoken["reason"]
 
 
 def test_the_hatch_lets_a_human_past_a_session_with_no_pin(agy_session) -> None:
@@ -141,4 +141,4 @@ def test_the_hatch_lets_a_human_past_a_session_with_no_pin(agy_session) -> None:
     proc = _dispatch(env, project)
 
     assert proc.returncode == 0, proc.stderr
-    assert "permissionDecision" not in proc.stdout
+    assert not proc.stdout.strip(), proc.stdout

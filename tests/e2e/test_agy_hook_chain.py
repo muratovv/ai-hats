@@ -47,7 +47,7 @@ def _project(tmp_path: Path) -> Path:
     return project
 
 
-def _session(project: Path, home: Path) -> Path:
+def _session_plan(project: Path, home: Path, *, middleware: bool = False):
     """Compose a role onto agy and build its session, the way launch does.
 
     ``HOME`` is redirected because the plan registers agy's global dispatcher in
@@ -64,25 +64,42 @@ def _session(project: Path, home: Path) -> Path:
     composition = composition_of(
         asm.composer.compose("maintainer"), layout=ProjectLayout.at(project), resolver=asm.resolver
     )
-    plan = build_session(
-        project, composition, AgySurface(), SESSION_ID, environ={**os.environ, "HOME": str(home)}
+    return build_session(
+        project,
+        composition,
+        AgySurface(),
+        SESSION_ID,
+        environ={**os.environ, "HOME": str(home)},
+        middleware=middleware,
     )
-    return plan.root
+
+
+def _session(project: Path, home: Path) -> Path:
+    return _session_plan(project, home).root
 
 
 def _agy_call(command: str) -> str:
     """agy's own spelling of a terminal call: `toolCall.args.CommandLine`."""
     return json.dumps(
         {
-            "hook_event_name": "PreToolUse",
+            "hookEventName": "PreToolUse",
             "toolCall": {"name": "run_command", "args": {"CommandLine": command}},
             "cwd": ".",
         }
     )
 
 
-def _dispatch(project: Path, cache: Path, payload: str) -> subprocess.CompletedProcess[str]:
+def _dispatch(
+    project: Path,
+    cache: Path,
+    payload: str,
+    *,
+    pass_argv_event: bool = True,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("AI_HATS_")}
+    if extra_env:
+        env.update(extra_env)
     env.update(
         {
             "AI_HATS_SESSION_ID": SESSION_ID,
@@ -96,13 +113,17 @@ def _dispatch(project: Path, cache: Path, payload: str) -> subprocess.CompletedP
                     "provider": "agy",
                     "project_dir": str(project),
                     "session_dir": str(cache),
+                    "session_cache_dir": str(cache),
                     "skills_root": str(cache / "rules" / ".agents" / "skills"),
                 }
             ),
         }
     )
+    cmd = [sys.executable, "-m", "ai_hats.surfaces.agy.hook_dispatcher"]
+    if pass_argv_event:
+        cmd.append("PreToolUse")
     return subprocess.run(  # noqa: S603 - our own dispatcher, the way agy runs it
-        [sys.executable, "-m", "ai_hats.surfaces.agy.hook_dispatcher", "PreToolUse"],
+        cmd,
         input=payload,
         cwd=str(project),
         env=env,
@@ -113,11 +134,7 @@ def _dispatch(project: Path, cache: Path, payload: str) -> subprocess.CompletedP
 
 
 def _decisions(said: str) -> list[dict]:
-    """Every verdict the chain printed, in order.
-
-    Read as a STREAM of concatenated objects, not line by line: a hook is free
-    to pretty-print, and several hooks answer one after another on one stdout.
-    """
+    """Every agy 1.5.13 PreToolHookResult verdict the chain printed, in order."""
     decoder = json.JSONDecoder()
     out: list[dict] = []
     rest = said.strip()
@@ -126,9 +143,8 @@ def _decisions(said: str) -> list[dict]:
             parsed, end = decoder.raw_decode(rest)
         except ValueError:
             break
-        inner = parsed.get("hookSpecificOutput") if isinstance(parsed, dict) else None
-        if isinstance(inner, dict):
-            out.append(inner)
+        if isinstance(parsed, dict) and "decision" in parsed:
+            out.append(parsed)
         rest = rest[end:].strip()
     return out
 
@@ -157,7 +173,8 @@ def test_a_destructive_command_is_refused_on_agys_own_names(agy_chain):
     res = agy_chain(DESTRUCTIVE)
 
     verdicts = _decisions(res.stdout)
-    assert any(v.get("permissionDecision") == "deny" for v in verdicts), res.stdout or res.stderr
+    assert any(v.get("decision") == "deny" for v in verdicts), res.stdout or res.stderr
+    assert "hookSpecificOutput" not in res.stdout
 
 
 def test_the_shared_state_backstop_reaches_a_force_push_here_too(agy_chain):
@@ -167,8 +184,10 @@ def test_the_shared_state_backstop_reaches_a_force_push_here_too(agy_chain):
     res = agy_chain(FORCE_PUSH)
 
     verdicts = _decisions(res.stdout)
-    gated = [v for v in verdicts if v.get("permissionDecision") in {"deny", "ask"}]
+    gated = [v for v in verdicts if v.get("decision") in {"deny", "force_ask"}]
     assert gated, f"a force-push passed the whole chain: {res.stdout or res.stderr}"
+    assert all(v.get("decision") != "ask" for v in verdicts), "bare ask bows to Allow:[command(*)]"
+    assert "hookSpecificOutput" not in res.stdout
 
 
 def test_an_ordinary_command_is_not_gated(agy_chain):
@@ -177,5 +196,64 @@ def test_an_ordinary_command_is_not_gated(agy_chain):
     while denying `ls`."""
     res = agy_chain("ls -la")
 
-    denied = [v for v in _decisions(res.stdout) if v.get("permissionDecision") == "deny"]
+    denied = [v for v in _decisions(res.stdout) if v.get("decision") == "deny"]
     assert not denied, res.stdout
+
+
+def test_agy_15_write_file_in_main_checkout_is_denied_via_camelcase_stdin(tmp_path: Path):
+    """agy 1.5.13 sends ``hookEventName`` on stdin with no argv and ``write_file``/``Path``."""
+    project = _project(tmp_path)
+    cache = _session(project, tmp_path / "home")
+    payload = json.dumps(
+        {
+            "hookEventName": "PreToolUse",
+            "toolCall": {
+                "name": "write_file",
+                "args": {"Path": str(project / "code.py"), "Content": "x = 1\n"},
+            },
+            "cwd": str(project),
+        }
+    )
+
+    res = _dispatch(project, cache, payload, pass_argv_event=False)
+
+    verdicts = _decisions(res.stdout)
+    assert any(v.get("decision") == "deny" for v in verdicts), res.stdout or res.stderr
+    assert "hookSpecificOutput" not in res.stdout
+
+
+def test_consent_gated_command_emits_force_ask_with_ticket_overwrite(tmp_path: Path):
+    """Consent moves must emit ``force_ask`` (not ``ask``, which bows to
+    ``Allow:[command(*)]``) together with an ``AI_HATS_CONSENT_TICKET=`` overwrite
+    under agy's ``CommandLine`` key."""
+    from _helpers.sessions import consent_rows
+
+    project = _project(tmp_path)
+    plan = _session_plan(project, tmp_path / "home", middleware=True)
+    (plan.root / "role_materialization.json").write_text(
+        json.dumps(
+            {
+                "role": "maintainer",
+                "checks": [],
+                "consent": consent_rows(REPO_ROOT, "maintainer", provider="agy"),
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = _dispatch(
+        project,
+        plan.root,
+        _agy_call("rack transition HATS-1 done"),
+        pass_argv_event=False,
+        extra_env={
+            k: v for k, v in plan.env.items() if k in {"AI_HATS_CONSENT_WRAPPER_CONFIG", "PATH"}
+        },
+    )
+
+    assert res.returncode == 0, res.stderr
+    verdicts = _decisions(res.stdout)
+    assert len(verdicts) == 1, res.stdout
+    assert verdicts[0]["decision"] == "force_ask", verdicts[0]
+    overwritten = verdicts[0].get("overwrite", {}).get("CommandLine", "")
+    assert overwritten.startswith("AI_HATS_CONSENT_TICKET="), verdicts[0]
+    assert overwritten.endswith("rack transition HATS-1 done"), verdicts[0]

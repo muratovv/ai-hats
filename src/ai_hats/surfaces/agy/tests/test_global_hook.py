@@ -1,26 +1,19 @@
-"""The global dispatcher registration as the plan carries it: one merge outside
-the session root, applied into whatever the person's settings file holds."""
+"""Session hook dispatcher config planned inside the session root (no home escape)."""
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from pathlib import Path
-
-import pytest
 
 from ai_hats.materialization import WriteKind
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.surfaces.agy.global_hook import (
     DISPATCHER_COMMAND,
-    DISPATCHER_EVENTS,
-    MANAGED_DISPATCHER_TAG,
-    desired_hooks,
-    plan_global_hook,
+    agy_session_hooks_document,
+    plan_session_hooks_config,
 )
 from ai_hats.surfaces.plan import (
     CompositionPlan,
-    EscapeUndeclared,
     Hooks,
     Launch,
     MaterializationPlan,
@@ -53,61 +46,32 @@ def _plan_with(entry, root: Path) -> MaterializationPlan:
     )
 
 
-def test_the_registration_is_one_merge_of_the_managed_rows_outside_the_root(tmp_path: Path):
-    settings = tmp_path / "home" / "settings.json"
+def test_session_hooks_config_uses_agy_15_named_schema(tmp_path: Path):
+    from ai_hats.surfaces.hook_channel import BINDABLE_EVENTS, resolve_hook_timeout, surface_timeout
 
-    entry = plan_global_hook(settings)
+    root = tmp_path / "sessions" / "s"
+    rules_dir = root / "rules"
+    entry = plan_session_hooks_config(rules_dir)
 
-    assert entry.kind is WriteKind.MERGE_JSON and entry.target == settings and entry.escape
-    assert dict(entry.data) == desired_hooks()
-    assert set(desired_hooks()["hooks"]) == set(DISPATCHER_EVENTS)
-    for rows in desired_hooks()["hooks"].values():
-        assert rows == [
-            {
-                "matcher": "*",
-                "command": DISPATCHER_COMMAND,
-                "_ai_hats_managed": MANAGED_DISPATCHER_TAG,
-            }
-        ]
-    validate(_plan_with(entry, tmp_path / "sessions" / "s"))
-    with pytest.raises(EscapeUndeclared):
-        validate(_plan_with(dataclasses.replace(entry, escape=False), tmp_path / "sessions" / "s"))
+    assert entry.kind is WriteKind.WRITE_TEXT
+    assert entry.target == rules_dir / ".agents" / "hooks.json"
+    assert not entry.escape
 
-
-def test_applying_it_creates_the_settings_file_when_missing(tmp_path: Path):
-    settings = tmp_path / "home" / "settings.json"
-    plan = _plan_with(plan_global_hook(settings), tmp_path / "sessions" / "s")
-
+    plan = _plan_with(entry, root)
+    validate(plan)
     assert apply(plan).changed is True
-    data = json.loads(settings.read_text())
-    assert data == desired_hooks()
-    before = settings.stat().st_mtime_ns
-    assert apply(plan).changed is False and settings.stat().st_mtime_ns == before
+    assert apply(plan).changed is False
 
-
-def test_applying_it_keeps_the_persons_keys_and_rows(tmp_path: Path):
-    """The person's keys and hook rows stay; the managed row is replaced as a
-    set and lands after theirs — the builder kept its index, the merge does not."""
-    settings = tmp_path / "home" / "settings.json"
-    settings.parent.mkdir()
-    personal = {"matcher": "Edit", "command": "/path/to/custom_user_hook.sh"}
-    stale = {"matcher": "Edit", "command": "old", "_ai_hats_managed": MANAGED_DISPATCHER_TAG}
-    settings.write_text(
-        json.dumps(
-            {
-                "model": "Gemini 3.6 Flash",
-                "permissions": {"allow": ["command(*)"]},
-                "hooks": {"PreToolUse": [stale, personal]},
-            },
-            indent=2,
-        )
-    )
-
-    apply(_plan_with(plan_global_hook(settings), tmp_path / "sessions" / "s"))
-
-    data = json.loads(settings.read_text())
-    assert data["model"] == "Gemini 3.6 Flash"
-    assert data["permissions"]["allow"] == ["command(*)"]
-    assert data["hooks"]["PreToolUse"] == [personal, desired_hooks()["hooks"]["PreToolUse"][0]]
-    for event in DISPATCHER_EVENTS[1:]:
-        assert data["hooks"][event] == desired_hooks()["hooks"][event]
+    doc = json.loads(entry.target.read_text(encoding="utf-8"))
+    assert doc == agy_session_hooks_document()
+    spec = doc["ai-hats"]
+    assert set(spec) == set(BINDABLE_EVENTS), "only bindable events; agy loads user hooks natively"
+    expected_timeout = int(surface_timeout())
+    assert expected_timeout > resolve_hook_timeout()
+    expected_handler = {
+        "type": "command",
+        "command": DISPATCHER_COMMAND,
+        "timeout": expected_timeout,
+    }
+    assert spec["PreToolUse"] == [{"matcher": "*", "hooks": [expected_handler]}]
+    assert spec["PostToolUse"] == [{"matcher": "*", "hooks": [expected_handler]}]

@@ -241,7 +241,7 @@ class TestEventCoverage:
         from ai_hats.surfaces.hook_channel import BINDABLE_EVENTS
 
         extra = {e for p in profiles.ALL for e in p.native_events} - set(BINDABLE_EVENTS)
-        assert extra == {"PermissionRequest", "Stop", "Notification", "PostInvocation"}
+        assert extra == {"PermissionRequest"}
 
 
 class TestReductionsSettle:

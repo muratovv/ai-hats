@@ -171,7 +171,7 @@ class TestEmit:
         refused = ChainVerdict(
             decision=ChainDecision.DENY, reason="no", hatch_env=GATE_BROKEN_ACK_ENV
         )
-        assert (status_for(profiles.CODEX, refused), status_for(profiles.AGY, refused)) == (2, 1)
+        assert (status_for(profiles.CODEX, refused), status_for(profiles.AGY, refused)) == (2, 0)
 
 
 class TestRows:

@@ -140,12 +140,50 @@ def test_a_command_that_is_itself_a_wrapper_is_refused(tmp_path: Path):
         plan_consent(plan, ClaudeSurface(), ProjectLayout.at(LAYOUT_ROOT), host)
 
 
+def _no_wrapper_surface():
+    from ai_hats.surfaces import Surface
+
+    class _NoWrapperSurface(Surface):
+        @property
+        def name(self) -> str:
+            return "no-wrapper"
+
+        def get_cli_command(self, args=None):
+            return ["no-wrapper", *(args or [])]
+
+        def get_env(self, session_dir, layout):
+            return {}
+
+        def system_prompt_path(self, layout):
+            return None
+
+        def rules_dir(self, session_dir):
+            return session_dir / "rules"
+
+        def build_system_prompt(self, result):
+            return ""
+
+    return _NoWrapperSurface()
+
+
 def test_a_surface_without_command_wrappers_cannot_carry_the_role(tmp_path: Path):
+    plan = _plan(tmp_path, _consent("wt.merge", "pre-merge"), surface="no-wrapper")
+    with pytest.raises(RuntimeError, match="cannot enforce"):
+        plan_consent(
+            plan, _no_wrapper_surface(), ProjectLayout.at(LAYOUT_ROOT), _host(tmp_path, "ai-hats")
+        )
+
+
+def test_agy_carries_command_wrappers(tmp_path: Path):
     from ai_hats.surfaces.agy.provider import AgySurface
 
     plan = _plan(tmp_path, _consent("wt.merge", "pre-merge"), surface="agy")
-    with pytest.raises(RuntimeError, match="cannot enforce"):
-        plan_consent(plan, AgySurface(), ProjectLayout.at(LAYOUT_ROOT), _host(tmp_path, "ai-hats"))
+    armed = plan_consent(
+        plan, AgySurface(), ProjectLayout.at(LAYOUT_ROOT), _host(tmp_path, "ai-hats")
+    )
+    home = plan.root / "consent-wrapper"
+    assert armed.env["PATH"] == os.pathsep.join([str(home / "bin"), "/usr/bin"])
+    assert armed.env[CONFIG_ENV] == str(home / "config.json")
 
 
 @pytest.mark.parametrize("surface_name", ["claude", "agy"])
@@ -160,16 +198,16 @@ def test_a_policy_of_hook_only_operations_needs_no_wrapper(tmp_path: Path, surfa
 
 
 def test_a_wrapped_operation_beside_a_hook_only_one_still_needs_the_wrapper(tmp_path: Path):
-    from ai_hats.surfaces.agy.provider import AgySurface
-
     plan = _plan(
         tmp_path,
         _consent("fs.remove", "critical-path"),
         _consent("rack.transition", "plan->execute"),
-        surface="agy",
+        surface="no-wrapper",
     )
     with pytest.raises(RuntimeError, match="cannot enforce"):
-        plan_consent(plan, AgySurface(), ProjectLayout.at(LAYOUT_ROOT), _host(tmp_path, "rack"))
+        plan_consent(
+            plan, _no_wrapper_surface(), ProjectLayout.at(LAYOUT_ROOT), _host(tmp_path, "rack")
+        )
 
 
 def test_codex_gets_its_form_server_on_the_launch_line(tmp_path: Path):

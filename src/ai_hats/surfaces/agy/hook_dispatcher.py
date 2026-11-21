@@ -1,20 +1,20 @@
-"""Global Hook Dispatcher for AGY surface.
+"""Session Hook Dispatcher for AGY surface.
 
 Located entirely inside the `ai_hats.surfaces.agy` package.
 Executes session-specific hooks from `<session_cache_dir>/hooks.json` when invoked
-by the global AGY hook registered in `~/.gemini/antigravity-cli/settings.json`.
+by agy 1.5.13's `<sc>/rules/.agents/hooks.json`.
 
 The cache dir arrives pre-resolved in `AI_HATS_SESSION_CACHE_DIR`:
 this process runs on every tool call, so it reads the pin rather than re-deriving
-a path the session builder already knew.
+a path the session builder already knew. User hooks in `~/.gemini/config/hooks.json`
+are loaded natively by agy 1.5.13 alongside `.agents/hooks.json`, so this
+dispatcher executes composed session hooks only.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import signal
-import subprocess
 import sys
 from pathlib import Path
 
@@ -28,12 +28,11 @@ from ..hook_channel import (
     HookCall,
     HookEvent,
     HookRow,
-    matches,
     project_dir_from,
     reduce_to,
     relay_stderr,
-    resolve_hook_timeout,
     run_chain,
+    status_for,
     undeliverable,
     worded,
 )
@@ -77,18 +76,6 @@ def _session_identity() -> dict | None:
     return data
 
 
-def _kill_group(running: subprocess.Popen) -> None:
-    """Kill the expired hook and whatever it started.
-
-    Killing the shell alone leaves its children running against the very tool
-    call the hook was gating.
-    """
-    try:
-        os.killpg(os.getpgid(running.pid), signal.SIGKILL)
-    except OSError:
-        running.kill()
-
-
 class _ManifestError(RuntimeError):
     """The composed manifest did not resolve — no gate ran, and none can."""
 
@@ -115,26 +102,6 @@ def _session_hooks_file() -> Path:
             f"stopped firing; restart it"
         )
     return hooks_file
-
-
-def _answered(said: str, payload: dict) -> str:
-    """A hook's verdict, in the dialect the surface speaks.
-
-    Only a verdict that REWRITES the tool input needs turning back, and only
-    that shape is touched: anything else — a plain decision, a non-JSON line a
-    hook printed — is forwarded byte for byte rather than reformatted.
-    """
-    stripped = said.strip()
-    if not stripped.startswith("{"):
-        return said
-    try:
-        decision = json.loads(stripped)
-    except ValueError:
-        return said
-    if not isinstance(decision, dict):
-        return said
-    answered = from_claude_decision(decision, payload)
-    return said if answered is decision else json.dumps(answered) + "\n"
 
 
 def _session_rows(event: HookEvent) -> list[HookRow]:
@@ -174,95 +141,13 @@ def _session_rows(event: HookEvent) -> list[HookRow]:
     return rows
 
 
-def _user_hooks(event: str) -> list[dict]:
-    """The user's OWN hooks, which are not an ai-hats composition.
-
-    Kept off the execution primitive on purpose: these are arbitrary shell the
-    user configured for their own agy, so ai-hats runs them the way agy would
-    and claims no verdict of its own over them.
-
-    ``event`` is agy's NATIVE name, not a bindable one: this file is keyed by
-    what agy sends, and it has rows the composed channel cannot bind to.
-    """
-    user_file = Path.home() / ".gemini" / "config" / "hooks.json"
-    if not user_file.is_file():
-        return []
-    try:
-        data = json.loads(user_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as err:
-        sys.stderr.write(f"ai-hats-hook-dispatcher: {user_file} is unreadable: {err}\n")
-        return []
-    raw = data.get(event, []) if isinstance(data, dict) else []
-    if isinstance(raw, dict):
-        raw = [raw]
-    return [h for h in raw if isinstance(h, dict)] if isinstance(raw, list) else []
-
-
-def _user_command(hook: dict) -> str:
-    command = hook.get("command")
-    if not command and isinstance(hook.get("hooks"), list):
-        for inner in hook["hooks"]:
-            if isinstance(inner, dict) and "command" in inner:
-                command = inner["command"]
-                break
-    return command if isinstance(command, str) else ""
-
-
-def _run_user_hooks(event: str, tool: str, spoken: str, payload: dict) -> int:
-    """Run the user's own hooks, propagating whatever agy would have seen."""
-    budget = resolve_hook_timeout()
-    for hook in _user_hooks(event):
-        command = _user_command(hook)
-        if not command:
-            continue
-        if tool and not matches(PROFILE, str(hook.get("matcher", "*")), tool):
-            continue
-        try:
-            with subprocess.Popen(  # noqa: S602 — the user's own shell line, by design
-                command,
-                shell=True,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                env=os.environ.copy(),
-                start_new_session=True,
-            ) as running:
-                try:
-                    said, complained = running.communicate(input=spoken, timeout=budget)
-                except subprocess.TimeoutExpired:
-                    _kill_group(running)
-                    sys.stderr.write(
-                        f"ai-hats-hook-dispatcher: user hook timed out "
-                        f"after {budget:g}s: {command}\n"
-                    )
-                    return 1
-                code = running.returncode
-            if said:
-                sys.stdout.write(_answered(said, payload))
-            if complained:
-                sys.stderr.write(complained)
-            if code != 0:
-                return code
-        except OSError as err:
-            sys.stderr.write(f"ai-hats-hook-dispatcher: cannot run {command}: {err}\n")
-            return 1
-    return 0
-
-
 def _reply(verdict: ChainVerdict, payload: dict) -> int:
-    """Say the verdict in the form agy acts on, whoever formed it.
+    """Say the verdict in the protojson form agy 1.5.13 acts on.
 
-    ``permissionDecision`` used to be reserved for a refusal a hook UTTERED,
-    while a gate ai-hats could not deliver left through the exit status alone —
-    so the stronger class arrived in the narrower form, carrying no reason the
-    model could read. Both take the JSON form now.
-
-    The status is kept ALONGSIDE it for the imposed class rather than replaced
-    by it: exit 1 is this surface's BROKE verdict by an earlier deliberate
-    choice (ADR-0020 D2, pinned by its own e2e), and dropping it
-    would trade one half of the answer for the other.
-    """  # comment-length: allow — which form binds on this surface is the contract
+    Exit stays 0 for structured JSON refusals (`PROFILE.imposed_status == 0`):
+    on agy 1.5.13 a non-zero exit discards stdout completely, hiding both the
+    refusal reason and any hatch variable from the model and user.
+    """
     relay_stderr(verdict)
     if verdict.decision is ChainDecision.ALLOW and not verdict.nudges:
         return 0
@@ -272,24 +157,13 @@ def _reply(verdict: ChainVerdict, payload: dict) -> int:
         spoken["permissionDecisionReason"] = worded(verdict)
     if verdict.updated_input is not None:
         spoken["updatedInput"] = verdict.updated_input
-    # Carried on every path: the dialect says this surface can hold them, and
-    # dropping them on a refusal made that promise false for the hooks that ran
-    # before the objector.
     if verdict.nudges:
         spoken["additionalContext"] = "\n".join(n.text for n in verdict.nudges)
     decision = from_claude_decision({"hookSpecificOutput": spoken}, payload)
     sys.stdout.write(json.dumps(decision) + "\n")
     if verdict.decision is ChainDecision.DENY:
         sys.stderr.write(worded(verdict) + "\n")
-        if verdict.exit_code not in (None, 0):
-            return verdict.exit_code
-        # A refusal ai-hats IMPOSED is BROKE on this surface and says so with the
-        # status too (ADR-0020 D2): the gate never produced a verdict,
-        # and the status is the channel agy acts on for that. One a hook UTTERED
-        # travels as the decision above and nothing else — that form is its
-        # author's choice, and inventing a status for it would overrule them.
-        return 1 if verdict.hatch_env else 0
-    return 0
+    return status_for(PROFILE, verdict)
 
 
 def dispatch_hook(
@@ -337,61 +211,42 @@ def dispatch_hook(
             payload = parsed
 
     named = event_arg or (
-        payload.get("hook_event_name")
+        payload.get("hookEventName")
+        or payload.get("hook_event_name")
         or payload.get("event_name")
         or payload.get("event")
         or payload.get("hook")
     )
     native = str(named or HookEvent.PRE_TOOL_USE.value)
     if native not in PROFILE.native_events:
-        # An arrival this surface does not deliver. Nothing is bound to it on
-        # either channel, so there is no gate to have missed.
+        # An arrival this surface does not deliver. Nothing is bound to it, so
+        # there is no gate to have missed.
         return 0
 
-    # Translated ONCE, here. Before this the scripts translated themselves —
-    # four of them hand-rolled, two not at all, and those two allowed whatever
-    # they could not read.
-    tool = agy_tool_name(payload) or (tool_name or "")
-    spoken = json.dumps(to_claude_payload(payload, native)) if payload else stdin_data
-
-    # The user's channel is keyed by the arrival agy sent; the composed one knows
-    # only the two bindable events. Collapsing the first onto the second ran
-    # every gate on a tool-less payload and read the wrong row of the user's file.
     event = HookEvent.parse(native)
     if event is None:
-        return _run_user_hooks(native, tool, spoken, payload)
+        return 0
 
+    tool = agy_tool_name(payload) or (tool_name or "")
     try:
         rows = _session_rows(event)
     except _ManifestError as exc:
-        verdict = undeliverable(
+        raw_verdict = undeliverable(
             f"ai-hats-hook-dispatcher: {exc}",
             event=event,
             project_dir=project_dir_from(os.environ),
         )
     else:
-        verdict = reduce_to(
-            PROFILE.speaks,
-            run_chain(
-                PROFILE,
-                event=event,
-                rows=rows,
-                # Always one call: an unreadable one must still meet its gates.
-                calls=[HookCall(to_claude_payload(payload, native), tool)],
-                project_dir=project_dir_from(os.environ),
-            ),
+        raw_verdict = run_chain(
+            PROFILE,
+            event=event,
+            rows=rows,
+            # Always one call: an unreadable one must still meet its gates.
+            calls=[HookCall(to_claude_payload(payload, native), tool)],
+            project_dir=project_dir_from(os.environ),
         )
 
-    # One tail for both, because the question they answer is the same one: does
-    # this tool call go ahead? A refusal stops it, and the user's own hooks gate
-    # a call that will not happen. Anything else — including a delivery failure
-    # the human opened the hatch on — means it DOES, and their channel is not
-    # ours to close along with ours (the invariant "losing one channel must not
-    # disarm both", which holds on exactly this half).
-    code = _reply(verdict, payload)
-    if code != 0 or verdict.decision is not ChainDecision.ALLOW:
-        return code
-    return _run_user_hooks(native, tool, spoken, payload)
+    return _reply(reduce_to(PROFILE.dialect(native), raw_verdict), payload)
 
 
 def main() -> None:

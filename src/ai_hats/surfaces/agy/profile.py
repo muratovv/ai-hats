@@ -13,25 +13,31 @@ PROFILE = SurfaceProfile(
         "write_to_file": FILE_MUTATION_NAMES,
         "replace_file_content": FILE_MUTATION_NAMES,
         "multi_replace_file_content": FILE_MUTATION_NAMES,
+        "write_file": FILE_MUTATION_NAMES,
+        "edit_file": FILE_MUTATION_NAMES,
+        "read_file": ("Read",),
     },
-    # agy registers three more in its global hook; nothing composed can bind
-    # to them, and saying so here is what makes that visible.
-    native_events=(*BINDABLE_EVENTS, "Stop", "Notification", "PostInvocation"),
+    native_events=BINDABLE_EVENTS,
     arg_names={
         "CommandLine": "command",
         "TargetFile": "file_path",
         "AbsolutePath": "file_path",
         "target_file": "file_path",
+        "Path": "file_path",
+        "Content": "content",
+        "Target": "old_string",
+        "Replacement": "new_string",
     },
     manifest_subpath=(),
     skills_subpath=("rules", ".agents", "skills"),
+    # Measured on agy 1.5.13: PostToolHookResult accepts only {} (rejecting
+    # decision/reason) and PreToolUse allow does not forward reason to the model.
+    # Non-zero exit discards stdout JSON, so refusals travel as exit 0 + JSON.
     speaks=Dialect(
-        can_ask=True, can_ask_with_ticket=True, can_deny_after=True, can_carry_nudges=True
+        can_ask=True, can_ask_with_ticket=True, can_deny_after=False, can_carry_nudges=False
     ),
-    # BROKE is a status on this surface, by an earlier deliberate choice
-    # (ADR-0020 D2), and a hook's own non-zero exit travels out.
-    imposed_status=1,
-    forwards_hook_status=True,
+    imposed_status=0,
+    forwards_hook_status=False,
 )
 
 __all__ = ["PROFILE"]

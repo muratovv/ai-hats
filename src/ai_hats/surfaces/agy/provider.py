@@ -2,10 +2,11 @@
 
 The session is planned (ADR-0036) under the out-of-project per-session cache
 ``<sc>`` = ``<cache_root>/sessions/<sid>/``: the role prompt at
-``<sc>/rules/GEMINI.md`` (passed via ``--add-dir``), the skill mirror at
-``<sc>/rules/.agents/skills/``, the session hooks at ``<sc>/hooks.json`` and the
-global dispatcher merged into ``~/.gemini/antigravity-cli/settings.json``. Root
-``GEMINI.md`` is untouched; zero files are created in the project root.
+``<sc>/rules/GEMINI.md`` (HITL), the skill mirror at
+``<sc>/rules/.agents/skills/``, the native agy 1.5.13 session hooks config at
+``<sc>/rules/.agents/hooks.json`` (both exposed via ``--add-dir <sc>/rules``),
+and the composed hook manifest at ``<sc>/hooks.json``. Root ``GEMINI.md`` and
+user-global settings are untouched; zero files are created outside ``<sc>``.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 from ai_hats_core.layout import ProjectLayout
 from typing import TYPE_CHECKING, Generator
 
-from .global_hook import plan_global_hook
+from .global_hook import plan_session_hooks_config
 
 from ai_hats.env import ENV_AI_HATS_PYTHON, ENV_SESSION_CACHE_DIR
 from ai_hats.materialization import describe_mkdir, describe_write_text
@@ -35,12 +36,6 @@ from ..mirror import manifest_rows, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
 
 
-def agy_user_settings_json() -> Path:
-    from ai_hats.paths._discovery import tool_home
-
-    return tool_home("gemini", "GEMINI_CONFIG_DIR") / "antigravity-cli" / "settings.json"
-
-
 if TYPE_CHECKING:
     from ai_hats_core import CompositionResult
     from ai_hats.surfaces import SurfaceHint
@@ -52,6 +47,9 @@ class AgySurface(Surface):
     @property
     def name(self) -> str:
         return "agy"
+
+    def supports_session_command_wrappers(self) -> bool:
+        return True
 
     def detected_home_dirs(self) -> list[str]:
         return [".gemini", ".agy"]
@@ -150,7 +148,6 @@ class AgySurface(Surface):
         if policy.context and mode is RunMode.HITL:
             context = rules_dir / GEMINI_MD_FILENAME
             entries += [describe_mkdir(rules_dir), describe_write_text(context, prompt.text)]
-            args += ["--add-dir", str(rules_dir)]
         if composition.skills:
             entries.append(describe_mkdir(skills_dir))
             entries += mirror_entries(composition, skills_dir)
@@ -158,13 +155,16 @@ class AgySurface(Surface):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
         if policy.hooks:
             env[ENV_SESSION_CACHE_DIR] = str(root)
-            entries.append(plan_global_hook(agy_user_settings_json()))
             entries.append(
                 describe_write_text(
                     root / "hooks.json",
                     json.dumps(manifest_rows(composition, skills_dir), indent=2) + "\n",
                 )
             )
+            entries.append(describe_mkdir(rules_dir / ".agents"))
+            entries.append(plan_session_hooks_config(rules_dir))
+        if context is not None or policy.hooks:
+            args += ["--add-dir", str(rules_dir)]
         env.update(self._env(layout, python=str(host.python)))
         return MaterializationPlan(
             composition=composition,

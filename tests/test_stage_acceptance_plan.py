@@ -83,21 +83,7 @@ def maintainer(tmp_path: Path, monkeypatch):
 
 
 def _plan(asm, composition, surface_name: str, root: Path, run_mode: RunMode):
-    """The session's plan; for a surface that cannot wrap commands the
-    surface's own — the consent layer refuses such a HITL launch outright
-    (``test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning``)
-    and the planner underneath is what this file holds to the contract."""
     surface = get_surface(surface_name)
-    host = probe_host(surface=surface)
-    if run_mode is RunMode.HITL and not surface.supports_session_command_wrappers():
-        return surface.plan(
-            composition,
-            run_mode=run_mode,
-            policy=SessionPolicy(),
-            root=root,
-            layout=asm.layout,
-            host=host,
-        )
     return plan_session(
         composition,
         surface,
@@ -105,7 +91,7 @@ def _plan(asm, composition, surface_name: str, root: Path, run_mode: RunMode):
         policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
-        host=host,
+        host=probe_host(surface=surface),
     )
 
 
@@ -119,17 +105,76 @@ def test_every_surface_plans():
     assert all((surface, mode) in REWORDED_PROMPT_WRITES for surface in PLANNING for mode in MODES)
 
 
-def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
-    maintainer, tmp_path: Path
-):
-    """agy inherits no session PATH, so a role declaring consent is refused
-    before anything is written (ADR-0036 D2) — as the launch refused it; the
-    sub-agent path carries no wrapper and plans."""
+def test_agy_plans_a_consent_role_in_hitl_and_automate(maintainer, tmp_path: Path, monkeypatch):
+    """agy inherits session PATH, so HITL maintainer plans with command wrappers
+    that close rack.transition, wt.merge and wt.discard; Automate plans without them."""
+    import os
+
+    from ai_hats.consent_wrapper import CONFIG_ENV, REFUSED, load_config
+    from ai_hats.consent_wrapper import main as wrapper_main
+
     asm, composition = maintainer
     root = tmp_path / "sessions" / "s1"
     surface = get_surface("agy")
-    assert not surface.supports_session_command_wrappers()
+    assert surface.supports_session_command_wrappers()
     assert any(h.app == "consent_gate" for h in composition.hooks.external), "the sample declares"
+
+    hitl_plan = plan_session(
+        composition,
+        surface,
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=root,
+        layout=asm.layout,
+        host=probe_host(surface=surface),
+    )
+    wrapper_bin = root / "consent-wrapper" / "bin"
+    config_path = root / "consent-wrapper" / "config.json"
+    assert hitl_plan.launch.args is not None
+    assert hitl_plan.env["PATH"].split(os.pathsep)[0] == str(wrapper_bin)
+    assert hitl_plan.env[CONFIG_ENV] == str(config_path)
+    apply(hitl_plan)
+    cfg = load_config(config_path)
+    assert set(cfg.policy) >= {"rack.transition", "wt.merge", "wt.discard"}
+    monkeypatch.setenv(CONFIG_ENV, str(config_path))
+    assert (
+        wrapper_main("rack", argv=["transition", "HATS-1", "done"], ticket_start=tmp_path)
+        == REFUSED
+    )
+    assert wrapper_main("ai-hats", argv=["wt", "merge"], ticket_start=tmp_path) == REFUSED
+    assert wrapper_main("ai-hats", argv=["wt", "discard"], ticket_start=tmp_path) == REFUSED
+
+    assert plan_session(
+        composition,
+        surface,
+        run_mode=RunMode.AUTOMATE,
+        policy=SessionPolicy(),
+        root=root,
+        layout=asm.layout,
+        host=probe_host(surface=surface),
+    ).entries
+
+
+def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
+    maintainer, tmp_path: Path
+):
+    """A surface without session command wrappers is still refused before
+    anything is written (ADR-0036 D2); Automate carries no wrapper and plans."""
+    from ai_hats.surfaces.agy.provider import AgySurface
+
+    class _NoWrapperSurface(AgySurface):
+        @property
+        def name(self) -> str:
+            return "no-wrapper"
+
+        def supports_session_command_wrappers(self) -> bool:
+            return False
+
+    asm, composition = maintainer
+    assert get_surface("agy").supports_session_command_wrappers()
+    root = tmp_path / "sessions" / "s1"
+    surface = _NoWrapperSurface()
+    assert not surface.supports_session_command_wrappers()
     with pytest.raises(RuntimeError, match="cannot enforce role-declared command consent"):
         plan_session(
             composition,
