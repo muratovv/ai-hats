@@ -103,6 +103,42 @@ def test_the_launch_records_the_provider_that_actually_runs(tmp_path: Path):
     assert _envelope(_env(tmp_path, tmp_path / "m"))["provider"] == "stub"
 
 
+def test_the_launch_records_launch_cwd_separately_from_project_dir(tmp_path: Path):
+    """A session started inside a worktree carries both project_dir (main) and launch_cwd (wt)."""
+    main = tmp_path / "main"
+    wt = tmp_path / "wt"
+    main.mkdir()
+    wt.mkdir()
+    composition = composition_with("worker")
+    layout = ProjectLayout.at(main).with_cwd(wt)
+    plan = MaterializationPlan(
+        composition=composition,
+        prompt=composition.prompt,
+        surface="stub",
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=layout.cache.session("sess-a"),
+        entries=(),
+        env={},
+        launch=Launch(args=(), sdk_options=None),
+    )
+    env = launch_env(
+        plan,
+        _Surface(tmp_path / "m"),
+        LaunchFlags(
+            session_id="sess-a",
+            session_dir=main / "session",
+            trace_path=str(main / "trace.log"),
+            root_pid="4242",
+            provider_session_id=None,
+        ),
+        layout=layout,
+    )
+    envelope = _envelope(env)
+    assert envelope["project_dir"] == str(main.resolve())
+    assert envelope["launch_cwd"] == str(wt.resolve())
+
+
 def test_the_launch_copies_the_plans_marker(tmp_path: Path):
     """The child cannot re-derive which composer built a bare name."""
     composition = dataclasses.replace(composition_with("worker"), dsl="re")

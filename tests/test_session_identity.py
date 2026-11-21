@@ -57,6 +57,21 @@ def test_the_dsl_marker_round_trips_and_an_old_envelope_reads_empty():
     assert SessionIdentity.from_env(env).dsl == ""
 
 
+def test_launch_cwd_round_trips_and_an_old_envelope_reads_empty():
+    """Hooks see where the session was launched alongside project_dir; old envelopes still load."""
+    marked = _identity(launch_cwd="/wt/task-1")
+    restored = SessionIdentity.from_env(marked.to_env())
+
+    assert restored.launch_cwd == "/wt/task-1"
+    assert json.loads(marked.to_env()[ENV_SESSION_IDENTITY])["v"] == IDENTITY_VERSION
+
+    old = json.loads(_identity().to_env()[ENV_SESSION_IDENTITY])
+    old.pop("launch_cwd", None)
+    env = _identity().to_env()
+    env[ENV_SESSION_IDENTITY] = json.dumps(old)
+    assert SessionIdentity.from_env(env).launch_cwd == ""
+
+
 def test_role_carries_the_whole_expression_not_the_base_name():
     """A runtime overlay declares checks too; the base name would drop them."""
     identity = _identity(role="judge + audit-reviewer")
