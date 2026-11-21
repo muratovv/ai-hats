@@ -480,3 +480,409 @@ def test_a_half_scraped_trace_does_not_invent_the_other_half(tmp_path: Path) -> 
     assert parsed.agg_usage["output_tokens"] == 495
     assert parsed.agg_usage["input_tokens"] == 0
     assert FLAG_TOKEN_TELEMETRY_ESTIMATED in parsed.flags
+
+
+# ---------------------------------------------------------------------------
+# agy 1.5.13 transcript.jsonl format
+# ---------------------------------------------------------------------------
+
+
+def test_agy_parser_unquotes_json_args_and_summarizes_1_5_13_tools(tmp_path: Path) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "<USER_REQUEST>\nInspect and edit files\n</USER_REQUEST>",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:56Z",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/skills/my-skill/SKILL.md"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/src/app.py"'}},
+                {"name": "write_file", "args": {"Path": '"/repo/src/new.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest -k \\"smoke\\""'}},
+                {"name": "run_command", "args": {"CommandLine": '"/bin/echo" "hi"'}},
+            ],
+            "content": "Done.",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    parsed = AgyParser().parse(jsonl_path, trace)
+
+    assert parsed.turns[0].tools == [
+        "read_file: /repo/skills/my-skill/SKILL.md",
+        "edit_file: /repo/src/app.py",
+        "write_file: /repo/src/new.py",
+        'run_command: pytest -k "smoke"',
+        'run_command: "/bin/echo" "hi"',
+    ]
+
+
+def test_agy_parser_ignores_non_numeric_token_fields_fail_soft(tmp_path: Path) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "go",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:56Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": "N/A",
+            "output_tokens": True,
+            "cache_read_tokens": "bad",
+            "content": "ok",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:16:00Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 120,
+            "output_tokens": 30,
+            "content": "done",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    parsed = AgyParser().parse(jsonl_path, trace)
+    assert parsed.agg_usage["input_tokens"] == 120
+    assert parsed.agg_usage["output_tokens"] == 30
+    assert parsed.model_stats == {"gemini-4-argon-high": {"in": 120, "out": 30, "calls": 2}}
+
+
+def test_agy_parser_extracts_measured_tokens_from_planner_responses(tmp_path: Path) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "<USER_REQUEST>\nCheck tokens\n</USER_REQUEST>",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:56Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 26776,
+            "cache_read_tokens": 26777,
+            "output_tokens": 1010,
+            "content": "Step 1",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:16:05Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 500,
+            "cache_read_input_tokens": 200,
+            "cache_creation_tokens": 300,
+            "output_tokens": 90,
+            "content": "Step 2",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    parser = AgyParser()
+    parsed = parser.parse(jsonl_path, trace)
+    usage = parser.parse_usage(jsonl_path, trace)
+
+    expected = {
+        "input_tokens": 27276,
+        "output_tokens": 1100,
+        "cache_read_input_tokens": 26977,
+        "cache_creation_input_tokens": 300,
+    }
+    assert parsed.agg_usage == expected
+    assert parsed.flags == []
+    assert usage["flags"] == []
+    for k, v in expected.items():
+        assert usage["aggregates"][k] == v
+
+
+def test_agy_parser_tail_fragment_does_not_treat_partial_record_tokens_as_measured(
+    tmp_path: Path,
+) -> None:
+    fragment = tmp_path / "transcript.jsonl"
+    fragment.write_text(
+        "\n".join(
+            json.dumps(r)
+            for r in (
+                {
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "created_at": "2026-11-21T00:15:50Z",
+                    "content": "last question",
+                },
+                {
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-11-21T00:15:56Z",
+                    "model": "gemini-4-argon-high",
+                    "input_tokens": 100,
+                    "output_tokens": 20,
+                    "content": "tail answer",
+                },
+            )
+        )
+        + "\n"
+    )
+    trace = tmp_path / "trace.log"
+    trace.write_text(
+        "12:50:00.000 [REQ] first question\n"
+        "12:50:02.000 [RES] ⏺ first answer\n"
+        "12:55:00.000 [REQ] second question\n"
+        "12:55:01.000 [RES] ⏺ second answer\n"
+        "13:04:00.000 [REQ] last question\n"
+        "13:04:05.000 [RES] ⏺ tail answer\n"
+    )
+
+    parsed = AgyParser().parse(fragment, trace)
+
+    assert "trace-used" in parsed.flags
+    assert FLAG_TOKEN_TELEMETRY_ESTIMATED in parsed.flags
+    assert parsed.model_stats == {}
+
+
+def test_agy_parser_populates_model_stats_from_planner_responses(tmp_path: Path) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "go",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:15:55Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "content": "step 1",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:16:00Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 2000,
+            "output_tokens": 250,
+            "content": "step 2",
+        },
+        {
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:16:05Z",
+            "input_tokens": 50,
+            "output_tokens": 10,
+            "content": "step 3",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    parsed = AgyParser().parse(jsonl_path, trace)
+
+    assert parsed.model_stats == {
+        "gemini-4-argon-high": {"in": 3000, "out": 350, "calls": 2},
+        "unknown": {"in": 50, "out": 10, "calls": 1},
+    }
+
+
+def test_agy_parser_appends_thinking_text_to_turn(tmp_path: Path) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "think about this",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:15:55Z",
+            "thinking": "  First thought.  ",
+            "content": "Part 1",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:16:00Z",
+            "thinking": "   ",
+            "content": "Part 2",
+        },
+        {
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-11-21T00:16:05Z",
+            "thinking": "Second thought.",
+            "content": "Part 3",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    parsed = AgyParser().parse(jsonl_path, trace)
+
+    assert parsed.turns[0].thinking == ["First thought.", "Second thought."]
+    assert parsed.turns[0].thinking_secs >= 1
+
+
+def test_agy_parser_parse_usage_enriches_totals_skills_refs_and_tool_outcomes(
+    tmp_path: Path,
+) -> None:
+    jsonl_path = tmp_path / "transcript.jsonl"
+    records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-11-21T00:15:50Z",
+            "content": "<USER_REQUEST>\nAudit skills and run checks\n</USER_REQUEST>",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:56Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 1200,
+            "cache_read_tokens": 800,
+            "output_tokens": 300,
+            "tool_calls": [
+                {
+                    "name": "read_file",
+                    "args": {"Path": '"/repo/.agents/skills/hatrack/SKILL.md"'},
+                },
+                {
+                    "name": "view_file",
+                    "args": {"AbsolutePath": "/repo/.agents/skills/hatrack/references/cli.md"},
+                },
+                {"name": "read_file", "args": {"Path": '"SKILL.md"'}},
+                {"name": "read_file", "args": {"Path": '"/repo/src/main.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest"'}},
+            ],
+            "content": "Checking.",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:57Z",
+        },
+        {
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:15:58Z",
+        },
+        {
+            "step_index": 4,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "ERROR",
+            "created_at": "2026-11-21T00:15:59Z",
+        },
+        {
+            "step_index": 5,
+            "source": "SYSTEM",
+            "type": "GENERIC",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:16:00Z",
+        },
+        {
+            "step_index": 6,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "RUNNING",
+            "created_at": "2026-11-21T00:16:01Z",
+        },
+        {
+            "step_index": 7,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": "2026-11-21T00:16:05Z",
+            "model": "gemini-4-argon-high",
+            "input_tokens": 400,
+            "output_tokens": 100,
+            "content": "Finished.",
+        },
+    ]
+    jsonl_path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    trace = tmp_path / "trace.log"
+    trace.write_text("")
+
+    usage = AgyParser().parse_usage(jsonl_path, trace)
+
+    assert usage["usage_totals"] == {
+        "input_tokens": 1600,
+        "output_tokens": 400,
+        "cache_read_input_tokens": 800,
+        "cache_creation_input_tokens": 0,
+    }
+    assert usage["api_calls"] == 2
+    assert usage["entry_types_seen"] == {
+        "USER_INPUT": 1,
+        "PLANNER_RESPONSE": 2,
+        "GENERIC": 5,
+    }
+    agg = usage["aggregates"]
+    assert agg["skill_loads"] == {"hatrack": 1, "SKILL.md": 1}
+    assert agg["reference_reads"] == {
+        "/repo/.agents/skills/hatrack/SKILL.md": 1,
+        "/repo/.agents/skills/hatrack/references/cli.md": 1,
+        "SKILL.md": 1,
+    }
+    assert agg["tool_calls"] == 5
+    assert agg["tool_results"] == 3
+    assert agg["tool_errors"] == 1
+    assert agg["tool_success_rate"] == round(1.0 - 1 / 3, 4)
+    assert usage["flags"] == []

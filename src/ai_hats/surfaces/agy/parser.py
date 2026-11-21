@@ -49,27 +49,55 @@ def _clean_user_text(text: str) -> str | None:
     return text.strip() if text.strip() else None
 
 
+def _clean_arg_str(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, str) and len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+        try:
+            decoded = json.loads(val)
+            return decoded if isinstance(decoded, str) else str(decoded)
+        except ValueError:
+            return val
+    return str(val)
+
+
 def _summarize_tool_args(name: str, args: Any) -> str:
     if not isinstance(args, dict):
-        return str(args)[:80]
+        return _clean_arg_str(args)[:80]
     if name == "run_command":
-        return str(args.get("CommandLine", ""))[:100]
-    if name in ("view_file", "replace_file_content", "multi_replace_file_content", "write_to_file"):
-        return str(args.get("AbsolutePath", args.get("TargetFile", "")))
+        return _clean_arg_str(args.get("CommandLine", ""))[:100]
+    if name in (
+        "read_file",
+        "write_file",
+        "edit_file",
+        "view_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_to_file",
+    ):
+        return _clean_arg_str(
+            args.get("Path") or args.get("AbsolutePath") or args.get("TargetFile") or ""
+        )
     if name == "grep_search":
-        return str(args.get("Query", ""))
+        return _clean_arg_str(args.get("Query", ""))
     if name == "list_dir":
-        return str(args.get("DirectoryPath", ""))
+        return _clean_arg_str(args.get("DirectoryPath", ""))
     if name == "read_url_content":
-        return str(args.get("Url", ""))
+        return _clean_arg_str(args.get("Url", ""))
     if name == "invoke_subagent":
         subagents = args.get("Subagents", [])
         if isinstance(subagents, list) and subagents:
-            roles = [s.get("Role", s.get("TypeName", "")) for s in subagents if isinstance(s, dict)]
+            roles = [
+                _clean_arg_str(s.get("Role") or s.get("TypeName") or "")
+                for s in subagents
+                if isinstance(s, dict)
+            ]
             return ", ".join(roles)[:80]
     for v in args.values():
         if isinstance(v, str) and v:
-            return v[:80]
+            cleaned = _clean_arg_str(v)
+            if cleaned:
+                return cleaned[:80]
     return str(args)[:80]
 
 
@@ -155,22 +183,80 @@ def _estimate_tokens_from_turns(turns: list[Turn] | None) -> dict[str, int] | No
     return None
 
 
+def _safe_int(val: Any) -> int:
+    if val is None or isinstance(val, bool):
+        return 0
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _extract_tokens_from_records(
+    records: list[dict[str, Any]] | None,
+) -> dict[str, int] | None:
+    if not records:
+        return None
+    in_toks = 0
+    out_toks = 0
+    cache_read = 0
+    cache_creation = 0
+    for rec in records:
+        if not isinstance(rec, dict) or rec.get("type") != "PLANNER_RESPONSE":
+            continue
+        in_toks += _safe_int(rec.get("input_tokens"))
+        out_toks += _safe_int(rec.get("output_tokens"))
+        cache_read += _safe_int(rec.get("cache_read_tokens") or rec.get("cache_read_input_tokens"))
+        cache_creation += _safe_int(
+            rec.get("cache_creation_tokens") or rec.get("cache_creation_input_tokens")
+        )
+    if in_toks > 0 or out_toks > 0 or cache_read > 0 or cache_creation > 0:
+        return {
+            "input_tokens": in_toks,
+            "output_tokens": out_toks,
+            "cache_read_input_tokens": cache_read,
+            "cache_creation_input_tokens": cache_creation,
+        }
+    return None
+
+
+def _extract_model_stats(records: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    stats: dict[str, dict[str, int]] = {}
+    for rec in records:
+        if not isinstance(rec, dict) or rec.get("type") != "PLANNER_RESPONSE":
+            continue
+        tok_in = _safe_int(rec.get("input_tokens"))
+        tok_out = _safe_int(rec.get("output_tokens"))
+        raw_model = rec.get("model")
+        if raw_model or tok_in > 0 or tok_out > 0:
+            model = str(raw_model or "unknown")
+            row = stats.setdefault(model, {"in": 0, "out": 0, "calls": 0})
+            row["calls"] += 1
+            row["in"] += tok_in
+            row["out"] += tok_out
+    return stats
+
+
 MEASURED = "measured"
 ESTIMATED = "estimated"
 
 
 def _resolve_agy_tokens(
-    trace_path: Path, turns: list[Turn] | None = None
+    trace_path: Path,
+    turns: list[Turn] | None = None,
+    records: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, int] | None, str | None]:
     """Token counts plus where they came from — the one ladder both reports use.
 
-    Only metrics.json is a measurement. Scraping the rendered TUI
-    text and counting characters are guesses; a guess that reaches a record
-    unmarked is read as fact by every consumer downstream. Returning the
-    provenance here is what keeps ``metrics.json`` and ``usage.json`` from
-    describing the same session differently.
+    metrics.json and per-step PLANNER_RESPONSE token fields are measurements.
+    Scraping the rendered TUI text and counting characters are guesses; a guess
+    that reaches a record unmarked is read as fact by every consumer downstream.
+    Returning the provenance here is what keeps ``metrics.json`` and
+    ``usage.json`` from describing the same session differently.
     """
     if tokens := _get_tokens_from_metrics(trace_path):
+        return tokens, MEASURED
+    if tokens := _extract_tokens_from_records(records):
         return tokens, MEASURED
     extracted = _extract_tokens_from_trace(trace_path)
     estimated = _estimate_tokens_from_turns(turns)
@@ -211,10 +297,15 @@ def _apply_tokens(report: dict, tokens: dict[str, int] | None, provenance: str |
     The usage half of the same decision ``parse`` makes, so the two reports of
     one session cannot describe it differently.
     """
+    resolved = tokens or _ZERO_TOKENS
     agg = report.get("aggregates")
     if isinstance(agg, dict):
-        for key, value in (tokens or _ZERO_TOKENS).items():
+        for key, value in resolved.items():
             agg[key] = value
+    totals = report.get("usage_totals")
+    if isinstance(totals, dict):
+        for key, value in resolved.items():
+            totals[key] = value
     kept = [f for f in report.get("flags", []) if f != FLAG_NO_TOKEN_TELEMETRY]
     report["flags"] = kept + _telemetry_flags(provenance)
 
@@ -254,15 +345,18 @@ class AgyParser:
             turns = traced
             used_trace = True
 
-        agg_tokens, provenance = _resolve_agy_tokens(trace_path, turns)
+        agg_tokens, provenance = _resolve_agy_tokens(
+            trace_path, turns, records=None if used_trace else lines
+        )
 
         flags: list[str] = ["trace-used"] if used_trace else []
         flags += _telemetry_flags(provenance)
         agg_usage = agg_tokens or _ZERO_TOKENS.copy()
+        model_stats = {} if used_trace else _extract_model_stats(lines)
 
         return ParsedTranscript(
             turns=turns,
-            model_stats={},
+            model_stats=model_stats,
             agg_usage=agg_usage,
             flags=flags,
         )
@@ -300,11 +394,60 @@ class AgyParser:
                 first_name = Path(p_list[0]).name
 
         report = empty_usage_report(first_name)
-        agg_tokens, provenance = _resolve_agy_tokens(trace_path, turns)
+        agg_tokens, provenance = _resolve_agy_tokens(trace_path, turns, records=lines)
         _apply_tokens(report, agg_tokens, provenance)
 
         agg = report["aggregates"]
         timeline = report["timeline"]
+        entry_types = report["entry_types_seen"]
+
+        for rec in lines:
+            if not isinstance(rec, dict):
+                continue
+            msg_type = rec.get("type")
+            if msg_type:
+                msg_type_str = str(msg_type)
+                entry_types[msg_type_str] = entry_types.get(msg_type_str, 0) + 1
+
+            if msg_type == "PLANNER_RESPONSE":
+                report["api_calls"] += 1
+                tool_calls = rec.get("tool_calls") or []
+                if isinstance(tool_calls, list):
+                    for tc in tool_calls:
+                        if not isinstance(tc, dict):
+                            continue
+                        name = tc.get("name", "")
+                        args = tc.get("args")
+                        if name in ("read_file", "view_file") and isinstance(args, dict):
+                            fp = _clean_arg_str(
+                                args.get("Path")
+                                or args.get("AbsolutePath")
+                                or args.get("TargetFile")
+                                or ""
+                            )
+                            if (
+                                fp.endswith("/SKILL.md")
+                                or fp.endswith("\\SKILL.md")
+                                or fp == "SKILL.md"
+                            ):
+                                skill_name = Path(fp.replace("\\", "/")).parent.name or "SKILL.md"
+                                agg["skill_loads"][skill_name] = (
+                                    agg["skill_loads"].get(skill_name, 0) + 1
+                                )
+                                agg["reference_reads"][fp] = agg["reference_reads"].get(fp, 0) + 1
+                            elif "/references/" in fp:
+                                agg["reference_reads"][fp] = agg["reference_reads"].get(fp, 0) + 1
+            elif (
+                msg_type == "GENERIC"
+                and rec.get("source") == "MODEL"
+                and rec.get("status") in ("DONE", "ERROR")
+            ):
+                agg["tool_results"] += 1
+                if rec.get("status") == "ERROR":
+                    agg["tool_errors"] += 1
+
+        if agg["tool_results"] > 0:
+            agg["tool_success_rate"] = round(1.0 - agg["tool_errors"] / agg["tool_results"], 4)
 
         for turn in turns:
             for tool_str in turn.tools:
@@ -393,9 +536,12 @@ class AgyParser:
                     turns.append(current)
 
                 thinking = rec.get("thinking", "")
-                if thinking:
+                if isinstance(thinking, str) and thinking:
                     secs = max(1, len(thinking) // 200)
                     current.thinking_secs = max(current.thinking_secs, secs)
+                    stripped_thinking = thinking.strip()
+                    if stripped_thinking:
+                        current.thinking.append(stripped_thinking)
 
                 tool_calls = rec.get("tool_calls", [])
                 if isinstance(tool_calls, list):
