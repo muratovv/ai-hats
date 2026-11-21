@@ -468,9 +468,7 @@ def test_hitl_positional_text_is_delivered_as_prompt_flag() -> None:
     """The top-level positional is a directory. A first turn that is not one
     rides `--prompt`, the flag v2 accepts."""
     provider = OpenCodeSurface()
-    argv = provider.get_cli_launch_args(
-        ["opencode", "--standalone", "do the task"], "", False
-    )
+    argv = provider.get_cli_launch_args(["opencode", "--standalone", "do the task"], "", False)
     assert argv == ["opencode", "--standalone", "--prompt", "do the task"]
 
 

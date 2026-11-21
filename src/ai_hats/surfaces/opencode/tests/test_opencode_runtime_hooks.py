@@ -154,7 +154,9 @@ def test_hooks_off_leaves_the_config_without_a_dispatcher(tmp_path: Path) -> Non
     )
 
     assert not [
-        e for e in plan.entries if e.target.name == "hooks.json" or "ai-hats-hooks" in e.target.parts
+        e
+        for e in plan.entries
+        if e.target.name == "hooks.json" or "ai-hats-hooks" in e.target.parts
     ]
     assert "plugin" not in _config(plan)
     assert "plugins" not in _config(plan)
