@@ -419,12 +419,12 @@ def test_the_rewrite_answers_in_the_key_the_surface_spoke_in(repo):
             ),
         },
     )
-    out = from_claude_decision(json.loads(res.stdout), spoken)["hookSpecificOutput"]
+    out = from_claude_decision(json.loads(res.stdout), spoken)
 
-    assert out["permissionDecision"] == "ask", out
-    assert "CommandLine" in out["updatedInput"], out["updatedInput"]
-    assert "command" not in out["updatedInput"], "invented a key the surface never sent"
-    assert out["updatedInput"]["CommandLine"].startswith("AI_HATS_CONSENT_TICKET=")
+    assert out["decision"] == "force_ask", out
+    assert "CommandLine" in out["overwrite"], out["overwrite"]
+    assert "command" not in out["overwrite"], "invented a key the surface never sent"
+    assert out["overwrite"]["CommandLine"].startswith("AI_HATS_CONSENT_TICKET=")
 
 
 def test_a_store_that_cannot_mint_refuses_and_records_why(tmp_path):

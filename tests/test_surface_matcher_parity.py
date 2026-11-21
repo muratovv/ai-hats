@@ -116,7 +116,14 @@ TERMINAL = {
 
 #: What each surface calls the tools an `Edit|Write|MultiEdit` matcher guards.
 FILE_MUTATION = {
-    "agy": ("Create", "write_to_file", "replace_file_content", "multi_replace_file_content"),
+    "agy": (
+        "Create",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_file",
+        "edit_file",
+    ),
     "claude": ("Edit", "Write", "MultiEdit"),
     "cline": ("write_to_file", "replace_in_file", "editor", "apply_patch"),
     "codex": ("apply_patch",),

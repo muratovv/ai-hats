@@ -17,10 +17,9 @@ from ai_hats.paths import PROJECT_CONFIG, gemini_md
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces import adapt
-from ai_hats.surfaces.agy.provider import AgySurface, agy_user_settings_json
+from ai_hats.surfaces.agy.provider import AgySurface
 from ai_hats.surfaces.plan import (
     CompositionPlan,
-    EscapeUndeclared,
     Executable,
     Hooks,
     LaunchFlags,
@@ -135,11 +134,13 @@ def test_a_sub_agent_plan_writes_no_context_and_hands_it_in_the_prompt_token(agy
 
     plan = _plan(asm, composition, root, RunMode.AUTOMATE)
 
-    assert plan.context is None and plan.launch.args == ()
+    assert plan.context is None
+    assert plan.launch.args == ("--add-dir", str(root / "rules"))
     assert not any(e.target.name == "GEMINI.md" for e in plan.entries)
     launched = AgySurface().automate_launch(
         plan, _flags(root, brief="# TASK\ndo it"), {}, layout=asm.layout
     )
+    assert "--add-dir" in launched.args and str(root / "rules") in launched.args
     assert launched.args[-2:-1] == ("-p",) and launched.args[-1].startswith(plan.prompt.text)
     assert launched.args[-1].endswith("# TASK\ndo it")
 
@@ -164,26 +165,18 @@ def test_two_roots_are_two_rules_dirs(agy_project, tmp_path):
     assert a.launch.args[1] != b.launch.args[1]
 
 
-def test_the_dispatcher_is_registered_in_the_persons_settings_outside_the_root(
-    agy_project, tmp_path
-):
+def test_hooks_stay_inside_session_root_with_no_user_settings_escape(agy_project, tmp_path):
     asm, composition = agy_project
     root = tmp_path / "sessions" / "s1"
 
     plan = _plan(asm, composition, root, RunMode.HITL)
 
-    [entry] = [e for e in plan.entries if e.kind is WriteKind.MERGE_JSON]
-    assert entry.target == agy_user_settings_json() and entry.escape
-    assert entry.target.is_relative_to(tmp_path / "home")
+    assert not any(e.escape for e in plan.entries)
+    assert not any(e.kind is WriteKind.MERGE_JSON for e in plan.entries)
+    assert any(e.target == root / "rules" / ".agents" / "hooks.json" for e in plan.entries)
     validate(plan)
-    stripped = dataclasses.replace(
-        plan,
-        entries=tuple(
-            dataclasses.replace(e, escape=False) if e is entry else e for e in plan.entries
-        ),
-    )
-    with pytest.raises(EscapeUndeclared):
-        validate(stripped)
+    apply(plan)
+    assert not (tmp_path / "home" / ".gemini" / "antigravity-cli" / "settings.json").exists()
 
 
 def test_hooks_off_registers_no_dispatcher_and_context_off_writes_no_rules(agy_project, tmp_path):
@@ -268,7 +261,8 @@ def test_the_maintainer_mirror_carries_the_worktree_gate(tmp_path: Path, monkeyp
         str(wt_skill_dir / "hooks" / "wt_gate.py") == h["command"] for h in data["PreToolUse"]
     )
     assert not (project / ".gemini" / "settings.json").exists(), "Clean-Root Invariant"
-    assert agy_user_settings_json().is_file(), "the dispatcher lives in the person's settings"
+    assert (root / "rules" / ".agents" / "hooks.json").is_file()
+    assert not (tmp_path / "home" / ".gemini" / "antigravity-cli" / "settings.json").exists()
 
 
 def test_a_sub_agent_plan_arms_the_hooks_the_dispatcher_fires(tmp_path: Path, monkeypatch) -> None:
@@ -323,12 +317,43 @@ def test_a_script_missing_from_the_skill_is_a_diagnostic_and_no_row(
 
     plan = _plan(asm, composition, root, RunMode.HITL)
 
-    [manifest] = [e for e in plan.entries if e.target.name == "hooks.json"]
+    [manifest] = [e for e in plan.entries if e.target == root / "hooks.json"]
     assert json.loads(manifest.content or "") == {}, (
         "no command may point at a file that is not there"
     )
     [notice] = [d.render() for d in diagnostics if "run_hook.sh" in d.render()]
     assert "skills::s" in notice and "will not run" in notice
+
+
+def test_session_rules_dir_carries_native_agy_15_hooks_json(agy_project, tmp_path):
+    from ai_hats.surfaces.agy.global_hook import DISPATCHER_COMMAND
+    from ai_hats.surfaces.hook_channel import surface_timeout
+
+    asm, composition = agy_project
+    root = tmp_path / "sessions" / "s1"
+
+    plan = _plan(asm, composition, root, RunMode.HITL)
+    apply(plan)
+
+    native = root / "rules" / ".agents" / "hooks.json"
+    assert native.is_file()
+    data = json.loads(native.read_text())
+    assert set(data["ai-hats"]) == {"PreToolUse", "PostToolUse"}
+    assert data["ai-hats"]["PreToolUse"][0]["matcher"] == "*"
+    assert data["ai-hats"]["PreToolUse"][0]["hooks"][0]["command"] == DISPATCHER_COMMAND
+    assert data["ai-hats"]["PreToolUse"][0]["hooks"][0]["timeout"] == int(surface_timeout())
+    assert data["ai-hats"]["PostToolUse"][0]["hooks"][0]["command"] == DISPATCHER_COMMAND
+    assert data["ai-hats"]["PostToolUse"][0]["hooks"][0]["timeout"] == int(surface_timeout())
+
+
+def test_hooks_on_with_context_off_still_passes_add_dir_for_session_hooks(agy_project, tmp_path):
+    asm, composition = agy_project
+    root = tmp_path / "sessions" / "s1"
+
+    plan = _plan(asm, composition, root, RunMode.HITL, SessionPolicy(context=False, hooks=True))
+
+    assert plan.context is None
+    assert plan.launch.args == ("--add-dir", str(root / "rules"))
 
 
 def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path: Path) -> None:
@@ -477,3 +502,7 @@ def test_agy_provider_detected_home_dirs() -> None:
     provider = AgySurface()
     assert ".gemini" in provider.detected_home_dirs()
     assert ".agy" in provider.detected_home_dirs()
+
+
+def test_supports_session_command_wrappers() -> None:
+    assert AgySurface().supports_session_command_wrappers() is True

@@ -1,17 +1,17 @@
-"""Global hook dispatcher wiring for AGY surface."""
+"""Session hook dispatcher wiring for the AGY surface."""
 
 from __future__ import annotations
 
-import dataclasses
+import json
 from pathlib import Path
 
-from ai_hats.materialization import MaterializationEntry, describe_merge_json
+from ai_hats.materialization import MaterializationEntry, describe_write_text
 
-MANAGED_DISPATCHER_TAG = "ai-hats:global-dispatcher"
-#: Registered user-globally, so it fires outside ai-hats sessions too — where
-#: nothing was composed and there is no gate to miss. Inside one, an interpreter
-#: it cannot run is a gate it cannot DELIVER, and the two were the same silent
-#: exit 0 until now; codex's equivalent guard has always refused and said why.
+from ..hook_channel import BINDABLE_EVENTS, surface_timeout
+
+#: Invoked by agy 1.5.13+ from ``<sc>/rules/.agents/hooks.json`` on every
+#: bindable tool event. Outside an ai-hats session there is no gate to deliver;
+#: inside one, an unusable interpreter refuses with exit 2 instead of failing open.
 DISPATCHER_COMMAND = (
     'sh -c \'if [ -z "$AI_HATS_SESSION_ID" ]; then exit 0; fi; '
     'if [ ! -x "$AI_HATS_PYTHON" ]; then printf "%s\\n" '
@@ -19,25 +19,27 @@ DISPATCHER_COMMAND = (
     'hooks cannot run; restart it" >&2; exit 2; fi; '
     'exec "$AI_HATS_PYTHON" -m ai_hats.surfaces.agy.hook_dispatcher "$@"\' sh'
 )
-DISPATCHER_EVENTS = ("PreToolUse", "PostToolUse", "Stop", "Notification", "PostInvocation")
 
 
-def desired_entry() -> dict:
-    """The one managed row every event carries — identical in every venv, so
-    two ai-hats installs never rewrite each other's."""
-    return {
-        "matcher": "*",
+def agy_session_hooks_document() -> dict:
+    """Native agy 1.5.13 ``hooks.json`` document for ``<sc>/rules/.agents/hooks.json``."""
+    handler = {
+        "type": "command",
         "command": DISPATCHER_COMMAND,
-        "_ai_hats_managed": MANAGED_DISPATCHER_TAG,
+        # agy defaults hook timeout to 30s; derive from surface_timeout() so the
+        # inner 60s chain deadline fires and reports before agy kills the process.
+        "timeout": int(surface_timeout()),
+    }
+    return {
+        "ai-hats": {
+            event: [{"matcher": "*", "hooks": [dict(handler)]}] for event in BINDABLE_EVENTS
+        }
     }
 
 
-def desired_hooks() -> dict:
-    """What ai-hats adds to the person's settings document, and nothing else."""
-    return {"hooks": {event: [desired_entry()] for event in DISPATCHER_EVENTS}}
-
-
-def plan_global_hook(settings_path: Path) -> MaterializationEntry:
-    """The registration as one entry outside the session root (ADR-0036 D2):
-    application merges the managed row into whatever the person's file holds."""
-    return dataclasses.replace(describe_merge_json(settings_path, desired_hooks()), escape=True)
+def plan_session_hooks_config(rules_dir: Path) -> MaterializationEntry:
+    """Register the dispatcher in the session's ``--add-dir`` customization root."""
+    return describe_write_text(
+        rules_dir / ".agents" / "hooks.json",
+        json.dumps(agy_session_hooks_document(), indent=2) + "\n",
+    )

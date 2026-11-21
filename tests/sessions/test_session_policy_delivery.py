@@ -73,15 +73,16 @@ def _automate(project: Path, surface: str, policy: SessionPolicy) -> dict:
     ).record
 
 
-# HITL: the role must leave the launch command, per surface's own delivery flag.
+# HITL: the role must leave the launch command, per surface's own context-only flag.
+# agy shares `--add-dir` between GEMINI.md (context) and .agents/hooks.json (hooks),
+# so its context-off and both-off boundaries are pinned separately below.
 _HITL_CONTEXT_FLAG = {
     "claude": "--system-prompt-file",
-    "agy": "--add-dir",
     "cline": "-s",
 }
 
 
-@pytest.mark.parametrize("surface", SURFACES)
+@pytest.mark.parametrize("surface", list(_HITL_CONTEXT_FLAG))
 def test_hitl_context_false_drops_the_role_flag(project: Path, surface: str):
     on = _hitl(project, surface, SessionPolicy())
     off = _hitl(project, surface, SessionPolicy(context=False))
@@ -103,6 +104,17 @@ def test_hitl_context_false_writes_no_gemini_md(project: Path):
 
     assert not any(Path(e["target"]).name == "GEMINI.md" for e in off["materialized"])
     assert off["prompt"] is None, "no context file, so the record names none"
+    assert "--add-dir" in off["launch"], (
+        "hooks=True still delivers .agents/hooks.json via --add-dir"
+    )
+
+
+def test_agy_drops_add_dir_when_context_and_hooks_are_both_off(project: Path):
+    both_off = _hitl(project, "agy", SessionPolicy(context=False, hooks=False))
+    auto_no_hooks = _automate(project, "agy", SessionPolicy(hooks=False))
+
+    assert "--add-dir" not in both_off["launch"]
+    assert "--add-dir" not in auto_no_hooks["launch"]
 
 
 @pytest.mark.parametrize("surface", ["agy", "cline"])

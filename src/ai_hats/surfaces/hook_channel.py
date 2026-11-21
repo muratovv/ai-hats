@@ -135,10 +135,10 @@ class SurfaceProfile:
     #: on `PermissionRequest`, and the reply there has no slot for advice.
     speaks_on: Mapping[str, Dialect] = field(default_factory=dict)
     #: The status a refusal ai-hats IMPOSED exits with. Zero on a surface that
-    #: acts on the document alone; codex reads 2 as its refusal, agy 1.
+    #: acts on the document alone; codex reads 2 as its refusal.
     imposed_status: int = 0
     #: Whether a refusal a HOOK uttered carries the child's own exit code out.
-    #: True on the one surface whose protocol IS the status (agy).
+    #: False on surfaces whose verdict travels in stdout JSON alone.
     forwards_hook_status: bool = False
 
     def matcher_names(self, native_tool: str) -> tuple[str, ...]:
@@ -411,12 +411,12 @@ def surface_timeout(environ: Mapping[str, str] | None = None) -> float:
     dispatcher and the hook at the same 60 seconds, which made the dispatcher's
     every timeout branch unreachable and left a killed chain with no verdict.
 
-    Read by the two surfaces that impose an outer bound at all: codex writes it
-    into its TOML, and opencode is handed it through
-    :data:`ENV_HOOK_SURFACE_TIMEOUT_MS` because its plugin is copied verbatim.
-    agy's settings entry and cline's ``--hooks-dir`` shim carry no timeout
-    field, so their dispatcher is bounded only from the inside — which is the
-    safe direction: the chain's own deadline always leaves it alive to answer.
+    Read by surfaces that impose an outer bound on their hook runner: codex
+    writes it into its TOML, agy/grok/kimi write it into their hook configs, and
+    opencode receives it through :data:`ENV_HOOK_SURFACE_TIMEOUT_MS` because its
+    plugin is copied verbatim. cline's ``--hooks-dir`` shim carries no timeout
+    field, so its dispatcher is bounded only from the inside — which is the safe
+    direction: the chain's own deadline always leaves it alive to answer.
     """  # comment-length: allow — which surfaces impose an outer bound is the contract
     return resolve_hook_timeout(environ) + SURFACE_TIMEOUT_MARGIN_S
 

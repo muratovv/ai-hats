@@ -87,6 +87,8 @@
   "initial_prompt": null,
   "launch": [
     "agy",
+    "--add-dir",
+    "<cache>/sessions/dry-run/rules",
     "--output-format",
     "json",
     "-p",
@@ -122,18 +124,25 @@
       "target": "<cache>/sessions/dry-run/rules/.agents/skills/s/SKILL.md"
     },
     {
-      "digest": "5b9ec6d1572b5e2ec71e976d9c0665efe1de662c5fd8ff8b3534344364e29f23",
-      "kind": "merge_json",
-      "size": 2381,
-      "source": null,
-      "target": "<home>/.gemini/antigravity-cli/settings.json"
-    },
-    {
       "digest": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
       "kind": "write_text",
       "size": 3,
       "source": null,
       "target": "<cache>/sessions/dry-run/hooks.json"
+    },
+    {
+      "digest": null,
+      "kind": "mkdir",
+      "size": null,
+      "source": null,
+      "target": "<cache>/sessions/dry-run/rules/.agents"
+    },
+    {
+      "digest": "d62ebb8f6b4eda34001ac60e9968d0daa812e5e18c0644aa21a4d460f287ca39",
+      "kind": "write_text",
+      "size": 1083,
+      "source": null,
+      "target": "<cache>/sessions/dry-run/rules/.agents/hooks.json"
     }
   ],
   "notes": [],

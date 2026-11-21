@@ -68,11 +68,11 @@ def test_a_reclaimed_cache_dir_refuses_rather_than_passing_the_call(
     monkeypatch.setenv("AI_HATS_SESSION_CACHE_DIR", str(cache_dir))
     monkeypatch.delenv("AI_HATS_GATE_BROKEN_ACK", raising=False)
 
-    dispatch_hook("PreToolUse")
-    spoken = _said(capsys)["hookSpecificOutput"]
-    assert spoken["permissionDecision"] == "deny"
-    assert "no hooks manifest at" in spoken["permissionDecisionReason"]
-    assert "AI_HATS_GATE_BROKEN_ACK" in spoken["permissionDecisionReason"]
+    assert dispatch_hook("PreToolUse") == 0
+    spoken = _said(capsys)
+    assert spoken["decision"] == "deny"
+    assert "no hooks manifest at" in spoken["reason"]
+    assert "AI_HATS_GATE_BROKEN_ACK" in spoken["reason"]
 
 
 def test_the_hatch_lets_a_human_past_the_reclaimed_dir(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -140,8 +140,8 @@ def test_a_gone_session_manifest_holds_the_users_hooks_back_too(
     _in_session(monkeypatch, "sid-gone", tmp_path / "project")
     monkeypatch.setenv("AI_HATS_SESSION_CACHE_DIR", str(tmp_path / "reclaimed"))
 
-    dispatch_hook("PreToolUse", tool_name="Edit")
-    assert _said(capsys)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert dispatch_hook("PreToolUse", tool_name="Edit") == 0
+    assert _said(capsys)["decision"] == "deny"
     assert not marker_file.exists(), "a user hook ran for a call that was refused"
 
 
@@ -157,10 +157,10 @@ def test_dispatcher_without_the_pin_refuses_instead_of_exiting_quietly(
     monkeypatch.delenv("AI_HATS_SESSION_CACHE_DIR", raising=False)
     monkeypatch.delenv("AI_HATS_GATE_BROKEN_ACK", raising=False)
 
-    dispatch_hook("PreToolUse", tool_name="Edit")
-    spoken = _said(capsys)["hookSpecificOutput"]
-    assert spoken["permissionDecision"] == "deny"
-    assert "AI_HATS_SESSION_CACHE_DIR unset" in spoken["permissionDecisionReason"]
+    assert dispatch_hook("PreToolUse", tool_name="Edit") == 0
+    spoken = _said(capsys)
+    assert spoken["decision"] == "deny"
+    assert "AI_HATS_SESSION_CACHE_DIR unset" in spoken["reason"]
 
 
 @pytest.mark.parametrize("raw", ["", "   ", "abc", "0", "-5", "nonsense60"])
@@ -281,20 +281,16 @@ def test_a_rewritten_input_leaves_in_the_key_agy_speaks(
     )
     _seen, script = _recording_hook(tmp_path, answers=answer)
     _manifest(cache_dir, script, "Bash")
-    dispatch_hook("PreToolUse", stdin_data=_agy_payload())
+    assert dispatch_hook("PreToolUse", stdin_data=_agy_payload()) == 0
 
     said = json.loads(capsys.readouterr().out)
-    assert said["hookSpecificOutput"]["updatedInput"] == {"CommandLine": ticket}
+    assert said["decision"] == "force_ask"
+    assert said["overwrite"] == {"CommandLine": ticket}
+    assert "hookSpecificOutput" not in said
 
 
 class TestArrivalsNothingComposedCanBindTo:
-    """agy's global hook registers five events; only two are bindable.
-
-    The other three fell through to ``PreToolUse``, and a payload with no tool
-    in it makes ``matches()`` run every row — so a notification put the whole
-    gate chain through its paces. Codex has carried the guard this mirrors since
-    its own dispatcher was written.
-    """
+    """Only PreToolUse and PostToolUse are bindable; unbindable arrivals stay no-ops."""
 
     @pytest.mark.parametrize("arrival", ["Stop", "Notification", "PostInvocation"])
     def test_the_composed_chain_stays_out_of_it(
@@ -308,11 +304,11 @@ class TestArrivalsNothingComposedCanBindTo:
         assert not seen.exists(), f"{arrival} ran the whole PreToolUse gate chain"
 
     @pytest.mark.parametrize("arrival", ["Stop", "Notification", "PostInvocation"])
-    def test_the_users_own_hook_for_that_arrival_still_runs(
+    def test_user_hooks_file_is_not_re_executed_on_unbindable_arrivals(
         self, tmp_path: Path, monkeypatch, arrival: str
     ) -> None:
-        """Collapsing the arrival also made ``_user_hooks`` read the PreToolUse
-        row for it, so the user's own Stop hook stopped running at all."""
+        """agy 1.5.13 loads ~/.gemini/config/hooks.json natively; re-running it here
+        would fire every user hook twice."""
         home = tmp_path / "home"
         (home / ".gemini" / "config").mkdir(parents=True)
         user_marker = tmp_path / "user_ran.txt"
@@ -328,7 +324,7 @@ class TestArrivalsNothingComposedCanBindTo:
         _manifest(cache_dir, script, "Bash")
 
         assert dispatch_hook(arrival, stdin_data=_agy_payload()) == 0
-        assert user_marker.read_text().strip() == "USER"
+        assert not user_marker.exists(), "dispatcher re-ran ~/.gemini/config/hooks.json"
         assert not seen.exists(), "the composed chain ran on an unbindable arrival"
 
 
@@ -349,3 +345,150 @@ def test_the_hook_is_told_which_event_it_is_answering(tmp_path: Path, monkeypatc
     dispatch_hook("PreToolUse", stdin_data=native)
 
     assert json.loads(seen.read_text())["hook_event_name"] == "PreToolUse"
+
+
+def test_camelcase_hook_event_name_dispatches_without_argv(tmp_path: Path, monkeypatch) -> None:
+    """agy 1.5.13 passes ``hookEventName`` on stdin and nothing on argv."""
+    cache_dir = _session(tmp_path, monkeypatch, "sid-camel")
+    seen, script = _recording_hook(tmp_path)
+    _manifest(cache_dir, script, "Edit|Write|MultiEdit")
+    native = json.dumps(
+        {
+            "hookEventName": "PreToolUse",
+            "toolCall": {"name": "write_file", "args": {"Path": "/repo/a.py", "Content": "hi"}},
+        }
+    )
+
+    assert dispatch_hook(None, stdin_data=native) == 0
+    handed = json.loads(seen.read_text())
+    assert handed["hook_event_name"] == "PreToolUse"
+    assert handed["tool_name"] == "Edit"
+    assert handed["tool_input"]["file_path"] == "/repo/a.py"
+
+
+def test_post_tool_use_allow_with_nudge_emits_no_pretool_fields(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """agy 1.5.13 PostToolHookResult rejects unknown fields; ALLOW stays quiet."""
+    cache_dir = _session(tmp_path, monkeypatch, "sid-post")
+    nudge = json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PostToolUse",
+                "additionalContext": "lint advisory",
+            }
+        }
+    )
+    _seen, script = _recording_hook(tmp_path, answers=nudge)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "hooks.json").write_text(
+        json.dumps({"PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "command": str(script)}]})
+    )
+    native = json.dumps(
+        {
+            "hookEventName": "PostToolUse",
+            "toolCall": {"name": "edit_file", "args": {"Path": "/repo/a.py"}},
+        }
+    )
+
+    assert dispatch_hook(None, stdin_data=native) == 0
+    assert _said(capsys) == {}
+
+
+def test_profile_dialect_matches_measured_agy_15_capabilities() -> None:
+    from ai_hats.surfaces.agy.profile import PROFILE
+
+    assert PROFILE.speaks.can_ask is True
+    assert PROFILE.speaks.can_ask_with_ticket is True
+    assert PROFILE.speaks.can_deny_after is False
+    assert PROFILE.speaks.can_carry_nudges is False
+    assert PROFILE.imposed_status == 0
+    assert PROFILE.forwards_hook_status is False
+
+
+def test_pretool_allow_with_nudge_is_dropped_by_dialect(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """agy 1.5.13 PreToolUse allow does not forward reason to the model; dialect drops nudges."""
+    cache_dir = _session(tmp_path, monkeypatch, "sid-pre-nudge")
+    nudge = json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": "prefer Read over cat",
+            }
+        }
+    )
+    _seen, script = _recording_hook(tmp_path, answers=nudge)
+    _manifest(cache_dir, script, "Bash")
+
+    assert dispatch_hook(None, stdin_data=_agy_payload()) == 0
+    assert _said(capsys) == {}
+
+
+def test_post_tool_use_deny_emits_empty_protojson_and_relays_stderr(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """PostToolHookResult rejects decision fields; emit {} and log refusal on stderr."""
+    cache_dir = _session(tmp_path, monkeypatch, "sid-post-deny")
+    refusal = json.dumps({"decision": "block", "reason": "post check failed"})
+    _seen, script = _recording_hook(tmp_path, answers=refusal)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "hooks.json").write_text(
+        json.dumps({"PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "command": str(script)}]})
+    )
+    native = json.dumps(
+        {
+            "hookEventName": "PostToolUse",
+            "toolCall": {"name": "edit_file", "args": {"Path": "/repo/a.py"}},
+        }
+    )
+
+    assert dispatch_hook(None, stdin_data=native) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {}
+    assert "post check failed" in captured.err
+
+
+def test_dispatcher_does_not_re_execute_native_user_hooks_json(tmp_path: Path, monkeypatch) -> None:
+    """agy 1.5.13 loads ~/.gemini/config/hooks.json natively alongside .agents/hooks.json;
+    re-running it from the dispatcher would double-fire every user hook."""
+    home = tmp_path / "home"
+    (home / ".gemini" / "config").mkdir(parents=True)
+    ledger = tmp_path / "user_ledger.txt"
+    pre_hook = tmp_path / "pre.sh"
+    pre_hook.write_text(f"#!/bin/sh\necho pre >> '{ledger}'\n")
+    pre_hook.chmod(0o755)
+    (home / ".gemini" / "config" / "hooks.json").write_text(
+        json.dumps(
+            {
+                "custom": {
+                    "enabled": True,
+                    "PreToolUse": [
+                        {
+                            "matcher": "run_command",
+                            "hooks": [{"type": "command", "command": str(pre_hook)}],
+                        }
+                    ],
+                }
+            }
+        )
+    )
+    monkeypatch.setenv("HOME", str(home))
+    cache_dir = _session(tmp_path, monkeypatch, "sid-no-double-user")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "hooks.json").write_text(json.dumps({}))
+
+    assert (
+        dispatch_hook(
+            None,
+            stdin_data=json.dumps(
+                {
+                    "hookEventName": "PreToolUse",
+                    "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}},
+                }
+            ),
+        )
+        == 0
+    )
+    assert not ledger.exists()

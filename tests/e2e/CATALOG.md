@@ -166,7 +166,7 @@ as a claim to check, not as evidence.
   sh -c '... "$AI_HATS_PYTHON" -m ai_hats.surfaces.agy.hook_dispatcher "$@"' sh PreToolUse Edit
   ```
 
-- **expect** — the hook is killed at its budget and the dispatcher returns 1 (BROKE per ADR-0020 D2), naming the hook on stderr
+- **expect** — the hook is killed at its budget and the dispatcher exits 0 with a JSON deny verdict naming the hook and AI_HATS_HOOK_TIMEOUT_S (plus stderr), because agy 1.5.13 discards stdout on non-zero exit
 - **why** — the dispatcher runs on EVERY tool call, so an unbounded hook wedges the whole session — one typo in a gate script and no tool ever returns
 
 ## `test_agy_headless_hook_execution.py`
@@ -209,7 +209,7 @@ as a claim to check, not as evidence.
   ai-hats agent assistant --task "Edit a file"
   ```
 
-- **expect** — the dispatcher names the vanished manifest on stderr and still exits 0, and the user's own ~/.gemini/config/hooks.json hooks keep firing
+- **expect** — the dispatcher refuses with a JSON deny naming the vanished manifest and AI_HATS_GATE_BROKEN_ACK (exiting 0 so agy 1.5.13 preserves stdout), while leaving ~/.gemini/config/hooks.json to agy's native hook loader
 - **why** — a reclaimed cache dir otherwise reads as "no hooks configured" and every guard goes quiet
 
 ## `test_agy_provider_discovery.py`

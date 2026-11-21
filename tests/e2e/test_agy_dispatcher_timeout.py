@@ -3,8 +3,9 @@
 flow:   an agy tool call whose PreToolUse hook hangs instead of answering
 cmds:
     sh -c '... "$AI_HATS_PYTHON" -m ai_hats.surfaces.agy.hook_dispatcher "$@"' sh PreToolUse Edit
-expect: the hook is killed at its budget and the dispatcher returns 1 (BROKE per
-        ADR-0020 D2), naming the hook on stderr
+expect: the hook is killed at its budget and the dispatcher exits 0 with a JSON
+        deny verdict naming the hook and AI_HATS_HOOK_TIMEOUT_S (plus stderr),
+        because agy 1.5.13 discards stdout on non-zero exit
 why:    the dispatcher runs on EVERY tool call, so an unbounded hook wedges the
         whole session — one typo in a gate script and no tool ever returns
 """
@@ -60,9 +61,9 @@ def test_hanging_hook_is_killed_and_reported_broke(hanging_hook) -> None:
     """Without a bound this call never returns — pytest's own timeout is what
     ends the test, which is exactly what an agent's tool call experiences.
 
-    Exit 1 is the D2 verdict for a timeout: the hook was killed before it could
-    form one, so it broke rather than refused. The stderr assertion is what
-    keeps this test honest — any crash also exits 1.
+    On agy 1.5.13 the dispatcher exits 0 and reports the broken hook as a JSON
+    deny naming the hook and AI_HATS_HOOK_TIMEOUT_S, because agy discards stdout
+    on non-zero exit. The stderr assertion keeps this test honest too.
     """
     project, env = hanging_hook
 
@@ -77,9 +78,14 @@ def test_hanging_hook_is_killed_and_reported_broke(hanging_hook) -> None:
     )
     elapsed = time.monotonic() - started
 
-    assert proc.returncode == 1, (
-        f"expected 1 (BROKE), got {proc.returncode}; stderr:\n{proc.stderr[-300:]}"
+    assert proc.returncode == 0, (
+        f"agy 1.5.13 discards stdout on non-zero exit; got {proc.returncode}; "
+        f"stderr:\n{proc.stderr[-300:]}"
     )
+    spoken = json.loads(proc.stdout)
+    assert spoken["decision"] == "deny", proc.stdout
+    assert "timed out" in spoken["reason"] and "hangs.sh" in spoken["reason"], proc.stdout
+    assert "AI_HATS_HOOK_TIMEOUT_S" in spoken["reason"], proc.stdout
     assert "timed out" in proc.stderr and "hangs.sh" in proc.stderr, (
         f"a killed hook must name itself and the budget: {proc.stderr[-300:]}"
     )
