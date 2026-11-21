@@ -89,12 +89,12 @@ artifacts are written to a per-session dir **outside the project**:
 `<cache_root>/sessions/<sid>/`, then handed to the surface by flag (`<cache>` in
 the table below is that dir):
 
-| Surface    | Context                                       | Skills                          | Hooks                                         |
-| ---------- | --------------------------------------------- | ------------------------------- | --------------------------------------------- |
-| **claude** | `--system-prompt-file <cache>/prompt.md`      | `--plugin-dir <cache>/plugin`   | `--settings <cache>/settings.json` (additive) |
-| **agy**    | `--add-dir <cache>/rules` (`rules/GEMINI.md`) | `<cache>/rules/.agents/skills/` | `<cache>/hooks.json` + global dispatcher      |
-| **cline**  | `--config <cache>`                            | `<cache>/skills`                | `<cache>`                                     |
-| **kimi**   | `<cache>/kimi-home/AGENTS.md`                 | `--skills-dir <cache>/skills`   | `<cache>/kimi-home/config.toml` (`[[hooks]]`) |
+| Surface    | Context                                       | Skills                          | Hooks                                                     |
+| ---------- | --------------------------------------------- | ------------------------------- | --------------------------------------------------------- |
+| **claude** | `--system-prompt-file <cache>/prompt.md`      | `--plugin-dir <cache>/plugin`   | `--settings <cache>/settings.json` (additive)             |
+| **agy**    | `--add-dir <cache>/rules` (`rules/GEMINI.md`) | `<cache>/rules/.agents/skills/` | `<cache>/hooks.json` + `<cache>/rules/.agents/hooks.json` |
+| **cline**  | `--config <cache>`                            | `<cache>/skills`                | `<cache>`                                                 |
+| **kimi**   | `<cache>/kimi-home/AGENTS.md`                 | `--skills-dir <cache>/skills`   | `<cache>/kimi-home/config.toml` (`[[hooks]]`)             |
 
 **The cache is not in the workspace**. `<cache_root>` resolves to
 `$AI_HATS_CACHE_HOME` → `$XDG_CACHE_HOME/ai-hats` → `~/.cache/ai-hats`, plus a
@@ -351,12 +351,12 @@ Some operations write shared state. The framework asks before they run:
    the session it was given in: a sub-agent is a different session and the launch
    blanks the flag for it (`constants.BYPASS_FLAGS_NOT_INHERITED`).
 
-**Surface asymmetry.** The guard is a runtime hook, so it reaches only a
-surface with a hook channel — claude, codex, cline, kimi and opencode each wire
-the composition's runtime-hook rows into their session tree from the plan
-(`Surface.plan`); agy has no PreToolUse equivalent, so an agy session gets the
-rule + the git pre-push hook only, and the `gh pr merge` deterministic block is
-not there. On kimi the rows land in a per-session `KIMI_CODE_HOME`
+**Surface asymmetry.** The guard is a runtime hook, so it reaches every
+surface with a hook channel — claude, agy, codex, cline, grok, kimi and opencode
+each wire the composition's runtime-hook rows into their session tree from the
+plan (`Surface.plan`). On agy, `<cache>/rules/.agents/hooks.json` (exposed via
+`--add-dir <cache>/rules`) invokes the session dispatcher against
+`<cache>/hooks.json` on `PreToolUse` and `PostToolUse`. On kimi the rows land in a per-session `KIMI_CODE_HOME`
 (`<cache>/kimi-home/config.toml`), because kimi reads hooks from its global
 config only — the session home snapshots that config, symlinks credentials
 back, and also carries the session's `AGENTS.md` (kimi injects

@@ -15,7 +15,7 @@ different thing entirely: it pins the install channel.
 | Harness    | Hook verdicts beyond a plain refusal | Session log → audit | Sub-agents        | Consent wrappers | Readiness probe |
 | ---------- | ------------------------------------ | ------------------- | ----------------- | ---------------- | --------------- |
 | `claude`   | ask · cancel-after · nudge           | parsed              | native SDK engine | yes              | auth            |
-| `agy`      | ask · cancel-after · nudge           | parsed              | subprocess        | **no**           | **none**        |
+| `agy`      | ask                                  | parsed              | subprocess        | yes              | **none**        |
 | `cline`    | nudge only                           | parsed              | subprocess        | yes              | **none**        |
 | `codex`    | cancel-after · nudge                 | **trace-log only**  | subprocess        | yes              | CLI             |
 | `grok`     | ask · nudge                          | parsed              | subprocess        | yes              | auth · CLI      |
@@ -49,7 +49,15 @@ undo a call after the fact, but it still cannot ask first. On `kimi` a gate can
 ask before the call, while `PostToolUse` is observation-only: what a gate says
 about a call that already ran reaches the gate log, not the model. On `grok` a
 gate can ask and can nudge, including about a call that already ran, and cannot
-cancel that call: a late refusal is said as a nudge.
+cancel that call: a late refusal is said as a nudge. On `agy` a gate can ask
+with `force_ask` (bypassing cached allow-rules) and rewrite inputs before the
+call, while `PostToolUse` accepts `{}` only and `PreToolUse` `allow` does not
+forward `reason` to the model. Session hooks and skills travel via
+`--add-dir <cache>/rules` (`.agents/hooks.json`, no user-global settings
+escape); because `agy` sorts `workspacePaths` lexicographically and picks the
+first entry as its default shell cwd, `<cache>/rules` precedes the checkout on
+bare commands (Automate prompts carry `# WORKING_DIRECTORY`, and the hook
+adapter restores the real workspace `cwd` for guards).
 
 **Session log → audit.** `parsed` means the harness writes a structured session
 log and ships a `TranscriptParser` for it, so `audit.md` and `usage.json` are
