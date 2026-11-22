@@ -2689,7 +2689,7 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  node <session>/opencode/plugin/ai-hats-hooks.mjs   # via a stand-in host
+  node <session>/opencode/plugin/ai-hats-hooks/index.mjs   # via a stand-in host
   ```
 
 - **expect** — a `permissionDecision` refusal throws the call out, a nudge reaches the console with its author, a vanished manifest refuses while naming the hatch, and that hatch lets a human past

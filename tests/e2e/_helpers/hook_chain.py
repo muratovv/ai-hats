@@ -531,16 +531,20 @@ def run_codex_dispatch(
 #: puts one tool call through it. Only the host is faked — the plugin, its
 #: decision to spawn, and the dispatcher behind it are the real ones.
 _OPENCODE_HOST = """
-import { AiHatsHooksPlugin } from "%(plugin)s";
+import plugin from "%(plugin)s";
 
-const hooks = await AiHatsHooksPlugin({ client: {} });
-const before = hooks["tool.execute.before"];
-const after = hooks["tool.execute.after"];
-const handler = %(event)s === "PostToolUse" ? after : before;
+let handler = null;
+await plugin.setup({
+  tool: {
+    hook: async (name, fn) => {
+      if (name === "execute.before") handler = fn;
+    },
+  },
+});
 const out = { registered: Boolean(handler), threw: false, message: "" };
 if (handler) {
   try {
-    await handler({ tool: %(tool)s }, { args: %(args)s });
+    await handler({ tool: %(tool)s, input: %(args)s });
   } catch (err) {
     out.threw = true;
     out.message = String((err && err.message) || err);
@@ -570,9 +574,11 @@ def run_opencode_dispatch(
     Returns the host's view — whether hooks were registered, whether the call
     was thrown out, and with what — plus whatever the plugin put on the console.
     """
-    from ai_hats.surfaces.opencode.runtime_hooks import PLUGIN_ASSET
+    from ai_hats.surfaces.opencode.runtime_hooks import PLUGIN_ASSET, PLUGIN_DIR
 
-    plugin = Path(env["AI_HATS_SESSION_CACHE_DIR"]) / "opencode" / "plugin" / PLUGIN_ASSET
+    plugin = (
+        Path(env["AI_HATS_SESSION_CACHE_DIR"]) / "opencode" / "plugin" / PLUGIN_DIR / PLUGIN_ASSET
+    )
     harness = project / "_opencode_host.mjs"
     harness.write_text(
         _OPENCODE_HOST

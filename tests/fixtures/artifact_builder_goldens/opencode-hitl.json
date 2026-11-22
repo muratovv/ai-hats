@@ -65,8 +65,7 @@
   "initial_prompt": null,
   "launch": [
     "opencode",
-    "--agent",
-    "ai-hats"
+    "--standalone"
   ],
   "materialized": [
     {
@@ -105,11 +104,11 @@
       "target": "<cache>/sessions/dry-run/opencode/hooks.json"
     },
     {
-      "digest": "43e36797c77e43bd9a79625a6314d948533e6c9ff48eb92ae7f84cabfee2bf90",
+      "digest": "32d8b21acb0311f83e3e11916b8666b83db26ef5c1b9488e02e6a98ac730fefd",
       "kind": "write_text",
-      "size": 8567,
+      "size": 3680,
       "source": null,
-      "target": "<cache>/sessions/dry-run/opencode/plugin/ai-hats-hooks.mjs"
+      "target": "<cache>/sessions/dry-run/opencode/plugin/ai-hats-hooks/index.mjs"
     },
     {
       "digest": "<path-embedding bytes>",
