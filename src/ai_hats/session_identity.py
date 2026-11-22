@@ -132,6 +132,8 @@ class SessionIdentity:
     #: that a stdlib hook could only copy, and a copy drifts.
     session_cache_dir: str = ""
     dsl: str = ""  # empty is the reference path; a bare name is also an expression
+    #: Where the session was launched (worktree or subdir), separate from ``project_dir``.
+    launch_cwd: str = ""
 
     def to_env(self) -> dict[str, str]:
         """The envelope plus its scalar projections — one writer, so no drift."""
@@ -147,6 +149,7 @@ class SessionIdentity:
                     "skills_root": self.skills_root,
                     "session_cache_dir": self.session_cache_dir,
                     "dsl": self.dsl,
+                    "launch_cwd": self.launch_cwd,
                 },
                 separators=(",", ":"),
                 sort_keys=True,
@@ -202,6 +205,7 @@ class SessionIdentity:
                 skills_root=str(data.get("skills_root", "")),
                 session_cache_dir=str(data.get("session_cache_dir", "")),
                 dsl=str(data.get("dsl", "")),
+                launch_cwd=str(data.get("launch_cwd", "")),
             )
         except SessionIdentityError:
             raise

@@ -72,6 +72,12 @@ def test_native_name_is_spoken_as_the_matcher_vocabulary():
     assert calls[0].payload["tool_input"] == {"command": "echo hi"}
 
 
+def test_the_native_event_reaches_the_hook_whole():
+    raw = json.loads(_payload(permissionMode="bypassPermissions", sessionId="s1"))
+    calls = to_claude_hook_calls(raw, "PreToolUse")
+    assert calls[0].payload["native"] is raw
+
+
 def test_snake_case_alias_is_accepted():
     raw = {
         "tool_name": "write",

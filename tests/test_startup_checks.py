@@ -101,3 +101,89 @@ def test_a_passing_row_launches_silently(tmp_path):
     skill = _skill(tmp_path)
 
     assert _run(tmp_path, skill, _row(skill)) == []
+
+
+def test_candidate_startup_uses_the_handed_plan_without_recomposing(tmp_path):
+    """A -re session launched from a worktree carries a role name main does not know.
+    Passing the already-built plan skips armed_plan re-composition."""
+    import dataclasses
+
+    from ai_hats.session_identity import SessionIdentity
+    from tests._plan_helpers import composition_with
+
+    plan = dataclasses.replace(composition_with("worktree-only-skill"), dsl="re")
+    identity = SessionIdentity(
+        id="sid-wt",
+        role="worktree-only-skill",
+        provider="grok",
+        project_dir=tmp_path,
+        session_dir=tmp_path / "session",
+        skills_root=str(tmp_path / "cache" / "skills"),
+        dsl="re",
+    )
+
+    assert (
+        run_startup_checks(
+            tmp_path,
+            session_dir=tmp_path / "session",
+            identity=identity,
+            plan=plan,
+        )
+        == []
+    )
+
+
+def test_candidate_startup_refuses_when_handed_plan_carries_a_refusing_gate(tmp_path):
+    """Handing the plan skips re-composition without disarming startup gates in it."""
+    import dataclasses
+
+    from ai_hats.session_identity import SessionIdentity
+    from ai_hats.surfaces.plan import Executable, ExternalHook, Hooks, OnError
+    from tests._plan_helpers import composition_with, skill_of
+
+    skill_dir = tmp_path / "library" / "skills" / "gate-skill"
+    skill_dir.mkdir(parents=True)
+    script = skill_dir / "startup.sh"
+    script.write_text("#!/usr/bin/env bash\necho 'stop' >&2\nexit 2\n")
+    script.chmod(0o755)
+
+    mirror_root = tmp_path / "cache" / "skills"
+    mirrored = mirror_root / "gate-skill" / "startup.sh"
+    mirrored.parent.mkdir(parents=True)
+    mirrored.write_text(script.read_text())
+    mirrored.chmod(0o755)
+
+    skill = skill_of(skill_dir)
+    hook = ExternalHook(
+        app=AI_HATS_APP,
+        object=None,
+        at=STARTUP_POINT,
+        run=Executable(path=script.resolve(), content_digest="sha256:abc"),
+        on_error=OnError.REFUSE,
+        declared_by="worktree-only-skill",
+    )
+    plan = dataclasses.replace(
+        composition_with("worktree-only-skill", skills=(skill,)),
+        dsl="re",
+        hooks=Hooks(runtime=(), external=(hook,)),
+    )
+    identity = SessionIdentity(
+        id="sid-wt",
+        role="worktree-only-skill",
+        provider="grok",
+        project_dir=tmp_path,
+        session_dir=tmp_path / "session",
+        skills_root=str(mirror_root),
+        dsl="re",
+    )
+
+    with pytest.raises(SystemExit) as caught:
+        run_startup_checks(
+            tmp_path,
+            session_dir=tmp_path / "session",
+            identity=identity,
+            plan=plan,
+        )
+
+    assert caught.value.code != 0
+    assert caught.value.code != 130

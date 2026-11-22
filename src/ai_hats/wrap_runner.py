@@ -831,6 +831,7 @@ class WrapRunner:
                 identity=SessionIdentity.from_env(env_map),
                 extra_env=env_map,
                 compose=startup_compose(payload),
+                plan=payload.plan,
             )
         )
 

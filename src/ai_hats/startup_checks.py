@@ -24,6 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover — typing only
     from ai_hats_core import CompositionResult, ResolvedCheck
 
     from .session_identity import SessionIdentity
+    from .surfaces import CompositionPlan
 
 #: Exit code for a launch a startup gate refused. Deliberately none of the codes
 #: already spoken for: 1 is any generic failure, 2 is click's UsageError (a
@@ -39,11 +40,12 @@ def run_startup_checks(
     identity: SessionIdentity | None = None,
     extra_env: Mapping[str, str] | None = None,
     compose: Callable[[Path], CompositionResult | None] | None = None,
+    plan: CompositionPlan | None = None,
 ) -> list[StartupNotice]:
     """Run every row bound to ``ai-hats:startup``; return the notices to surface.
 
     Never returns on a refusal — it terminates through
-    :func:`~ai_hats.startup_notices.show_fatal_notice_and_exit`, so the caller
+    :func:`~ai-hats.startup_notices.show_fatal_notice_and_exit`, so the caller
     cannot accidentally launch past one.
 
     ``extra_env`` is the session's own environment delta, and passing it is not
@@ -60,7 +62,7 @@ def run_startup_checks(
 
     try:
         checks = resolve_checks_at(
-            project_dir, AI_HATS_APP, STARTUP_POINT, identity=identity, compose=compose
+            project_dir, AI_HATS_APP, STARTUP_POINT, identity=identity, compose=compose, plan=plan
         )
     except CheckResolutionError as exc:
         # Resolution failing is not "nothing is declared": a row may exist and be

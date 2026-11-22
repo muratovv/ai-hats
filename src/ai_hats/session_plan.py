@@ -189,6 +189,7 @@ def launch_env(
         skills_root=str(surface.session_skills_root(layout, flags.session_id) or ""),
         session_cache_dir=str(plan.root),
         dsl=plan.composition.dsl or "",
+        launch_cwd=str(flags.work_dir if flags.work_dir is not None else layout.cwd),
     )
     withheld = withheld_from_child() if plan.run_mode is RunMode.AUTOMATE else {}
     env = {

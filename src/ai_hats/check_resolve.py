@@ -24,6 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover — typing only
     from ai_hats_core import CompositionResult, ResolvedCheck
 
     from .session_identity import SessionIdentity
+    from .surfaces import CompositionPlan
 
 
 #: ``apps`` in every spelling the YAML parser accepts, plus the retired
@@ -81,19 +82,25 @@ def _plan_checks(
     identity: SessionIdentity | None | Any,
     app: str,
     point: str | None,
+    *,
+    plan: CompositionPlan | None = None,
 ) -> tuple[ResolvedCheck, ...] | None:
     """Candidate rows, or ``None`` when this call is not a candidate session.
 
     An empty plan returns ``()`` so the tripwire is not asked about a session that armed nothing.
     """
+    if plan is not None and plan.dsl == "re":
+        if not plan.hooks.external:
+            return ()
+        return _checks_from_plan(plan, app, point, identity if identity is not FROM_ENV else None)
     if identity is None or identity is FROM_ENV or getattr(identity, "dsl", "") != "re":
         return None
     from .composition_seam import armed_plan
 
-    plan = armed_plan(project_dir, identity.role)
-    if plan is None:
+    resolved = armed_plan(project_dir, identity.role)
+    if resolved is None:
         return ()
-    return _checks_from_plan(plan, app, point, identity if identity is not FROM_ENV else None)
+    return _checks_from_plan(resolved, app, point, identity if identity is not FROM_ENV else None)
 
 
 def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[ResolvedCheck, ...]:
@@ -170,6 +177,7 @@ def resolve_checks_at(
     *,
     identity: SessionIdentity | None | Any = FROM_ENV,
     compose: Callable[[Path], CompositionResult | None] | None = None,
+    plan: CompositionPlan | None = None,
 ) -> tuple[ResolvedCheck, ...]:
     """Every row of ``app`` bound to one point, re-based onto its root.
 
@@ -181,7 +189,7 @@ def resolve_checks_at(
     because ai-hats now fires two apps and nothing stops them from
     spelling a point alike — filtering on ``at`` alone would cross the wires.
     """
-    planned = _plan_checks(project_dir, identity, app, point)
+    planned = _plan_checks(project_dir, identity, app, point, plan=plan)
     if planned is not None:
         return planned
     result, identity = _composed(project_dir, identity, compose)

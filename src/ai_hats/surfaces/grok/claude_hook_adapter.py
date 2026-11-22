@@ -67,6 +67,9 @@ def to_claude_hook_calls(payload: dict, event: str) -> list[HookCall]:
         "tool_name": PROFILE.spoken_name(native),
         "tool_input": _coerce_tool_input(_first(payload, _INPUT_KEYS)),
         "cwd": str(payload.get("cwd", "")),
+        # The whole native event, so a gate can read a field grok adds later
+        # without another change to this adapter.
+        "native": payload,
     }
     if event == "PostToolUse":
         result = _first(payload, _RESULT_KEYS)
