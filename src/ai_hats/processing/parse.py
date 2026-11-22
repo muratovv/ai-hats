@@ -217,6 +217,7 @@ def _expr(path: Path, data: Mapping[str, object]) -> Expr:
 
 #: Required keys, then optional ones, beyond ``kind``.
 _HOOK_KINDS: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
+    "build": (frozenset({"at", "run"}), frozenset()),
     "git": (frozenset({"at", "run"}), frozenset()),
     "runtime": (frozenset({"at", "matcher", "run"}), frozenset()),
     "workflow": (frozenset({"app", "at", "run", "on_error"}), frozenset({"object"})),
@@ -238,6 +239,8 @@ def _check_hook(path: Path, data: Mapping[str, object]) -> None:
     for key in required:
         if key not in data:
             raise ProcessingError(f"{path}: a {kind} hook requires {key!r}")
+    if kind == "build" and data["at"] != "materialize":
+        raise ProcessingError(f"{path}: build at {data['at']!r} is not 'materialize'")
     if kind == "workflow" and data["on_error"] not in ("refuse", "warn"):
         raise ProcessingError(f"{path}: on_error {data['on_error']!r} is not 'refuse' or 'warn'")
     if kind == "worktree" and data["at"] not in ("wt_in", "wt_out"):

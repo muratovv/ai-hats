@@ -179,3 +179,41 @@ def test_removing_an_armed_consent_point_warns_wherever_the_minus_is_written(tmp
     plain: list[Diagnostic] = []
     compose("holder - note", [Root(root)], layout=_layout(tmp_path), diagnostics=plain)
     assert not any("disarms consent" in item.text for item in plain)
+
+
+def test_build_hooks_project_in_expr_order_collapse_duplicates_and_reject_unknown_at(
+    tmp_path: Path,
+):
+    """kind: build only accepts at: materialize, preserves expr order, and collapses identical runs."""
+    root = tmp_path / "lib"
+    for name in ("first.sh", "second.sh"):
+        script = root / "skills" / "tool" / "scripts" / name
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(_SCRIPT)
+        script.chmod(0o755)
+    (root / "hooks").mkdir(parents=True)
+    (root / "hooks" / "b1.yaml").write_text(
+        _hook("build", "at: materialize\nrun: ../skills/tool/scripts/first.sh\n")
+    )
+    (root / "hooks" / "b1-dup.yaml").write_text(
+        _hook("build", "at: materialize\nrun: ../skills/tool/scripts/first.sh\n")
+    )
+    (root / "hooks" / "b2.yaml").write_text(
+        _hook("build", "at: materialize\nrun: ../skills/tool/scripts/second.sh\n")
+    )
+    (root / "role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: b1 + b2 + b1-dup\n"
+    )
+
+    plan = compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[])
+    builds = [h for h in plan.hooks.external if h.app == "build"]
+    assert [(h.at, h.run.path.name, h.on_error, h.declared_by) for h in builds if h.run] == [
+        ("materialize", "first.sh", None, "role"),
+        ("materialize", "second.sh", None, "role"),
+    ]
+
+    (root / "hooks" / "bad.yaml").write_text(
+        _hook("build", "at: launch\nrun: ../skills/tool/scripts/first.sh\n")
+    )
+    with pytest.raises(ProcessingError, match="build at 'launch'"):
+        compose("bad", [Root(root)], layout=_layout(tmp_path), diagnostics=[])

@@ -202,7 +202,7 @@ class ExternalHook(Digested):
     the worktree lifecycle, the consent gate. No surface reads it; the
     dependency's own integration does, from the record (ADR-0036 D6)."""
 
-    #: Who fires the point: ``git`` | ``rack`` | ``wt`` | ``consent_gate``.
+    #: Who fires the point: ``build`` | ``git`` | ``rack`` | ``wt`` | ``consent_gate``.
     app: str
     #: Where under the app: the backlog for rack, the operation for consent;
     #: ``None`` where the app has no such level (git, wt).
