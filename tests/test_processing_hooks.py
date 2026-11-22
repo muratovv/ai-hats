@@ -201,9 +201,7 @@ def test_build_hooks_project_in_expr_order_collapse_duplicates_and_reject_unknow
     (root / "hooks" / "b2.yaml").write_text(
         _hook("build", "at: materialize\nrun: ../skills/tool/scripts/second.sh\n")
     )
-    (root / "role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: b1 + b2 + b1-dup\n"
-    )
+    (root / "role.yaml").write_text("schema_version: 1\ntype: composite\nexpr: b1 + b2 + b1-dup\n")
 
     plan = compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[])
     builds = [h for h in plan.hooks.external if h.app == "build"]
