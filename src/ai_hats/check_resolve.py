@@ -24,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover — typing only
     from ai_hats_core import CompositionResult, ResolvedCheck
 
     from .session_identity import SessionIdentity
-    from .surfaces.plan import CompositionPlan
+    from .surfaces import CompositionPlan
 
 
 #: ``apps`` in every spelling the YAML parser accepts, plus the retired

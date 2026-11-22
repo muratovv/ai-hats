@@ -24,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover — typing only
     from ai_hats_core import CompositionResult, ResolvedCheck
 
     from .session_identity import SessionIdentity
-    from .surfaces.plan import CompositionPlan
+    from .surfaces import CompositionPlan
 
 #: Exit code for a launch a startup gate refused. Deliberately none of the codes
 #: already spoken for: 1 is any generic failure, 2 is click's UsageError (a
