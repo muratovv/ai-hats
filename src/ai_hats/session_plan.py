@@ -158,7 +158,7 @@ def run_build_hooks(
     """Run declared ``kind: build`` hooks in ``expr`` order after ``apply(plan)``.
 
     Each hook receives a flat JSON manifest of the materialized role on stdin and
-    operates inside ``plan.root`` before the harness launches (HATS-2174).
+    operates inside ``plan.root`` before the harness launches.
     """
     hooks = [
         hook
