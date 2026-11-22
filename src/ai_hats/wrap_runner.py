@@ -38,7 +38,14 @@ from .pty_shutdown import (
 from .pty_tap import NullPtyTap
 from .session_identity import SessionIdentity
 from .session_artifacts import RunMode, consumed_session_id
-from .session_plan import launch, plan_session, probe_host, resumed_session_id, session_record
+from .session_plan import (
+    launch,
+    plan_session,
+    probe_host,
+    resumed_session_id,
+    run_build_hooks,
+    session_record,
+)
 from .session_run import SessionRun
 from .surfaces import LaunchFlags, apply
 from .startup_checks import run_startup_checks
@@ -754,6 +761,7 @@ class WrapRunner:
                 host=probe_host(surface=provider, cwd=self.layout.cwd),
             )
             applied = apply(plan)
+            run_build_hooks(plan, layout=self.layout)
             provider.claim_resources(plan, flags, layout=self.layout, run=run)
         launched = launch(plan, flags, layout=self.layout)
         record = session_record(

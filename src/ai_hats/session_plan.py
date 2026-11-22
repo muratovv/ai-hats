@@ -6,8 +6,10 @@ composer's own value — the same path serves whichever processing produced it.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import subprocess
 import sys
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -16,6 +18,8 @@ from pathlib import Path
 
 from ai_hats_core.layout import ProjectLayout
 
+from .env import ENV_LIBRARY_DIR
+from .materialization import WriteKind
 from .session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
 from .surfaces import (
     Applied,
@@ -110,6 +114,109 @@ def plan_session(
     if mode is RunMode.HITL:
         plan = plan_consent(plan, surface, layout, host)
     return plan
+
+
+def _skill_mirrors(plan: MaterializationPlan) -> dict[Path, Path]:
+    return {
+        Path(entry.source).resolve(): entry.target
+        for entry in plan.entries
+        if entry.kind is WriteKind.COPY_TREE and entry.source is not None and not entry.clone
+    }
+
+
+def _resolve_build_script(
+    run_path: Path, plan: MaterializationPlan, mirrors: Mapping[Path, Path], declared_by: str
+) -> Path:
+    resolved = run_path.resolve()
+    for skill in plan.composition.skills:
+        skill_root = skill.path.resolve()
+        try:
+            rel = resolved.relative_to(skill_root)
+        except ValueError:
+            continue
+        mirror = mirrors.get(skill_root)
+        if mirror is None:
+            raise RuntimeError(
+                f"build hook {declared_by!r}: skill {skill.name!r} has no mirror on {plan.surface}"
+            )
+        script = mirror / rel
+        if not script.is_file() or not os.access(script, os.X_OK):
+            raise RuntimeError(
+                f"build hook {declared_by!r}: mirrored script {script} is not executable"
+            )
+        return script
+    raise RuntimeError(f"build hook {declared_by!r}: {run_path} is outside every composed skill")
+
+
+def run_build_hooks(
+    plan: MaterializationPlan,
+    *,
+    layout: ProjectLayout,
+    launch_cwd: Path | None = None,
+    timeout: float | None = None,
+) -> None:
+    """Run declared ``kind: build`` hooks in ``expr`` order after ``apply(plan)``.
+
+    Each hook receives a flat JSON manifest of the materialized role on stdin and
+    operates inside ``plan.root`` before the harness launches (HATS-2174).
+    """
+    hooks = [
+        hook
+        for hook in plan.composition.hooks.external
+        if hook.app == "build" and hook.at == "materialize"
+    ]
+    if not hooks:
+        return
+    from .worktree_hooks import resolve_hook_timeout
+
+    mirrors = _skill_mirrors(plan)
+    skills_root = str(next(iter(mirrors.values())).parent) if mirrors else ""
+    skills_map = {
+        skill.name: {
+            "mirror": str(mirrors[skill.path.resolve()]) if skill.path.resolve() in mirrors else "",
+            "source": str(skill.path.resolve()),
+        }
+        for skill in plan.composition.skills
+    }
+    manifest = {
+        "surface": plan.surface,
+        "run_mode": plan.run_mode.value,
+        "session_root": str(plan.root),
+        "library_dir": plan.env.get(ENV_LIBRARY_DIR, ""),
+        "skills_root": skills_root,
+        "project_dir": str(layout.root.resolve()),
+        "launch_cwd": str((launch_cwd if launch_cwd is not None else layout.cwd).resolve()),
+        "skills": skills_map,
+    }
+    payload = json.dumps(manifest)
+    budget = resolve_hook_timeout() if timeout is None else timeout
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    py_bin = str(Path(sys.executable).parent)
+    env["PATH"] = f"{py_bin}{os.pathsep}{env['PATH']}" if env.get("PATH") else py_bin
+
+    for hook in hooks:
+        if hook.run is None:
+            raise RuntimeError(f"build hook {hook.declared_by!r}: missing executable")
+        script = _resolve_build_script(hook.run.path, plan, mirrors, hook.declared_by)
+        try:
+            proc = subprocess.run(
+                [str(script)],
+                input=payload,
+                text=True,
+                capture_output=True,
+                timeout=budget,
+                env=env,
+                cwd=str(plan.root),
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"build hook {script.name} ({hook.declared_by}) timed out after {budget}s"
+            ) from exc
+        if proc.returncode != 0:
+            detail = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
+            raise RuntimeError(f"build hook {script.name} ({hook.declared_by}) failed: {detail}")
 
 
 _RESUME_BY_ID = ("--resume", "-r")
@@ -332,6 +439,7 @@ def preview(
         if root.exists():
             shutil.rmtree(root)  # safe-delete: ok synthetic dry-run sid
         applied = apply(plan)
+        run_build_hooks(plan, layout=layout)
         notes.append(f"materialized session tree written to disk at {root}")
         notes.append(
             f"session tree uses synthetic session_id '{sid}'; real sessions mint their own"
@@ -354,5 +462,6 @@ __all__ = [
     "preview",
     "probe_host",
     "render_record",
+    "run_build_hooks",
     "session_record",
 ]

@@ -32,7 +32,7 @@ from .harness.guard import apply_post_run_guard
 from .harness.surface_guard import SurfaceGuard
 from ai_hats_wt import IsolationMode, WorktreeManager
 from .session_artifacts import AT_LAUNCH, CollectedMetrics, RunMode, assemble_brief
-from .session_plan import launch, plan_session, probe_host, session_record
+from .session_plan import launch, plan_session, probe_host, run_build_hooks, session_record
 from .session_run import SessionRun
 from .surfaces import LaunchFlags, Prompt, PromptBlock, PromptMember, apply
 from .runtime_common import (
@@ -306,6 +306,7 @@ class SubAgentRunner:
             host=probe_host(surface=provider, cwd=self.layout.cwd),
         )
         applied = apply(plan)
+        run_build_hooks(plan, layout=self.layout)
         _claim_session_cache(root)
         flags = LaunchFlags(
             session_id=session.session_id,
