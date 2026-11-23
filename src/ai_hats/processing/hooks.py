@@ -30,6 +30,8 @@ class _Joined:
 def _identity(hook: Hook, operation: str | None) -> tuple:
     """The join key. ``run`` is the payload path from the layer root, except consent."""
     run = hook.run_key
+    if hook.kind == "build":
+        return ("build", hook.at, run)
     if hook.kind == "workflow":
         return ("workflow", hook.app, hook.object, hook.at, run)
     if hook.kind == "runtime":
@@ -144,6 +146,9 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
             if event is None:
                 raise ProcessingError(f"{hook.path}: runtime at {hook.at!r} is not a hook event")
             runtime.append(RuntimeHook(at=event, matcher=hook.matcher or "", run=run))
+            continue
+        if hook.kind == "build":
+            external.append(_external(row, app="build", at=hook.at, run=run, on_error=None))
             continue
         if hook.kind == "git":
             external.append(_external(row, app="git", at=hook.at, run=run, on_error=None))
