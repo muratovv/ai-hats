@@ -456,17 +456,21 @@ def test_get_env_pins_framework_identity(tmp_path: Path) -> None:
     assert env[AI_HATS_PROJECT_DIR_ENV] == str(tmp_path)
 
 
-def test_hitl_directory_positional_stays_a_directory(tmp_path: Path) -> None:
+def test_hitl_existing_directory_text_is_delivered_as_prompt(tmp_path: Path) -> None:
     provider = OpenCodeSurface()
     directory = tmp_path / "repo"
     directory.mkdir()
     argv = ["opencode", "--standalone", str(directory)]
-    assert provider.get_cli_launch_args(argv, "", False) == argv
+    assert provider.get_cli_launch_args(argv, "", False) == [
+        "opencode",
+        "--standalone",
+        "--prompt",
+        str(directory),
+    ]
 
 
 def test_hitl_positional_text_is_delivered_as_prompt_flag() -> None:
-    """The top-level positional is a directory. A first turn that is not one
-    rides `--prompt`, the flag v2 accepts."""
+    """A bare ai-hats positional rides `--prompt`, never the directory slot."""
     provider = OpenCodeSurface()
     argv = provider.get_cli_launch_args(["opencode", "--standalone", "do the task"], "", False)
     assert argv == ["opencode", "--standalone", "--prompt", "do the task"]

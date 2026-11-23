@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**375 of 375 files catalogued — 384 flows.**
+**376 of 376 files catalogued — 385 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -2694,6 +2694,20 @@ as a claim to check, not as evidence.
 
 - **expect** — a `permissionDecision` refusal throws the call out, a nudge reaches the console with its author, a vanished manifest refuses while naming the hatch, and that hatch lets a human past
 - **why** — the plugin read a verdict off an exit code and understood two shapes, one of which no shipped hook emits — seven of eight gates could refuse and be waved through — and it returned {} on a missing manifest, so a session that lost one ran with every gate off for its whole life
+
+## `test_opencode_initial_prompt.py`
+
+*pins HATS-2176*
+
+- **flow** — a developer wraps OpenCode with a long UTF-8 positional prompt
+- **cmds**
+
+  ```console
+  ai-hats --dry-run-json -r assistant -p opencode "<long UTF-8 prompt>"
+  ```
+
+- **expect** — the real CLI projects launch argv with the exact text after --prompt
+- **why** — treating the positional as a possible directory made os.stat reject long prompts before OpenCode could start
 
 ## `test_person_asked_from_claude_prompt.py`
 

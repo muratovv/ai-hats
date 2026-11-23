@@ -225,7 +225,7 @@ class OpenCodeSurface(Surface):
     def get_cli_launch_args(
         self, base_cmd: list[str], session_id: str, is_resume: bool
     ) -> list[str]:
-        """A bare first turn becomes `--prompt`. One existing directory stays put."""
+        """A bare ai-hats first turn becomes `--prompt`."""
         del session_id, is_resume
         if len(base_cmd) <= 1 or "--prompt" in base_cmd:
             return base_cmd
@@ -245,8 +245,6 @@ class OpenCodeSurface(Surface):
             else:
                 positional.append(token)
             i += 1
-        if len(positional) == 1 and Path(positional[0]).is_dir():
-            return base_cmd
         if not positional:
             return base_cmd
         return [executable, *kept, "--prompt", " ".join(positional)]
