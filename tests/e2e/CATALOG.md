@@ -471,6 +471,23 @@ as a claim to check, not as evidence.
 - **expect** — CLI exits with friendly installation error detailing repair steps without tracebacks
 - **why** — without CLI exception catching, corrupted subpackages dump raw ImportErrors instead of repair guidance
 
+## `test_build_hooks_materialize.py`
+
+*pins HATS-2174*
+
+- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in `-re` to compile or transform the cooked session directory before the harness starts
+- **cmds**
+
+  ```console
+  ai-hats --dry-run-json -p grok -re build-demo
+  ai-hats --dry-run-json --materialize -p grok -re build-demo
+  ai-hats --dry-run-json --materialize -p grok -re "maintainer"
+  ai-hats --dry-run-json --materialize -p grok -re "maintainer + clear_session_build"
+  ```
+
+- **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
+- **why** — without a declarative build phase after apply(plan), external rule engines either fall back to lazy compilation on the first runtime hook or hardcode engine-specific paths inside session_plan.py.
+
 ## `test_bump_backup_round_trip.py`
 
 *pins HATS-549, HATS-592*
