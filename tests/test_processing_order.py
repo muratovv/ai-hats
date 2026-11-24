@@ -302,5 +302,5 @@ def test_a_silent_cli_uses_active_and_otherwise_the_default(tmp_path: Path):
     assert canonical(active.top) == "role"
     default, _ = _slots(root, None, default="bare")
     assert canonical(default.top) == "bare"
-    with pytest.raises(ProcessingError, match="needs an expression"):
+    with pytest.raises(ProcessingError, match=r'needs an expression.*ai-hats -r "<expr>"'):
         _slots(root, None)

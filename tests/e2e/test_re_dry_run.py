@@ -9,11 +9,13 @@ cmds:
     ai-hats -r maintainer --dry-run-json
     ai-hats show-prompt worker
     ai-hats config show-prompt --role worker
+    ai-hats --dry-run-json
 expect: without -r the quoted string is the prompt and the role stays the project
         default; under -r the composition names the canonical expression, the prompt
         members in term order with the worker's prose last, the skills with their
         trees and digests, the safety-guard hooks and the fs.remove consent point;
-        the trait's prompt prints at exit 0 on both flat projections
+        the trait's prompt prints at exit 0 on both flat projections; a no-role
+        dry-run exits 2 with the `ai-hats -r "<expr>"` recovery hint
 why:    the two projections read the same flat plan while the launch keeps the
         provider prompt separate from its role expression
 """
@@ -101,3 +103,12 @@ def test_show_prompt_prints_a_bare_trait(tmp_project) -> None:
         "config", "show-prompt", "--role", "worker", extra_env=isolated
     ).expect_ok()
     assert config.stdout.startswith("## WORKER (paired session)")
+
+
+def test_no_role_dry_run_points_at_dash_r_expression(tmp_project) -> None:
+    """When no role is configured, the recovery hint names `-r`, not a positional prompt."""
+    isolated = _empty_user_home(tmp_project)
+    refused = tmp_project.run("--dry-run-json", extra_env=isolated).expect_exit(2)
+    output = refused.stdout + refused.stderr
+    assert 'ai-hats -r "<expr>"' in output
+    assert 'ai-hats "<expr>"' not in output
