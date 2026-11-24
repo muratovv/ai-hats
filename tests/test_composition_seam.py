@@ -48,23 +48,35 @@ def _fake_assembler(available: list[str], project_dir: Path) -> MagicMock:
 
 
 def test_seam_routes_through_facade(tmp_path: Path):
-    """An old role file is not composed. The flat launch does not call the facade."""
+    """An old role file is refused with a migration pointer."""
     from ai_hats.processing.errors import ProcessingError
 
     asm = _fake_assembler(["judge"], tmp_path)
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_to_run") as facade,
-    ):
+    with patch("ai_hats.assembler.Assembler", return_value=asm):
         with pytest.raises(ProcessingError, match="migrate_experimental.py"):
             build_composition_payload(tmp_path, role_override="judge")
-    facade.assert_not_called()
 
 
-def test_seam_raises_role_not_found_for_explicit_role(tmp_path: Path):
+def test_seam_raises_role_not_found_for_explicit_role(tmp_path: Path, monkeypatch):
     """HATS-507 UX contract survives the move: unknown explicit role raises
     the typed error BEFORE any pipeline runs (cli renders 'Available roles')."""
-    asm = _fake_assembler(["judge"], tmp_path)
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    lib = tmp_path / "lib"
+    (lib / "judge").mkdir(parents=True)
+    (lib / "judge" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\njudge\n"
+    )
+    (lib / "judge.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: judge::prompt\ntags: [role]\n"
+    )
+    asm = MagicMock(name="assembler")
+    asm.project_dir = tmp_path
+    asm.project_config = ProjectConfig(provider="claude", library_paths=[str(lib)])
+    asm.library_paths = [lib]
+    asm.layout.local_config = tmp_path / ".agent" / "ai-hats" / "local.yaml"
+    asm.cwd = None
+    asm.prefer_cwd = False
     with patch("ai_hats.assembler.Assembler", return_value=asm):
         with pytest.raises(RoleNotFoundError) as exc_info:
             build_composition_payload(tmp_path, role_override="ghost")
@@ -73,20 +85,16 @@ def test_seam_raises_role_not_found_for_explicit_role(tmp_path: Path):
 
 
 def test_seam_refuses_a_lossy_composition_for_any_role(tmp_path: Path):
-    """An old catalog role refuses on both arms. The flat launch does not compose it."""
+    """An old catalog role refuses on both arms."""
     from ai_hats.processing.errors import ProcessingError
 
     for override in ("ghost", None):
         asm = _fake_assembler(["ghost"], tmp_path)
         asm.project_config.active_role = "ghost"
         asm.project_config.default_role = "ghost"
-        with (
-            patch("ai_hats.assembler.Assembler", return_value=asm),
-            patch("ai_hats.materialize.compose_for_role") as compose,
-        ):
+        with patch("ai_hats.assembler.Assembler", return_value=asm):
             with pytest.raises(ProcessingError, match="migrate_experimental.py"):
                 build_composition_payload(tmp_path, role_override=override)
-        compose.assert_not_called()
 
 
 def test_seam_lenient_mode_skips_the_existence_raise(tmp_path: Path):
@@ -95,13 +103,9 @@ def test_seam_lenient_mode_skips_the_existence_raise(tmp_path: Path):
 
     asm = _fake_assembler([], tmp_path)
     _plant_old_role(tmp_path, "ghost")
-    with (
-        patch("ai_hats.assembler.Assembler", return_value=asm),
-        patch("ai_hats.materialize.compose_for_role") as compose,
-    ):
+    with patch("ai_hats.assembler.Assembler", return_value=asm):
         with pytest.raises(ProcessingError, match="migrate_experimental.py"):
             build_composition_payload(tmp_path, role_override="ghost", strict=False)
-    compose.assert_not_called()
 
 
 def _flat_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, provider: str) -> Path:
@@ -234,41 +238,35 @@ def _real_project(tmp_path: Path, *, active_role: str | None) -> Path:
 
 @contextmanager
 def _compose_spy():
-    """Count REAL composes. One binding suffices: every caller
-    reaches the funnel through a ``compose_to_*`` facade in the same module, so
-    the facades resolve this module global at call time."""
-    import ai_hats.materialize as materialize
+    """Count real flat composes during launch."""
+    import ai_hats.processing as processing
 
-    real = materialize.compose_for_role
-    calls: list[str] = []
+    real = processing.compose
+    calls: list[str | None] = []
 
-    def spy(assembler, role_name, *a, **kw):
-        calls.append(role_name)
-        return real(assembler, role_name, *a, **kw)
+    def spy(expression, *a, **kw):
+        calls.append(expression)
+        return real(expression, *a, **kw)
 
-    with patch("ai_hats.materialize.compose_for_role", spy):
+    with patch("ai_hats.processing.compose", spy):
         yield calls
 
 
 def test_session_start_composes_exactly_once(tmp_path: Path):
-    """HATS-1435: the seam already holds the one result the plan is adapted
-    from; recomposing re-reads the whole library and doubles every load-time
-    diagnostic, so one WARN reads as two."""
+    """HATS-1435: the seam composes once and hands the plan downstream."""
     project = _real_project(tmp_path, active_role="maintainer")
     with _compose_spy() as calls:
         payload = build_composition_payload(project, interactive=True)
-    assert calls == [], f"a shipped role does not take the reference composer: {calls}"
+    assert len(calls) == 1, f"expected exactly one compose, got: {calls}"
     assert payload.plan is not None and payload.plan.identity == "maintainer"
 
 
 def test_first_run_session_start_composes_exactly_once(tmp_path: Path):
-    """HATS-1435: with no ``active_role`` the seam also fires ``set_role``,
-    which composed a third time — so the first launch a user ever sees was the
-    noisiest one."""
+    """HATS-1435: even with no active_role, session start composes once."""
     project = _real_project(tmp_path, active_role=None)
     with _compose_spy() as calls:
         payload = build_composition_payload(project, interactive=True)
-    assert calls == [], f"a shipped role does not take the reference composer: {calls}"
+    assert len(calls) == 1, f"expected exactly one compose, got: {calls}"
     assert payload.plan is not None and payload.plan.identity == "maintainer"
 
 
@@ -333,27 +331,22 @@ def test_runtime_role_composition_unknown_component(tmp_path: Path):
         )
 
 
-def test_runtime_role_composition_ambiguous_component(tmp_path: Path):
-    """HATS-1456: component name matching multiple kinds raises RoleSpecError."""
-    from ai_hats.composition_seam import _runtime_overlay
-    from ai_hats.models import ComponentType
-    from ai_hats.role_spec import RoleSpec, RoleSpecError
+def test_runtime_role_composition_ambiguous_component(tmp_path: Path, monkeypatch):
+    """Flat resolution refuses an ambiguous short suffix across namespaces."""
+    from ai_hats.processing.errors import ProcessingError
 
-    resolver = MagicMock()
-    resolver.list_components.side_effect = lambda ctype: {
-        ComponentType.TRAIT: ["shared-name"],
-        ComponentType.SKILL: ["shared-name"],
-        ComponentType.RULE: [],
-        ComponentType.ROLE: [],
-    }[ctype]
-
-    spec = RoleSpec(
-        role="maintainer", adds=("shared-name",), removes=(), raw="maintainer + shared-name"
-    )
-    with pytest.raises(
-        RoleSpecError, match="'shared-name' is ambiguous — it is both a trait and a skill"
-    ):
-        _runtime_overlay(resolver, spec)
+    project = _flat_project(tmp_path, monkeypatch, provider="claude")
+    lib = project / "libraries"
+    for ns in ("ns_a", "ns_b"):
+        (lib / ns / "dup").mkdir(parents=True)
+        (lib / ns / "dup" / "prompt.md").write_text(
+            f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{ns}\n"
+        )
+        (lib / ns / "dup.yaml").write_text(
+            f"schema_version: 1\ntype: composite\nexpr: {ns}::dup::prompt\n"
+        )
+    with pytest.raises(ProcessingError, match="ambiguous"):
+        build_composition_payload(project, role_override="alpha + dup", interactive=False)
 
 
 # --- the static cross-check prices the composed role, not the declared one ---
@@ -367,22 +360,22 @@ def _project_with_project_overlay(tmp_path: Path) -> Path:
     project = tmp_path / "proj-static"
     project.mkdir()
     (project / "ai-hats.yaml").write_text(
-        yaml.safe_dump(
-            {
-                "provider": "claude",
-                "active_role": "assistant",
-                "customizations": {"assistant": {"add": {"traits": [OVERLAY_TRAIT]}}},
-            }
-        )
+        yaml.safe_dump({"provider": "claude", "active_role": "assistant"})
+    )
+    ov = project / "libraries" / "overrides" / "assistant.yaml"
+    ov.parent.mkdir(parents=True)
+    ov.write_text(
+        f'schema_version: 1\ntype: override\napply: "^assistant$"\nexpr: "+ {OVERLAY_TRAIT}"\n'
     )
     return project
 
 
 def test_static_cost_analyzer_sees_the_project_overlay(tmp_path: Path):
     """The session's always-on cross-check must price what the session composed."""
-    from ai_hats.composition_seam import _static_cost_analyzer
-
-    static = _static_cost_analyzer(_project_with_project_overlay(tmp_path))("assistant")
+    project = _project_with_project_overlay(tmp_path)
+    payload = build_composition_payload(project, role_override="assistant")
+    assert payload.static_cost_analyzer is not None
+    static = payload.static_cost_analyzer("assistant")
 
     assert static is not None
     names = {c["name"] for c in static["components"]}

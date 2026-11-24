@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ai_hats_core.layout import ProjectLayout
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ai_hats_core import CompositionResult, scrubbed_git_env
 from ai_hats_core.safe_delete import discard as _safe_discard
@@ -70,9 +70,9 @@ class HooksManager:
         self.resolve_provider = resolve_provider
 
     def materialize(
-        self, result: "CompositionResult | None", *, warnings_sink: list[str] | None = None
+        self, result: "CompositionResult | Any | None", *, warnings_sink: list[str] | None = None
     ) -> None:
-        """Bring managed-hook surfaces on disk in sync with ``result``."""
+        """Bring managed-hook surfaces on disk in sync with ``result`` (plan or result)."""
         if self.binary_behind_source():
             if warnings_sink is not None:
                 warnings_sink.append(
@@ -84,7 +84,7 @@ class HooksManager:
             self.install_git_hooks(result, warnings_sink=warnings_sink)
 
     def install_git_hooks(
-        self, result: CompositionResult, *, warnings_sink: list[str] | None = None
+        self, result: "CompositionResult | Any", *, warnings_sink: list[str] | None = None
     ) -> None:
         """Install skill-declared git hooks (mechanics are the module functions below)."""
         install_git_hooks(self.project_dir, result, warnings_sink=warnings_sink)
@@ -116,38 +116,40 @@ GITHOOKS_BYPASS_JOURNAL = "bypass_journal.sh"
 
 
 def install_git_hooks(
-    project_dir: Path, result: CompositionResult, *, warnings_sink: list[str] | None = None
+    project_dir: Path,
+    result: "CompositionResult | Any",
+    *,
+    warnings_sink: list[str] | None = None,
 ) -> None:
     """Install the git orchestrator: one dispatcher per declared event.
 
-    The dispatcher is the ONLY durable artifact (ADR-0020 D3) — no gate copies,
-    no manifest. Gate *content* stays in the declaring skills and is resolved at
-    commit time (``ai-hats githooks resolve``), which is what lets a
-    ``self update`` take effect with no re-materialization step (M12).
-
-    Conflict policy:
-    - `.githooks/<event>` exists WITHOUT our marker → leave alone, warn.
-    - `core.hooksPath` pre-set elsewhere → take over, recording the displaced
-      dir for dispatcher chaining, and announce loudly.
+    Accepts a flat ``CompositionPlan`` (reads ``plan.hooks.external`` for ``app == 'git'``)
+    or a ``CompositionResult`` (legacy test fixtures).
     """
     warnings: list[str] = []
     _retire_pre_1337_layout(project_dir)
 
-    declared = _collect_skill_git_hooks(result)
-    wanted = {event for event, entries in declared.items() if entries}
-    # A composition that LOST content cannot say a gate is absent: "declares no
-    # hooks" and "the skill that declared them dropped out" reach here as the
-    # same empty dict, and dropping on the second uninstalls the repo's gates
-    # over a typo. Installing what IS wanted stays unconditional — additive.
-    if result.lost:
-        losses = "; ".join(str(e) for e in result.lost)
-        warnings.append(
-            f"git_hooks: role {result.name!r} composed with losses ({losses}) — "
-            "existing dispatchers left in place, because a lost gate is "
-            "indistinguishable from no gate here."
-        )
-    else:
+    if hasattr(result, "hooks") and hasattr(result.hooks, "external"):
+        from .models import GIT_HOOK_EVENTS
+
+        wanted = {
+            hook.at
+            for hook in result.hooks.external
+            if hook.app == "git" and hook.run is not None and hook.at in GIT_HOOK_EVENTS
+        }
         _drop_unwanted_dispatchers(project_dir, wanted)
+    else:
+        declared = _collect_skill_git_hooks(result)
+        wanted = {event for event, entries in declared.items() if entries}
+        if result.lost:
+            losses = "; ".join(str(e) for e in result.lost)
+            warnings.append(
+                f"git_hooks: role {result.name!r} composed with losses ({losses}) — "
+                "existing dispatchers left in place, because a lost gate is "
+                "indistinguishable from no gate here."
+            )
+        else:
+            _drop_unwanted_dispatchers(project_dir, wanted)
     if not wanted:
         _flush(warnings, warnings_sink)
         return

@@ -396,10 +396,8 @@ from . import (  # noqa: E402
     worktree,
 )
 
-# Config — set + customize + status nest under it.
-# All four touch ai-hats.yaml composition; status is the readout.
+# Config — set + status + show-prompt nest under it (`customize` retired — ADR-0034 D5).
 config_mod.config.add_command(assembly.set_role)
-config_mod.config.add_command(assembly.customize)
 config_mod.config.add_command(assembly.status)
 config_mod.config.add_command(assembly.show_prompt)
 main.add_command(config_mod.config)

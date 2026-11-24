@@ -450,27 +450,39 @@ def test_the_manifest_names_exactly_the_composed_gates(tmp_path: Path) -> None:
     }
 
 
-def test_a_gate_whose_script_is_gone_is_missing_from_both_and_said_so(tmp_path: Path) -> None:
-    """A script the skill no longer ships is the author's to fix: the gate is
-    left out of the wiring AND the manifest alike, and the session is told —
-    once, by the adapter that read the library, for every projection alike."""
-    from ai_hats.resolver import LibraryResolver
-    from ai_hats.surfaces import adapt
+def test_a_gate_whose_script_is_not_executable_is_missing_from_both_and_said_so(
+    tmp_path: Path,
+) -> None:
+    """A non-executable script is left out of wiring and manifest alike, and the
+    session is told via a compose diagnostic."""
+    from ai_hats.processing import Root, compose
+    from ai_hats.provenance import ComponentLayer
 
     proj = tmp_path / "proj"
     proj.mkdir()
     layout = ProjectLayout.at(proj)
-    skill = _skill_with_runtime_hooks(
-        tmp_path / "skills", "skill-x", {HOOK_PRE_TOOL_USE: [("Bash", "hooks/pre.sh")]}
+    lib = tmp_path / "lib"
+    skill_dir = lib / "skills" / "skill-x"
+    (skill_dir / "hooks").mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: skill-x\ndescription: x\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# x\n"
     )
-    (skill.source_path / "hooks" / "pre.sh").unlink()
+    script = skill_dir / "hooks" / "pre.sh"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o644)
+    (lib / "hooks" / "skill-x").mkdir(parents=True)
+    (lib / "hooks" / "skill-x" / "pre.yaml").write_text(
+        f"schema_version: 1\ntype: hook\nkind: runtime\nat: {HOOK_PRE_TOOL_USE}\n"
+        "matcher: Bash\nrun: ../../skills/skill-x/hooks/pre.sh\n"
+    )
+    (lib / "r.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: skills::skill-x + hooks::skill-x::pre\ntags: [role]\n"
+    )
     diagnostics: list = []
-    composition = adapt(
-        _result([skill]),
-        identity="r",
+    composition = compose(
+        "r",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=layout,
-        resolver=LibraryResolver([]),
-        overlays=(),
         diagnostics=diagnostics,
     )
     plan = planned(

@@ -24,6 +24,20 @@ def md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
 
 
+def _write_flat_role(lib: Path, name: str, text: str) -> None:
+    d = lib / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Reliability\n"
+    )
+    (d / "prompt.md").write_text(
+        f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{text}\n"
+    )
+    (lib / f"{name}.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {name}::priorities + {name}::prompt\ntags: [role]\n"
+    )
+
+
 @pytest.fixture
 def project_two_roles(tmp_path: Path) -> Path:
     project = tmp_path / "proj"
@@ -34,11 +48,7 @@ def project_two_roles(tmp_path: Path) -> Path:
         ("role-a", "Role A injection."),
         ("role-b", "Role B injection."),
     ]:
-        d = lib / "roles" / name
-        d.mkdir(parents=True)
-        (d / "config.yaml").write_text(
-            f"name: {name}\npriorities:\n  - Reliability\ninjection: |\n  {text}\n"
-        )
+        _write_flat_role(lib, name, text)
     (project / PROJECT_CONFIG).write_text("schema_version: 3\nprovider: claude\n")
     return project
 
@@ -64,6 +74,7 @@ def test_role_swap_tracks_active_role_in_profile(
     Role swap is reflected in ``project_config.active_role``; the composed
     result still carries the role-specific injection.
     """
+    from ai_hats.composition_seam import build_preview_payload
     from ai_hats.models import ProjectConfig
 
     asm = Assembler(project_two_roles)
@@ -71,12 +82,18 @@ def test_role_swap_tracks_active_role_in_profile(
     asm.set_role("role-a", provider_name="claude")
     profile = ProjectConfig.from_yaml(project_two_roles / PROJECT_CONFIG)
     assert profile.active_role == "role-a"
-    assert "Role A injection." in asm.composer.compose("role-a").role_injection
+    assert (
+        "Role A injection."
+        in build_preview_payload(project_two_roles, role="role-a").plan.prompt.text
+    )
 
     asm.set_role("role-b", provider_name="claude")
     profile = ProjectConfig.from_yaml(project_two_roles / PROJECT_CONFIG)
     assert profile.active_role == "role-b"
-    assert "Role B injection." in asm.composer.compose("role-b").role_injection
+    assert (
+        "Role B injection."
+        in build_preview_payload(project_two_roles, role="role-b").plan.prompt.text
+    )
 
     asm.set_role("role-a", provider_name="claude")
     profile = ProjectConfig.from_yaml(project_two_roles / PROJECT_CONFIG)
@@ -107,11 +124,7 @@ def test_set_role_agy_still_inline(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     project.mkdir()
     lib = project / "libraries"
-    role_dir = lib / "roles" / "r1"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: r1\npriorities:\n  - Reliability\ninjection: |\n  Agy role text.\n"
-    )
+    _write_flat_role(lib, "r1", "Agy role text.")
     (project / PROJECT_CONFIG).write_text("schema_version: 3\nprovider: agy\n")
 
     Assembler(project).set_role("r1", provider_name="agy")

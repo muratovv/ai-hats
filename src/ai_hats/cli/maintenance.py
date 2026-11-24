@@ -1056,18 +1056,19 @@ def _snapshot_dep_versions() -> dict[str, str]:
 
 def _snapshot_library() -> dict[str, set[str]]:
     """Snapshot available component names from built-in + global library paths."""
-    from ..paths import builtin_library_layers, user_home
-    from ..resolver import LibraryResolver
-    from ..models import ComponentType
+    from ..library_paths import user_global_library_paths
+    from ..paths import builtin_library_layers, builtin_library_root
+    from ..processing import candidate_roots
+    from ..processing.catalog import list_roles, list_rules, list_skills, list_traits
 
-    paths = list(builtin_library_layers())
-    # ``user_home()`` honours ``AI_HATS_USER_HOME`` so the
-    # snapshot reflects the same global slice the assembler resolved.
-    global_lib = user_home() / ".ai-hats"
-    if global_lib.is_dir():
-        paths.append(global_lib)
-    resolver = LibraryResolver(paths)
-    return {ct.value: set(resolver.list_components(ct)) for ct in ComponentType}
+    paths = [*builtin_library_layers(), *user_global_library_paths()]
+    roots = candidate_roots(paths, builtin_root=builtin_library_root())
+    return {
+        "role": set(list_roles(roots)),
+        "trait": set(list_traits(roots)),
+        "rule": set(list_rules(roots)),
+        "skill": set(list_skills(roots)),
+    }
 
 
 def _format_component_diff(
@@ -1091,24 +1092,32 @@ def _format_component_diff(
 
 
 def _snapshot_composition(asm) -> tuple[set[str], set[str]]:
-    """Snapshot current role's rules and skills via composition.
-
-    Falls back to default_role when active_role is empty —
-    fresh projects (post-init, pre-first-session) carry intent in
-    default_role only.
-    """
+    """Snapshot current role's rules and skills via flat composition."""
     from ..assembler import AssemblyError
+    from ..composition_seam import _candidate_plan
+    from ..processing import ProcessingError
+    from ..processing.slots import machine_active, read_slots
 
-    cfg = asm.project_config
-    role = cfg.active_role or cfg.default_role
+    slots = read_slots(
+        asm.project_dir,
+        asm.project_config,
+        [],
+        active=machine_active(asm.layout.base / "local.yaml"),
+    )
+    role = slots.active or slots.default
     if not role:
         return set(), set()
     try:
-        from ..materialize import compose_to_report
-
-        result = compose_to_report(asm, role)
-        return {r.name for r in result.rules}, {s.name for s in result.skills}
-    except (AssemblyError, ValueError, OSError, KeyError, AttributeError):
+        _asm, plan, _diagnostics = _candidate_plan(asm.project_dir, role)
+        rules = {
+            m.name.removeprefix("rules::")
+            for block in plan.prompt.blocks
+            for m in block.members
+            if m.name and m.name.startswith("rules::")
+        }
+        skills = {s.name.removeprefix("skills::") for s in plan.skills}
+        return rules, skills
+    except (AssemblyError, ProcessingError, ValueError, OSError, KeyError, AttributeError):
         logger.debug("composition snapshot failed", exc_info=True)
         return set(), set()
 
@@ -1931,21 +1940,11 @@ def update(
                 # ``Assembler.bump`` was replaced by ``_refresh``;
                 # the bump pipeline is now an explicit composition (same
                 # as ``cli/assembly.py::do_bump``).
-                from ..materialize import compose_to_heal
+                from ..composition_seam import _candidate_plan
                 from ..migration_assert import assert_runtime_hooks_resolve
                 from ..migration_backup import snapshot_pre_bump
+                from ..processing.slots import machine_active, read_slots
 
-                # Pre-bump snapshot for the no-version-change
-                # in-process branch. The version-change branch above
-                # delegates to ``_bump_internal``, which itself calls
-                # ``do_bump`` and snapshots there. Without the explicit
-                # call here, no-op self-update on a stuck project would
-                # skip the safety net entirely.
-                #
-                # BackupError extends OSError → falls through to the
-                # outer ``except (AssemblyError, ValueError, OSError)``
-                # which renders "Bump failed:" and preserves
-                # before_rules/before_skills as the after-state.
                 inproc_backup = snapshot_pre_bump(project_dir, label="bump")
 
                 with console.status(
@@ -1956,10 +1955,17 @@ def update(
                         force=migrate_force,
                         check_branches=check_branches,
                     )
-                    cfg = asm.project_config
-                    role_name = cfg.active_role or cfg.default_role
-                    bump_result = compose_to_heal(asm, role_name) if role_name else None
-                    asm._refresh(install_time=True, result=bump_result)
+                    slots = read_slots(
+                        project_dir,
+                        asm.project_config,
+                        [],
+                        active=machine_active(asm.layout.base / "local.yaml"),
+                    )
+                    role_name = slots.active or slots.default
+                    bump_plan = None
+                    if role_name:
+                        _, bump_plan, _ = _candidate_plan(project_dir, role_name)
+                    asm._refresh(install_time=True, result=bump_plan)
                     # End-of-bump smoke-assert.
                     # Mirrors do_bump's final step. Failure surfaces
                     # via the outer AssemblyError/OSError except handler
@@ -1970,12 +1976,14 @@ def update(
                         backup_path=inproc_backup,
                     )
                 asm._run_diagnostics()  # a piped spinner sends this print to stdout
-                if bump_result:
-                    after_rules = {r.name for r in bump_result.rules}
-                    after_skills = {s.name for s in bump_result.skills}
-                    if bump_result.errors:
-                        for err in bump_result.errors:
-                            console.print(f"  [yellow]{err}[/]")
+                if bump_plan is not None:
+                    after_rules = {
+                        m.name.removeprefix("rules::")
+                        for block in bump_plan.prompt.blocks
+                        for m in block.members
+                        if m.name and m.name.startswith("rules::")
+                    }
+                    after_skills = {s.name.removeprefix("skills::") for s in bump_plan.skills}
                 else:
                     after_rules, after_skills = set(), set()
             except (AssemblyError, ValueError, OSError) as e:

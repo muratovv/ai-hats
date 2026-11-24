@@ -18,8 +18,8 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    from ..composition_seam import armed_plan, compose_for_checks, flat_plan_missed_the_role
-    from ..githooks_resolve import resolve_git_gates, resolve_git_gates_from_plan
+    from ..composition_seam import armed_plan
+    from ..githooks_resolve import resolve_git_gates_from_plan
     from ..githooks_run import (
         GATE_BROKEN_ACK_ENV,
         GATE_BROKEN_EXIT,
@@ -148,20 +148,14 @@ def main(argv: list[str] | None = None) -> int:
         from ai_hats.processing.errors import ProcessingError
 
         role = identity.role if identity else None
-        dsl = identity.dsl if identity else ""
-        resolved_flat = True
         try:
             plan = armed_plan(project_dir, role)
         except ProcessingError as exc:
-            if not flat_plan_missed_the_role(exc):
+            if role is None and "needs an expression" in str(exc):
+                plan = None
+            else:
                 raise
-            resolved_flat = False
-            plan = None
-        if resolved_flat:
-            resolution = None if plan is None else resolve_git_gates_from_plan(plan, args.event)
-        else:
-            composition = compose_for_checks(project_dir, role, dsl=dsl)
-            resolution = None if composition is None else resolve_git_gates(composition, args.event)
+        resolution = None if plan is None else resolve_git_gates_from_plan(plan, args.event)
     except Exception as exc:  # noqa: BLE001 — a hook must never raise at a human
         # A composition refusal (removed script, unknown point name) renders
         # friendly only in the click layer, which a git hook never enters —

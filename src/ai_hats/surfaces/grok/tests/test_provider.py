@@ -16,13 +16,13 @@ from urllib.parse import quote
 from ai_hats.assembler import Assembler
 from ai_hats.env import ENV_RUN_MODE, ENV_RUN_MODE_HITL
 from ai_hats.materialization import WriteKind
-from ai_hats.materialize import compose_to_run
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.processing import Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
 from ai_hats.session_plan import launch, probe_host
 from ai_hats.surface_registry import get_surface
-from ai_hats.surfaces import adapt
 from ai_hats.surfaces.grok import GrokSurface
 from ai_hats.surfaces.grok.provider import GrokSubagentEngine, _readiness_findings
 from ai_hats.surfaces.grok.runtime_hooks import bind_session_store
@@ -135,10 +135,8 @@ def _library(root: Path) -> Path:
         "name: demo\n"
         "description: test\n"
         "ai_hats:\n"
-        "  runtime_hooks:\n"
-        "    PreToolUse:\n"
-        "      - matcher: Bash\n"
-        "        script: hooks/gate.sh\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n"
         "body\n"
     )
@@ -146,13 +144,28 @@ def _library(root: Path) -> Path:
     gate = skill_dir / "hooks" / "gate.sh"
     gate.write_text("#!/bin/sh\nexit 0\n")
     gate.chmod(0o755)
-    role_dir = lib / "roles" / "test-role"
+    (lib / "hooks" / "demo").mkdir(parents=True)
+    (lib / "hooks" / "demo" / "pre.yaml").write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: runtime\n"
+        "at: PreToolUse\n"
+        "matcher: Bash\n"
+        "run: ../../skills/demo/hooks/gate.sh\n"
+    )
+    role_dir = lib / "test-role"
     role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Reliability\n"
-        "composition:\n  skills: [demo]\n"
-        "injection: '## ROLE\nbody'\n"
+    (role_dir / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: priorities\n---\n1. Reliability\n"
+    )
+    (role_dir / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n## ROLE\nbody\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "expr: test-role::priorities + test-role::prompt + skills::demo + hooks::demo::pre\n"
+        "tags: [role]\n"
     )
     return lib
 
@@ -173,12 +186,10 @@ def test_plan_writes_the_role_into_the_session_home(tmp_path: Path, monkeypatch,
     ProjectConfig(provider="grok", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    composition = adapt(
-        compose_to_run(asm, "test-role"),
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     root = asm.layout.cache.session("sid")
@@ -416,12 +427,10 @@ def test_launch_publishes_a_known_id_and_a_preview_publishes_nothing(tmp_path: P
     ProjectConfig(provider="grok", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    composition = adapt(
-        compose_to_run(asm, "test-role"),
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     root = asm.layout.cache.session("sid")
@@ -500,12 +509,10 @@ def _hitl_plan(tmp_path: Path):
     ProjectConfig(provider="grok", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    composition = adapt(
-        compose_to_run(asm, "test-role"),
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     root = asm.layout.cache.session("sid")
@@ -622,12 +629,10 @@ def test_plan_folds_replaced_folder_trust(tmp_path: Path, monkeypatch, caplog):
     linked = asm.layout.cache.session("linked") / "grok-home"
     linked.mkdir(parents=True)
     (linked / "trusted_folders.toml").symlink_to(trust)
-    composition = adapt(
-        compose_to_run(asm, "test-role"),
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     root = asm.layout.cache.session("sid")
@@ -830,12 +835,10 @@ def test_automate_plan_keeps_the_role_inline(tmp_path: Path, monkeypatch):
     ProjectConfig(provider="grok", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    composition = adapt(
-        compose_to_run(asm, "test-role"),
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     plan = GrokSurface().plan(

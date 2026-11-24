@@ -76,18 +76,11 @@ a loop component, check whether a code path leans on it.
   `traits`, `rules`, `skills`, `apps`. It is `extra="forbid"`, and an
   unknown key is stripped with one stderr WARN each
   (`_strip_unknown_composition_keys`) — not silently.
-- `class CompositionResult` in
-  `packages/ai-hats-core/src/ai_hats_core/composition.py` — what
-  `Composer.compose()` returns (`Composer` itself lives in
-  `src/ai_hats/composer.py`). There is **no `traits` field**: trait text is
-  `trait_injections`, a dict keyed by trait name. Rules and skills dedup by
-  name, but injections dedup by **text** — two traits carrying identical
-  injection prose contribute it once, silently.
-  `merged_injection` joins ONLY injections — trait, role and overlay text.
-  Rule BODIES are a separate `## RULES` section the provider appends
-  (`providers.py:339`), and skill descriptions never enter the prompt at all —
-  the harness indexes them. To verify a rule or skill body, read the file or
-  `ResolvedComponent`; grepping `merged_injection` for one finds nothing.
+- `class CompositionPlan` in `src/ai_hats/surfaces/plan.py` — what flat
+  processing (`src/ai_hats/processing/`) returns from `compose()`. Carries
+  `prompt` (ordered `PromptBlock` entries rendered as `plan.prompt.text`),
+  `skills`, `hooks` (runtime + external), and `trace`. Rules render into the
+  `RULES` prompt block, while skill bodies stay on disk for harness discovery.
 - `builtin_library_root` / `builtin_library_layers` in
   `src/ai_hats/paths/library.py` (`paths` is a package, not `paths.py`;
   `assembler.py` only imports the layers helper under an alias). Precedence:

@@ -10,7 +10,6 @@ from pathlib import Path
 import yaml
 
 from ai_hats.constants import HOOK_PRE_TOOL_USE
-from ai_hats.models import ComponentConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
@@ -42,8 +41,6 @@ def test_guard_script_present_and_executable():
 
 def test_attached_to_a_universal_trait():
     """A hook no expression names is a hook nothing materializes."""
-    cfg = ComponentConfig.from_yaml(TRAIT)
-    assert "command-lifetime" in cfg.composition.skills, (
-        f"trait-agent must compose command-lifetime; got {cfg.composition.skills!r}"
-    )
-    assert "pre_bash_lifetime_guard" in _terms(TRAIT)
+    terms = _terms(TRAIT)
+    assert "command-lifetime" in terms, f"trait-agent must compose command-lifetime; got {terms!r}"
+    assert "pre_bash_lifetime_guard" in terms

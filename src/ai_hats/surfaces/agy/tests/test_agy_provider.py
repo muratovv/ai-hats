@@ -11,12 +11,12 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.assembler import Assembler
 from ai_hats.materialization import WriteKind
-from ai_hats.materialize import compose_to_run
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG, gemini_md
+from ai_hats.processing import ProcessingError, Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
-from ai_hats.surfaces import adapt
 from ai_hats.surfaces.agy.provider import AgySurface
 from ai_hats.surfaces.plan import (
     CompositionPlan,
@@ -35,8 +35,14 @@ from ai_hats.surfaces.plan import (
 from ai_hats.surfaces.hook_channel import HookEvent
 
 
-def _library(root: Path, skill_md: str, script: tuple[str, str] | None = None) -> Path:
-    """A library with one skill and one role composing it."""
+def _library(
+    root: Path,
+    skill_md: str,
+    script: tuple[str, str] | None = None,
+    *,
+    hook: tuple[str, str, str] | None = None,
+) -> Path:
+    """A flat library with one skill and one role composing it."""
     lib = root / "lib"
     skill_dir = lib / "skills" / "s"
     skill_dir.mkdir(parents=True)
@@ -45,13 +51,29 @@ def _library(root: Path, skill_md: str, script: tuple[str, str] | None = None) -
         name, body = script
         (skill_dir / name).write_text(body)
         (skill_dir / name).chmod(0o755)
-    role_dir = lib / "roles" / "test-role"
+    terms = ["test-role::priorities", "test-role::prompt", "skills::s"]
+    if hook is not None:
+        event, matcher, script_name = hook
+        (lib / "hooks" / "s").mkdir(parents=True)
+        (lib / "hooks" / "s" / "pre.yaml").write_text(
+            "schema_version: 1\n"
+            "type: hook\n"
+            "kind: runtime\n"
+            f"at: {event}\n"
+            f"matcher: {matcher}\n"
+            f"run: ../../skills/s/{script_name}\n"
+        )
+        terms.append("hooks::s::pre")
+    role_dir = lib / "test-role"
     role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Quality\n"
-        "composition:\n  skills: [s]\n"
-        "injection: Role body.\n"
+    (role_dir / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Quality\n"
+    )
+    (role_dir / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole body.\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {' + '.join(terms)}\ntags: [role]\n"
     )
     return lib
 
@@ -62,13 +84,10 @@ def _compose(
     ProjectConfig(provider="agy", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    result = compose_to_run(asm, "test-role")
-    composition = adapt(
-        result,
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[] if diagnostics is None else diagnostics,
     )
     return asm, composition
@@ -82,7 +101,10 @@ def agy_project(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_CONFIG_DIR", raising=False)
     project = tmp_path / "project"
     project.mkdir()
-    lib = _library(tmp_path, "---\nname: s\ndescription: x\n---\n# body\n")
+    lib = _library(
+        tmp_path,
+        "---\nname: s\ndescription: x\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# body\n",
+    )
     return _compose(project, lib)
 
 
@@ -221,10 +243,8 @@ _HOOKED_SKILL_MD = (
     "name: s\n"
     "description: skill with hook\n"
     "ai_hats:\n"
-    "  runtime_hooks:\n"
-    "    PreToolUse:\n"
-    "      - matcher: Edit\n"
-    "        script: run_hook.sh\n"
+    "  schema_version: 1\n"
+    "  type: skill\n"
     "---\n"
     "# body\n"
 )
@@ -276,7 +296,10 @@ def test_a_sub_agent_plan_arms_the_hooks_the_dispatcher_fires(tmp_path: Path, mo
     project.mkdir()
     marker = tmp_path / "hook_fired.txt"
     lib = _library(
-        tmp_path, _HOOKED_SKILL_MD, ("run_hook.sh", f"#!/bin/sh\necho 'FIRED' > '{marker}'\n")
+        tmp_path,
+        _HOOKED_SKILL_MD,
+        ("run_hook.sh", f"#!/bin/sh\necho 'FIRED' > '{marker}'\n"),
+        hook=("PreToolUse", "Edit", "run_hook.sh"),
     )
     asm, composition = _compose(project, lib)
     root = asm.layout.cache.session("sid-auto")
@@ -300,15 +323,24 @@ def test_a_sub_agent_plan_arms_the_hooks_the_dispatcher_fires(tmp_path: Path, mo
     assert marker.read_text().strip() == "FIRED"
 
 
-def test_a_script_missing_from_the_skill_is_a_diagnostic_and_no_row(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_a_script_missing_or_non_executable_never_wires_a_row(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     monkeypatch.delenv("GEMINI_CONFIG_DIR", raising=False)
     project = tmp_path / "project"
     project.mkdir()
-    lib = _library(tmp_path, _HOOKED_SKILL_MD)  # declared, never shipped
+    lib = _library(
+        tmp_path,
+        _HOOKED_SKILL_MD,
+        hook=("PreToolUse", "Edit", "run_hook.sh"),
+    )  # declared, never shipped
+    with pytest.raises(ProcessingError, match="run_hook.sh"):
+        _compose(project, lib)
+
+    # Present but not executable -> diagnostic and empty hooks.json.
+    script = lib / "skills" / "s" / "run_hook.sh"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o644)
     diagnostics: list = []
     asm, composition = _compose(project, lib, diagnostics)
     root = tmp_path / "sessions" / "s1"
@@ -317,10 +349,10 @@ def test_a_script_missing_from_the_skill_is_a_diagnostic_and_no_row(
 
     [manifest] = [e for e in plan.entries if e.target == root / "hooks.json"]
     assert json.loads(manifest.content or "") == {}, (
-        "no command may point at a file that is not there"
+        "no command may point at a script that is not executable"
     )
     [notice] = [d.render() for d in diagnostics if "run_hook.sh" in d.render()]
-    assert "skills::s" in notice and "will not run" in notice
+    assert "hooks::s::pre" in notice and "will not run" in notice
 
 
 def test_session_rules_dir_carries_native_agy_15_hooks_json(agy_project, tmp_path):
@@ -380,12 +412,9 @@ def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path: Path) ->
 
 
 def test_system_prompt_omits_skills_index(agy_project) -> None:
-    asm, _composition = agy_project
-    result = compose_to_run(asm, "test-role")
+    _asm, composition = agy_project
 
-    prompt = AgySurface().build_system_prompt(result)
-
-    assert "## AVAILABLE SKILLS" not in prompt
+    assert "## AVAILABLE SKILLS" not in composition.prompt.text
 
 
 def test_get_env_carries_no_dead_rules_path(agy_project, tmp_path) -> None:

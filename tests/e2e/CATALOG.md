@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**377 of 377 files catalogued — 386 flows.**
+**375 of 375 files catalogued — 384 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -1111,21 +1111,6 @@ as a claim to check, not as evidence.
 - **expect** — Version, Interpreter, Venv, Source, Library, and Resolved via lines appear in output for both fresh and role-active projects, with no task_complete branch
 - **why** — installation health diagnostics must remain accessible when no active role is set so users can verify tool setup before initializing
 
-## `test_config_status_provenance_layers.py`
-
-*pins HATS-525*
-
-- **flow** — a user configures global traits for a role and inspects rule provenance in status output
-- **cmds**
-
-  ```console
-  ai-hats config customize assistant --add-trait hats525-global-trait --global
-  ai-hats config status
-  ```
-
-- **expect** — both the trait name and its bundled rules display the (global) tag in status output rather than (built-in)
-- **why** — labeling global or custom rules as built-in misinforms users about which layer provides active prompt guidance
-
 ## `test_config_status_stable_source.py`
 
 *pins HATS-779*
@@ -1200,20 +1185,6 @@ as a claim to check, not as evidence.
 
 - **expect** — the composed chain asks, with no ticket rewrite; a grant, the consent ack and an unparsable line never turn the question into silence; the verb refuses fs.remove by name; an ordinary removal is not asked about; a role without trait-agent asks the same question with no command wrapper armed
 - **why** — Claude Code's own prompt for a critical-path rm times out into a refusal, so the launch switches that timer off and the gate becomes the only question; a gate that goes quiet here hands the removal to the harness's classifier (ADR-0039)
-
-## `test_customize_parallel_writes.py`
-
-*pins HATS-526*
-
-- **flow** — multiple developer processes concurrently customizing role configurations
-- **cmds**
-
-  ```console
-  ai-hats config customize role-1 --add-trait trait-1
-  ```
-
-- **expect** — file lock serializes configuration updates so no concurrent customizations are lost
-- **why** — without file locking during config customize, concurrent processes overwrite each other's additions
 
 ## `test_dead_cwd_fail_loud.py`
 
@@ -2524,7 +2495,7 @@ as a claim to check, not as evidence.
 
 *pins HATS-2004*
 
-- **flow** — a project shapes a shipped role through `customizations:` in ai-hats.yaml and asks what that role costs
+- **flow** — a project shapes a shipped role through a flat library override under `libraries/overrides/` and asks what that role costs
 - **cmds**
 
   ```console
@@ -2532,8 +2503,8 @@ as a claim to check, not as evidence.
   ai-hats list tokens assistant --approx
   ```
 
-- **expect** — the table carries the trait the overlay added (its injection and its skill) and the overlay's own injection_append, with an Always-on footer
-- **why** — `list tokens` walked the role's declared tree, so everything a project or a user-global customizations.yaml added was missing from the figure the skill-engineer injection tells the agent to quote; show-prompt composed with overlays and list tokens without, two answers to one question
+- **expect** — the table carries the trait the override added (its prompt and its skill) and the override's own extra prompt, with an Always-on footer
+- **why** — `list tokens` used to walk only the role's declared tree, missing project overrides while show-prompt composed them
 
 ## `test_master_ci_gate.py`
 
@@ -3658,15 +3629,15 @@ as a claim to check, not as evidence.
 
 *pins HATS-1862*
 
-- **flow** — a developer launching a session whose role composes a skill that declares a runtime hook, but the skill no longer ships the script
+- **flow** — a developer launching a session whose role composes a runtime hook whose script is not executable
 - **cmds**
 
   ```console
   ai-hats -r hook-role
   ```
 
-- **expect** — the session starts, and the pre-launch banner says which gate will not run and which file the skill is missing
-- **why** — the manifest writers used to drop such a row in silence, so the session ran with the gate off and nothing but a harness stderr line said so
+- **expect** — the session starts, and the pre-launch banner says which gate will not run and which file is not executable
+- **why** — the manifest writers used to drop broken hook rows in silence, so the session ran with the gate off and nothing surfaced to the developer
 
 ## `test_runtime_hooks_execute_from_session_tree.py`
 

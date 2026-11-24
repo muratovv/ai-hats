@@ -160,16 +160,13 @@ def test_combined_flags(cli_project):
     assert data["manage_gitignore"] is False
 
 
-def test_schema5_config_set_status_and_customize(tmp_path, monkeypatch):
-    """Schema 5 persists --venv to local.yaml, -r to library.default, renders status, and refuses customize."""
-    project = tmp_path / "s5"
-    project.mkdir()
-    monkeypatch.chdir(project)
+def test_schema5_config_set_status_and_customize(cli_project):
+    """Schema 5 persists --venv to local.yaml, -r to library.default, renders status, and retires customize."""
+    project, runner = cli_project
     (project / PROJECT_CONFIG).write_text(
         "schema_version: 5\nprovider: claude\nai_hats_dir: .agent/ai-hats\n"
         "library:\n  default: assistant\n"
     )
-    runner = CliRunner()
 
     # --venv writes to local.yaml (not silently dropped from ai-hats.yaml)
     res = runner.invoke(main, ["config", "set", "--venv", ".venv"])
@@ -190,10 +187,10 @@ def test_schema5_config_set_status_and_customize(tmp_path, monkeypatch):
     assert "No role active" not in res.output
     assert "assistant + dev::python" in res.output
 
-    # config customize refuses loudly instead of no-op
+    # config customize is retired (ADR-0034 D5)
     res = runner.invoke(main, ["config", "customize", "assistant", "--add-trait", "dev::python"])
     assert res.exit_code != 0
-    assert "override" in res.output.lower()
+    assert "No such command" in res.output
 
     # --no-venv clears local.yaml
     res = runner.invoke(main, ["config", "set", "--no-venv"])

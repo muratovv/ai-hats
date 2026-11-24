@@ -21,7 +21,7 @@ from ..constants import (
     PUBLISH_AGGREGATOR_END,
     PUBLISH_AGGREGATOR_START,
 )
-from ..resolver import read_rule_body
+from ..processing.catalog import read_rule_body
 
 logger = logging.getLogger(__name__)
 

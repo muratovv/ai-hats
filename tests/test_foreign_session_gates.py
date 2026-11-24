@@ -27,23 +27,6 @@ from ai_hats.wt_lifecycle import WT_PRE_MERGE
 
 FOREIGN_PROJECT = Path("/nonexistent/project-B")
 
-ROLE_CONFIG = """\
-name: gate-role
-composition:
-  skills:
-    - gate-skill
-  apps:
-    wt:
-      - run: gate-skill/hooks/gate.sh
-        at: [pre-merge]
-        on_error: refuse
-    rack:
-      tasks:
-        - run: gate-skill/hooks/gate.sh
-          at: [review->done]
-          on_error: refuse
-"""
-
 PROJECT_CONFIG = """\
 schema_version: 4
 ai_hats_dir: .agent/ai-hats
@@ -64,15 +47,38 @@ def gated_project(tmp_path: Path) -> Path:
     (project / ".agent").mkdir(parents=True)
     (project / "ai-hats.yaml").write_text(PROJECT_CONFIG, encoding="utf-8")
 
-    role_dir = project / "libraries" / "roles" / "gate-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(ROLE_CONFIG, encoding="utf-8")
-
-    script = project / "libraries" / "skills" / "gate-skill" / "hooks" / "gate.sh"
+    lib = project / "libraries"
+    skill_dir = lib / "skills" / "gate-skill"
+    script = skill_dir / "hooks" / "gate.sh"
     script.parent.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: gate-skill\ndescription: gate\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# gate\n",
+        encoding="utf-8",
+    )
     # Non-zero on purpose: the assertion is that the gate RAN and refused.
     script.write_text("#!/bin/sh\necho 'gate refuses' >&2\nexit 1\n", encoding="utf-8")
     script.chmod(0o755)
+
+    hook_dir = lib / "hooks" / "gate-skill"
+    hook_dir.mkdir(parents=True)
+    (hook_dir / "wt-pre-merge.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: workflow\napp: wt\nat: pre-merge\n"
+        "on_error: refuse\nrun: ../../skills/gate-skill/hooks/gate.sh\n",
+        encoding="utf-8",
+    )
+    (hook_dir / "rack-review-done.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: workflow\napp: rack\nobject: tasks\n"
+        "at: 'review->done'\non_error: refuse\nrun: ../../skills/gate-skill/hooks/gate.sh\n",
+        encoding="utf-8",
+    )
+    (lib / "gate-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: skills::gate-skill + hooks::gate-skill::wt-pre-merge "
+        "+ hooks::gate-skill::rack-review-done\n"
+        "tags: [role]\n",
+        encoding="utf-8",
+    )
     return project
 
 

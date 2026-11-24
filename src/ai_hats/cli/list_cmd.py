@@ -21,16 +21,24 @@ def list_cmd():
     pass
 
 
+def _flat_roots():
+    from ..composition_seam import _candidate_roots
+
+    project = resolve_project().layout.root
+    asm = _assembler(project, prefer_cwd=True)
+    _, roots = _candidate_roots(asm, project, [])
+    return roots
+
+
 @list_cmd.command("roles")
 def list_roles():
     """List available roles."""
     from rich.table import Table
 
-    from ..models import ComponentType
+    from ..processing.catalog import list_role_entries
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.ROLE)
-    if not names:
+    entries = list_role_entries(_flat_roots())
+    if not entries:
         console.print("[dim]No roles found[/]")
         return
 
@@ -41,22 +49,14 @@ def list_roles():
     table.add_column("Skills", justify="right")
     table.add_column("Priorities", style="dim")
 
-    for name in names:
-        try:
-            cfg = asm.resolver.resolve_config(name, ComponentType.ROLE)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("role %r: failed to load config: %s", name, exc)
-            cfg = None
-        if cfg:
-            table.add_row(
-                name,
-                str(len(cfg.composition.traits)),
-                str(len(cfg.composition.rules)),
-                str(len(cfg.composition.skills)),
-                ", ".join(cfg.priorities) if cfg.priorities else "",
-            )
-        else:
-            table.add_row(name, "?", "?", "?", "")
+    for entry in entries:
+        table.add_row(
+            entry.name,
+            str(entry.traits_count),
+            str(entry.rules_count),
+            str(entry.skills_count),
+            ", ".join(entry.priorities) if entry.priorities else "",
+        )
 
     console.print(table)
 
@@ -76,33 +76,27 @@ def list_providers():
 @list_cmd.command("traits")
 def list_traits():
     """List available traits."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_traits as flat_traits
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.TRAIT)
-    for name in names:
+    for name in flat_traits(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
 
 
 @list_cmd.command("rules")
 def list_rules():
     """List available rules."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_rules as flat_rules
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.RULE)
-    for name in names:
+    for name in flat_rules(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
 
 
 @list_cmd.command("skills")
 def list_skills():
     """List available skills."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_skills as flat_skills
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.SKILL)
-    for name in names:
+    for name in flat_skills(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
 
 

@@ -85,30 +85,38 @@ def _plan_checks(
     point: str | None,
     *,
     plan: CompositionPlan | None = None,
-) -> tuple[ResolvedCheck, ...] | None:
-    """Candidate rows, or ``None`` when this call is not a candidate session.
-
-    An empty plan returns ``()`` so the tripwire is not asked about a session that armed nothing.
-    """
-    if plan is not None and plan.dsl == "re":
+) -> tuple[ResolvedCheck, ...]:
+    """Resolve bound workflow checks from the flat plan (fail-closed)."""
+    if plan is not None:
         if not plan.hooks.external:
             return ()
         return _checks_from_plan(plan, app, point, identity if identity is not FROM_ENV else None)
+    try:
+        declared = declares_checks(project_dir)
+    except Exception as exc:
+        raise CheckResolutionError(
+            f"whether any check is declared could not be determined ({type(exc).__name__}): {exc}"
+        ) from exc
+    if not declared:
+        return ()
     if identity is FROM_ENV:
-        try:
-            identity = session_identity()
-        except CheckResolutionError:
-            return None  # the probe below decides whether a torn envelope matters
+        identity = session_identity()
     role = None if identity is None else (getattr(identity, "role", None) or None)
-    from .composition_seam import armed_plan, flat_plan_missed_the_role
+    from .composition_seam import armed_plan
     from .processing.errors import ProcessingError
 
     try:
         resolved = armed_plan(project_dir, role)
     except ProcessingError as exc:
-        if not flat_plan_missed_the_role(exc):
-            raise CheckResolutionError(f"checks: {exc}") from exc
-        return None  # the role is not in the flat library; the composer still answers
+        if role is None and "needs an expression" in str(exc):
+            return ()
+        raise CheckResolutionError(
+            f"checks are declared but the role could not be composed ({type(exc).__name__}): {exc}"
+        ) from exc
+    except Exception as exc:
+        raise CheckResolutionError(
+            f"checks are declared but the role could not be composed ({type(exc).__name__}): {exc}"
+        ) from exc
     if resolved is None:
         return ()
     return _checks_from_plan(resolved, app, point, identity)
@@ -161,17 +169,9 @@ def resolve_carried_checks(
     identity: SessionIdentity | None | Any = FROM_ENV,
     compose: Callable[[Path], CompositionResult | None] | None = None,
 ) -> tuple[ResolvedCheck, ...]:
-    """Every row declared under ``app``, re-based onto its root.
-
-    The carrier half of ADR-0019 D11: which of these the caller subscribes to is
-    the caller's decision, made against the topology it runs. The integration
-    that owns ``app`` names it here, so a row written for another application is
-    never handed to this one — and a broken row of one app cannot abort
-    another's event.
-    """
-    planned = _plan_checks(project_dir, identity, app, None)
-    if planned is not None:
-        return planned
+    """Every row declared under ``app``, re-based onto its root."""
+    if compose is None:
+        return _plan_checks(project_dir, identity, app, None)
     result, identity = _composed(project_dir, identity, compose)
     if result is None:
         return ()
@@ -190,19 +190,9 @@ def resolve_checks_at(
     compose: Callable[[Path], CompositionResult | None] | None = None,
     plan: CompositionPlan | None = None,
 ) -> tuple[ResolvedCheck, ...]:
-    """Every row of ``app`` bound to one point, re-based onto its root.
-
-    The sibling of :func:`resolve_carried_checks` for the apps ai-hats fires
-    itself: one point, named by the call site that fires it, and
-    drawn from the cargo ai-hats validates itself (``_OWNED_POINTS``).
-
-    ``app`` is a parameter rather than the hardcoded ``wt`` it once was,
-    because ai-hats now fires two apps and nothing stops them from
-    spelling a point alike — filtering on ``at`` alone would cross the wires.
-    """
-    planned = _plan_checks(project_dir, identity, app, point, plan=plan)
-    if planned is not None:
-        return planned
+    """Every row of ``app`` bound to one point, re-based onto its root."""
+    if plan is not None or compose is None:
+        return _plan_checks(project_dir, identity, app, point, plan=plan)
     result, identity = _composed(project_dir, identity, compose)
     if result is None:
         return ()
@@ -478,93 +468,21 @@ def _reraise(exc: OSError) -> None:
     raise exc
 
 
-def _compose_role(project_dir: Path, identity: SessionIdentity | None) -> CompositionResult | None:
-    """The session's live composition — the binding list in BOTH modes.
-
-    Through the seam: the composition layer is integrator-only, and
-    this module is a consumer of it, not a member. The role comes from the
-    session when there is one, and only outside a session from the config —
-    where ``active_role`` genuinely is the answer. ``None`` when no role is set.
-
-    Live, never frozen: the snapshotted binding list was retired so a
-    session that predates a binding still resolves it. Only the identity is
-    fixed at launch.
-    """  # comment-length: allow — which half is frozen is the contract
-    from .composition_seam import compose_for_checks
-
-    return compose_for_checks(
-        project_dir,
-        role=identity.role if identity else None,
-        dsl=identity.dsl if identity else "",
-    )
-
-
-def _compose_fail_closed(
-    project_dir: Path, identity: SessionIdentity | None | Any = FROM_ENV
-) -> tuple[CompositionResult | None, SessionIdentity | None]:
-    """``None`` iff nothing is declared. Any other trouble raises — the
-    fail-open ``compose_for_carry`` is right for carry and is HYP-078 here.
-
-    The probe is inside the boundary, not before it: it reads ``ai-hats.yaml``
-    and walks library roots, so it raises config and OS errors of its own (R8).
-    A probe that cannot finish has not established that nothing is declared —
-    only that it cannot tell — and this channel refuses on that, deliberately
-    stricter than ``load_root``, which defaults a broken config through for
-    read-only verbs.
-
-    The probe answers "is a declaration in reach", not "does THIS project use
-    one", and once a builtin trait or role ships a binding it answers ``True``
-    everywhere. So the no-role composition is the second ``None``, and it has to
-    be: otherwise a builtin binding would refuse every transition of every
-    role-less project on that build.
-    """  # comment-length: allow — the asymmetry with the rest of rack is a decision
-    try:
-        declared = declares_checks(project_dir)
-    except Exception as exc:
-        raise CheckResolutionError(
-            f"whether any check is declared could not be determined ({type(exc).__name__}): {exc}"
-        ) from exc
-    if not declared:
-        # Nothing to root, so nothing to be told: a project with no bindings must
-        # not be refused over a session envelope it has no use for.
-        return None, None
-    if identity is FROM_ENV:
-        identity = session_identity()
-    try:
-        result = _compose_role(project_dir, identity)
-    except Exception as exc:
-        raise CheckResolutionError(
-            f"checks are declared but the role could not be composed ({type(exc).__name__}): {exc}"
-        ) from exc
-    return result, identity
-
-
 def _composed(
     project_dir: Path,
     identity: SessionIdentity | None | Any,
-    compose: Callable[[Path], CompositionResult | None] | None,
+    compose: Callable[[Path], CompositionResult | None],
 ) -> tuple[CompositionResult | None, SessionIdentity | None]:
-    """The binding list, from whoever holds it — and never a broken one.
-
-    The ``result.errors`` refusal lives HERE rather than inside
-    ``_compose_fail_closed`` because it is a property of the channel, not of one
-    way of obtaining a composition. An in-process caller passing ``compose``
-    would otherwise skip it, and a role whose composition reported
-    errors would arm nothing while looking armed — which is the whole defect
-    class this channel exists to remove.
-    """  # comment-length: allow — why the check is not in the composer
-    if compose:
-        result = compose(project_dir)
-        identity = None if identity is FROM_ENV else identity
-    else:
-        result, identity = _compose_fail_closed(project_dir, identity)
+    """Injected-compose path for unit tests."""
+    result = compose(project_dir)
+    resolved_identity = None if identity is FROM_ENV else identity
     if result is not None and result.errors:
         reported = "; ".join(str(e) for e in result.errors)
         raise CheckResolutionError(
             f"checks are declared but composing role {result.name!r} reported "
             f"{reported} — a gate cannot be installed from a broken composition"
         )
-    return result, identity
+    return result, resolved_identity
 
 
 __all__ = [

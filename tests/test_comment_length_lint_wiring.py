@@ -10,7 +10,6 @@ from pathlib import Path
 import yaml
 
 from ai_hats.constants import HOOK_POST_TOOL_USE
-from ai_hats.models import ComponentConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
@@ -40,11 +39,9 @@ def test_hook_script_present_and_executable():
 
 
 def test_dev_python_trait_composes_skill():
-    cfg = ComponentConfig.from_yaml(TRAIT)
-    assert "comment-length-lint" in cfg.composition.skills, (
-        f"dev::python must compose it; got {cfg.composition.skills!r}"
-    )
-    assert "comment_length_lint" in _terms(TRAIT)
+    terms = _terms(TRAIT)
+    assert "comment-length-lint" in terms, f"dev::python must compose it; got {terms!r}"
+    assert "comment_length_lint" in terms
 
 
 def test_hook_is_zero_egress():

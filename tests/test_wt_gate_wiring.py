@@ -14,7 +14,6 @@ from pathlib import Path
 import yaml
 
 from ai_hats.constants import HOOK_PRE_TOOL_USE
-from ai_hats.models import ComponentConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
@@ -64,11 +63,8 @@ def test_hook_script_present_and_executable():
 
 
 def test_trait_agent_composes_skill():
-    cfg = ComponentConfig.from_yaml(TRAIT_CFG)
-    assert "worktree-isolation" in cfg.composition.skills, (
-        f"trait-agent must compose it; got {cfg.composition.skills!r}"
-    )
     terms = _terms(TRAIT_CFG)
+    assert "worktree-isolation" in terms, f"trait-agent must compose it; got {terms!r}"
     assert "wt_gate" in terms
     assert "wt_interpreter_gate" in terms
 

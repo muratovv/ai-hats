@@ -15,8 +15,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from ai_hats_core import CompositionError, CompositionResult
+from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.assembler import Assembler
+from ai_hats.composition_seam import _candidate_plan
 from ai_hats.hooks_manager import (
     GITHOOKS_BYPASS_JOURNAL,
     GITHOOKS_DIR,
@@ -24,9 +27,11 @@ from ai_hats.hooks_manager import (
     GITHOOKS_MANIFEST,
     install_git_hooks,
 )
-from ai_hats.materialize import compose_to_report
 from ai_hats.models import GIT_HOOK_EVENTS, ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.paths.constants import LIBRARY_LAYERS
+from ai_hats.processing import ProcessingError, Root, compose
+from ai_hats.provenance import ComponentLayer
 
 pytestmark = pytest.mark.integration
 
@@ -48,9 +53,19 @@ def _git_get(path: Path, key: str) -> str:
     return res.stdout.strip() if res.returncode == 0 else ""
 
 
+def _write_flat_role(lib: Path, expr: str) -> None:
+    (lib / "test-role").mkdir(parents=True, exist_ok=True)
+    (lib / "test-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole.\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: test-role::prompt + {expr}\ntags: [role]\n"
+    )
+
+
 @pytest.fixture
 def project_with_hook_skill(tmp_path):
-    """Project + library with one skill that declares a pre-commit hook."""
+    """Project + flat library with one skill and git pre-commit hook."""
     project = tmp_path / "project"
     project.mkdir()
     _git_init(project)
@@ -63,9 +78,8 @@ def project_with_hook_skill(tmp_path):
         "name: hook_skill\n"
         "description: skill that ships a pre-commit hook\n"
         "ai_hats:\n"
-        "  git_hooks:\n"
-        "    pre-commit:\n"
-        "      - git_hooks/check.sh\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n"
         "# Hook Skill\n"
     )
@@ -73,22 +87,25 @@ def project_with_hook_skill(tmp_path):
     hook_script.write_text("#!/usr/bin/env bash\necho 'check ran'\nexit 0\n")
     hook_script.chmod(0o755)
 
-    trait_dir = lib / "traits" / "trait-base"
-    trait_dir.mkdir(parents=True)
-    (trait_dir / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - hook_skill\ninjection: Base.\n"
+    (lib / "hooks" / "hook_skill").mkdir(parents=True)
+    (lib / "hooks" / "hook_skill" / "check.yaml").write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: git\n"
+        "at: pre-commit\n"
+        "run: ../../skills/hook_skill/git_hooks/check.sh\n"
     )
 
-    role_dir = lib / "roles" / "test-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities: [Quality]\n"
-        "composition:\n"
-        "  traits:\n"
-        "    - trait-base\n"
-        "injection: Role.\n"
+    (lib / "trait-base").mkdir(parents=True)
+    (lib / "trait-base" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nBase.\n"
     )
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "expr: trait-base::prompt + skills::hook_skill + hooks::hook_skill::check\n"
+    )
+    _write_flat_role(lib, "trait-base")
 
     ProjectConfig(provider="agy", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     return project, lib
@@ -141,16 +158,14 @@ def test_no_githooks_when_no_declarations(tmp_path):
 
     skill_dir = lib / "skills" / "plain_skill"
     skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("---\nname: plain_skill\ndescription: no hooks\n---\n# P\n")
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - plain_skill\ninjection: Base.\n"
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: plain_skill\ndescription: no hooks\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# P\n"
     )
-    (lib / "roles" / "test-role").mkdir(parents=True)
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: Role.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: skills::plain_skill\n"
     )
+    _write_flat_role(lib, "trait-base")
     ProjectConfig(provider="agy", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
 
     asm = Assembler(project, library_paths=[lib])
@@ -174,8 +189,8 @@ def test_dispatcher_dropped_when_the_skill_drops_its_declaration(composed):
     project, lib, asm = composed
     assert (project / GITHOOKS_DIR / "pre-commit").is_file()
 
-    (lib / "skills" / "hook_skill" / "SKILL.md").write_text(
-        "---\nname: hook_skill\ndescription: now no hooks\n---\n# Hook Skill\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base::prompt + skills::hook_skill\n"
     )
     asm.set_role("test-role")
 
@@ -192,19 +207,22 @@ def test_unknown_event_silently_skipped(tmp_path):
     skill_dir = lib / "skills" / "weird_skill"
     (skill_dir / "git_hooks").mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
-        "---\nname: weird_skill\ndescription: bad event\nai_hats:\n  git_hooks:\n"
-        "    pre-telepathy:\n      - git_hooks/x.sh\n---\n# W\n"
+        "---\nname: weird_skill\ndescription: bad event\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# W\n"
     )
-    (skill_dir / "git_hooks" / "x.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - weird_skill\ninjection: Base.\n"
+    hook_script = skill_dir / "git_hooks" / "x.sh"
+    hook_script.write_text("#!/usr/bin/env bash\nexit 0\n")
+    hook_script.chmod(0o755)
+    (lib / "hooks" / "weird_skill").mkdir(parents=True)
+    (lib / "hooks" / "weird_skill" / "weird.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-telepathy\n"
+        "run: ../../skills/weird_skill/git_hooks/x.sh\n"
     )
-    (lib / "roles" / "test-role").mkdir(parents=True)
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: Role.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: skills::weird_skill + hooks::weird_skill::weird\n"
     )
+    _write_flat_role(lib, "trait-base")
     ProjectConfig(provider="agy", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
 
     asm = Assembler(project, library_paths=[lib])
@@ -237,7 +255,7 @@ def test_a_worktree_resolves_the_same_hooks_dir(composed):
     """The Z1 regression, asserted where git itself answers it."""
     project, _lib, _asm = composed
     subprocess.run(
-        ["git", "commit", "-qm", "seed", "--allow-empty"],
+        ["git", "commit", "--no-verify", "-qm", "seed", "--allow-empty"],
         cwd=str(project),
         check=True,
         capture_output=True,
@@ -415,10 +433,9 @@ _LIBRARY_GATES = ("rule-delivery-gate", "skill-lint-gate", "ticket-id-gate")
 
 def _composed_skill_names(role: str) -> set[str]:
     """Skills resolved for `role` against THIS checkout's library."""
-    asm = Assembler(_REPO_ROOT, library_paths=[_LIBRARY / "core", _LIBRARY / "usage"])
-    result = asm.composer.compose(role, overlay=asm._get_overlay(role))
-    assert result.errors == [], result.errors
-    return {s.name for s in result.skills}
+    roots = [Root(_LIBRARY / layer, ComponentLayer.BUILT_IN) for layer in LIBRARY_LAYERS]
+    plan = compose(role, roots, layout=ProjectLayout.at(_REPO_ROOT), diagnostics=[])
+    return {s.name.removeprefix("skills::") for s in plan.skills}
 
 
 def test_library_gates_present_for_shipped_library_authors():
@@ -447,33 +464,31 @@ def test_library_gates_absent_from_consumer_roles():
 
 
 def _break_the_role(lib: Path) -> None:
-    """Point the role at a trait that does not exist — the whole subtree, and
-    with it the hook-declaring skill, drops out of the composition."""
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities: [Quality]\n"
-        "composition:\n"
-        "  traits:\n"
-        "    - trait-typo\n"
-        "injection: Role.\n"
-    )
+    """Point the role at a trait that does not exist — flat compose refuses."""
+    _write_flat_role(lib, "trait-typo")
 
 
 def test_a_lossy_composition_does_not_uninstall_the_dispatcher(composed):
-    """On master a trait typo made `set_role` compose to zero skills, and
-    `install_git_hooks` read that as "no event is declared any more" and
-    deleted every managed dispatcher — silently, rc 0, on every session start.
-    """
+    """A broken composition must never silently delete installed dispatchers."""
     project, lib, _asm = composed
     dispatcher = project / GITHOOKS_DIR / "pre-commit"
     assert dispatcher.is_file(), "positive control: the gate was installed first"
 
     _break_the_role(lib)
+    with pytest.raises(ProcessingError, match="trait-typo"):
+        _candidate_plan(project, "test-role")
+    assert dispatcher.is_file(), "a refused composition leaves the dispatcher intact"
+
     warnings: list[str] = []
-    asm = Assembler(project, library_paths=[lib])
-    result = compose_to_report(asm, "test-role")
-    assert result.lost, "the fixture must actually produce a lossy composition"
-    install_git_hooks(project, result, warnings_sink=warnings)
+    lossy = CompositionResult(
+        name="test-role",
+        priorities=[],
+        rules=[],
+        skills=[],
+        injections=[],
+        errors=[CompositionError("missing trait-typo", lossy=True)],
+    )
+    install_git_hooks(project, lossy, warnings_sink=warnings)
 
     assert dispatcher.is_file(), "a lost gate is not an absent gate"
     assert any("composed with losses" in w for w in warnings), (
@@ -492,12 +507,10 @@ def test_a_clean_composition_still_drops_a_retired_dispatcher(composed):
 
     # A role that HONESTLY declares no git hooks: it composes cleanly, so the
     # empty `wanted` set means what it says.
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition: {}\ninjection: Base.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n"
     )
-    asm = Assembler(project, library_paths=[lib])
-    result = compose_to_report(asm, "test-role")
-    assert not result.lost, "this arm must be clean — otherwise it proves nothing"
-    install_git_hooks(project, result)
+    _asm_out, plan, _diags = _candidate_plan(project, "test-role")
+    install_git_hooks(project, plan)
 
     assert not dispatcher.exists(), "a gate nobody declares any more is retired"

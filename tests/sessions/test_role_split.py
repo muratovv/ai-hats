@@ -14,14 +14,48 @@ rule.md bodies. No subprocess, no real bump. The E2E gate does not apply
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+import yaml
 
-from ai_hats.models import ComponentConfig
+from ai_hats.paths.constants import LIBRARY_LAYERS
+from ai_hats.processing.expr import parse_expr
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
+
+
+@dataclass
+class _FlatComp:
+    traits: list[str] = field(default_factory=list)
+    rules: list[str] = field(default_factory=list)
+    skills: list[str] = field(default_factory=list)
+    apps: dict = field(default_factory=dict)
+
+
+@dataclass
+class _FlatComponent:
+    name: str
+    composition: _FlatComp
+    injection: str
+
+
+def _term_kind(term: str) -> str:
+    rel = term.replace("::", "/")
+    for layer in LIBRARY_LAYERS:
+        base = LIBRARY / layer
+        if (base / "skills" / rel / "SKILL.md").is_file() or (base / rel / "SKILL.md").is_file():
+            return "skill"
+        if (base / "rules" / f"{rel}.md").is_file() or (base / f"{rel}.md").is_file():
+            return "rule"
+        if (base / f"{rel}.yaml").is_file():
+            data = yaml.safe_load((base / f"{rel}.yaml").read_text(encoding="utf-8")) or {}
+            if data.get("type") == "composite":
+                return "trait"
+    return "other"
+
 
 #: The two roles that edit this repo and drive cards to `done`. Named once: two
 #: tests below ask the same pair a different question, and a third copy is how
@@ -36,8 +70,23 @@ def _read(rel: str) -> str:
     return (REPO_ROOT / rel).read_text()
 
 
-def _load(rel: str) -> ComponentConfig:
-    return ComponentConfig.from_yaml(REPO_ROOT / rel)
+def _load(rel: str) -> _FlatComponent:
+    path = REPO_ROOT / rel
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    comp = _FlatComp()
+    for term in parse_expr(str(data.get("expr") or "")).terms:
+        if term.sign <= 0 or term.name.endswith(("::prompt", "::priorities")):
+            continue
+        kind = _term_kind(term.name)
+        if kind == "trait":
+            comp.traits.append(term.name)
+        elif kind == "rule":
+            comp.rules.append(term.name.removeprefix("rules::"))
+        elif kind == "skill":
+            comp.skills.append(term.name.removeprefix("skills::"))
+    prompt_file = path.with_suffix("") / "prompt.md"
+    injection = prompt_file.read_text(encoding="utf-8") if prompt_file.is_file() else ""
+    return _FlatComponent(name=path.stem, composition=comp, injection=injection)
 
 
 # --- New components exist ---------------------------------------------------

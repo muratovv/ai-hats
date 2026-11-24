@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 from ai_hats.assembler import Assembler
-from ai_hats.models import OverlayConfig, ProjectConfig
+from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 
 from _helpers.env import checkout_pythonpath
@@ -70,10 +70,14 @@ def test_worktree_library_edit_reaches_show_prompt(repo_root: Path, tmp_path: Pa
     original = role_config.read_text()
     assert ANCHOR in original, "role injection shape changed; update this test"
     role_config.write_text(original.replace(ANCHOR, f"{ANCHOR}\n  {SENTINEL}\n", 1))
-    ProjectConfig(
-        provider="claude",
-        customizations={"role-curator": OverlayConfig(injection_append=PROJECT_SENTINEL)},
-    ).save(wt / PROJECT_CONFIG)
+    (wt / "libraries" / "overrides").mkdir(parents=True, exist_ok=True)
+    (wt / "libraries" / "proj-sentinel.md").write_text(
+        f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{PROJECT_SENTINEL}\n"
+    )
+    (wt / "libraries" / "overrides" / "curator-sentinel.yaml").write_text(
+        'schema_version: 1\ntype: override\napply: "^role-curator$"\nexpr: "+ proj-sentinel"\n'
+    )
+    ProjectConfig(provider="claude").save(wt / PROJECT_CONFIG)
     Assembler(wt).init()
 
     # Asserted directly, not inferred from the sentinels: which root resolved is

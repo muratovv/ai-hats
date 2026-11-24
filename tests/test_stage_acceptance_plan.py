@@ -49,8 +49,7 @@ def maintainer(tmp_path: Path, monkeypatch):
     """Function-scoped: a module-scoped assembler would be built before the
     per-test user-home isolation and read the developer's roots."""
     from ai_hats.assembler import Assembler
-    from ai_hats.materialize import compose_to_run
-    from ai_hats.surfaces import adapt
+    from ai_hats.composition_seam import build_preview_payload
 
     codex_home = tmp_path / "codex-home"
     codex_home.mkdir()
@@ -70,15 +69,8 @@ def maintainer(tmp_path: Path, monkeypatch):
     project = tmp_path / "proj"
     project.mkdir()
     asm = Assembler(project)
-    result = compose_to_run(asm, "maintainer")
-    composition = adapt(
-        result,
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    composition = build_preview_payload(project, role="maintainer").plan
+    assert composition is not None
     return asm, composition
 
 

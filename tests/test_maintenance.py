@@ -382,7 +382,12 @@ def test_update_runs_bump_in_process_when_version_unchanged(tmp_path: Path) -> N
         # pip install + verify should both succeed; no bump subprocess expected
         return _make_completed(args, returncode=0, stdout="ok")
 
+    from ai_hats.config.project import ProjectConfig
+
     mock_asm = MagicMock()
+    mock_asm.project_dir = project
+    mock_asm.layout = ProjectLayout.at(project)
+    mock_asm.project_config = ProjectConfig(provider="claude", default_role="assistant")
     # mock_asm._refresh returns None (matches real signature); the bump-result
     # equivalent is now ``compose_for_role(...)``, patched separately below.
 
@@ -400,7 +405,10 @@ def test_update_runs_bump_in_process_when_version_unchanged(tmp_path: Path) -> N
         patch("ai_hats.cli.maintenance._get_changelog", return_value=""),
         patch("ai_hats.cli.maintenance._assembler", return_value=mock_asm),
         patch("ai_hats.cli.maintenance._probe_remote_state", return_value=None),
-        patch("ai_hats.materialize.compose_for_role", return_value=bump_result_stub),
+        patch(
+            "ai_hats.composition_seam._candidate_plan",
+            return_value=(mock_asm, bump_result_stub, ()),
+        ),
         patch("subprocess.run", side_effect=fake_run) as mock_run,
         patch("ai_hats.__version__", "same-version"),
     ):
@@ -580,7 +588,13 @@ def _invoke_update(
         patch("subprocess.run", side_effect=fake_run),
         patch("ai_hats.__version__", package_version),
     ):
-        mock_asm_factory.return_value.bump.return_value = MagicMock(
+        from ai_hats.config.project import ProjectConfig
+
+        mock_asm = mock_asm_factory.return_value
+        mock_asm.project_dir = project
+        mock_asm.layout = ProjectLayout.at(project)
+        mock_asm.project_config = ProjectConfig(provider="claude")
+        mock_asm.bump.return_value = MagicMock(
             rules=[],
             skills=[],
             errors=[],

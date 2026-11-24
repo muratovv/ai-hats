@@ -35,12 +35,6 @@ def _library(root: Path, script: Path, marker: Path) -> None:
     prompt = root / "keeper" / "prompt.md"
     prompt.parent.mkdir()
     prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nKEEPER\n")
-    role = root / "roles" / "keeper"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: keeper\npriorities: [Quality]\ninjection: Role.\n"
-        "composition:\n  traits: []\n  rules: []\n  skills: []\n"
-    )
 
 
 def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:

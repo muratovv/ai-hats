@@ -12,8 +12,6 @@ import pytest
 from ai_hats.composition_seam import (
     build_composition_payload,
     build_preview_payload,
-    compose_for_carry,
-    compose_for_checks,
 )
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
@@ -107,10 +105,6 @@ def test_a_git_hook_in_the_plan_arms_the_gate_and_the_tripwire_stays(project: Pa
     resolution = resolve_git_gates_from_plan(plan, "pre-push")
     assert [gate.path for gate in resolution.gates] == [script.resolve()]
     assert resolution.refusals == ()
-    with pytest.raises(RuntimeError, match="cannot arm"):
-        compose_for_checks(project, "gated", dsl="re")
-    with pytest.raises(RuntimeError, match="cannot arm"):
-        compose_for_carry(project, "gated", dsl="re")
     assert armed_plan(project, "alpha + bare") is None
 
 
@@ -178,39 +172,25 @@ def _monorepo_gate(repo: Path) -> Path:
     return script.resolve()
 
 
-def test_the_marker_keeps_the_channels_off_the_composer(project: Path):
-    """Under re the expression is a plan. Under the empty marker it is a role name, and this one is not."""
-    assert compose_for_checks(project, "alpha + bare", dsl="re") is None
-    assert compose_for_carry(project, "alpha + bare", dsl="re") is None
-    with pytest.raises(Exception, match="not a known trait"):
-        compose_for_checks(project, "alpha + bare", dsl="")
-
-
 def test_a_candidate_gate_does_not_need_a_configured_provider(project: Path):
     """A -p launch stores no provider in the config; the child's gate must still read the plan."""
+    from ai_hats.composition_seam import armed_plan
+
     bare = project.parent / "no-provider"
     bare.mkdir()
     ProjectConfig(provider="", library_paths=[]).save(bare / PROJECT_CONFIG)
     write_root(bare / "libraries" / "experimental")
 
-    assert compose_for_checks(bare, "alpha + bare", dsl="re") is None
-    assert compose_for_carry(bare, "alpha + bare", dsl="re") is None
+    assert armed_plan(bare, "alpha + bare") is None
 
 
-def test_startup_checks_ask_the_dispatcher_the_child_asks(project: Path):
-    """Returning payload.result can never refuse: a candidate session has no composer value."""
-    import dataclasses
-
+def test_startup_compose_returns_none_because_plan_is_used_directly(project: Path):
     from ai_hats.composition_seam import startup_compose
 
     payload = build_composition_payload(
-        project, role_override="alpha + bare", provider_name="claude", experimental=True
+        project, role_override="alpha + bare", provider_name="claude"
     )
     assert startup_compose(payload)(project) is None
-    with pytest.raises(ProcessingError, match="unknown name 'nope'"):
-        startup_compose(dataclasses.replace(payload, role_expression="nope"))(project)
-    reference = dataclasses.replace(payload, plan=dataclasses.replace(payload.plan, dsl=None))
-    assert startup_compose(reference)(project) is payload.result
 
 
 def test_a_candidate_session_is_priced_from_its_plan(project: Path):
@@ -573,11 +553,11 @@ def test_refuse_unmigrated_catches_standalone_and_single_catalog_roots(tmp_path:
 
 
 def test_role_name_handles_subtraction_expressions(project: Path):
-    """P1 #5: _role_name extracts the base term even when '-' precedes any '+'."""
-    from ai_hats.composition_seam import _role_name
+    """P1 #5: _first_term extracts the base term even when '-' precedes any '+'."""
+    from ai_hats.composition_seam import _first_term
 
-    assert _role_name(project, "keeper - trait-base") == "keeper"
-    assert _role_name(project, "keeper + dev::python - trait-base") == "keeper"
+    assert _first_term("keeper - trait-base") == "keeper"
+    assert _first_term("keeper + dev::python - trait-base") == "keeper"
 
 
 def test_hookless_flat_expression_does_not_fall_back_to_legacy_in_githooks_or_carry(

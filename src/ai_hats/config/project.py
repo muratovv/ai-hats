@@ -18,7 +18,6 @@ from pydantic import (
     PrivateAttr,
     ValidationError,
     field_validator,
-    model_validator,
 )
 
 from ai_hats_core import YamlModel as _YamlModel
@@ -27,7 +26,6 @@ from ai_hats_core import atomic_write_text, file_lock
 from ..constants import PROVIDER_CLAUDE
 from .harness import FeedbackConfig, HarnessConfig
 from .migrations import _migrate_v1_to_v2, _migrate_v2_to_v3, _migrate_v3_to_v4
-from .overlay import OverlayConfig
 from .worktree import WorktreeConfig
 
 logger = logging.getLogger(__name__)
@@ -38,8 +36,8 @@ _DEPRECATED_PROJECT_FIELDS: frozenset[str] = frozenset(
         "imports_order",  # Planned but reverted; ghost in some v0.6 yamls.
     }
 )
-# Read from _extra by the candidate. A model field would let -r see it.
-_CANDIDATE_CONFIG_FIELDS: frozenset[str] = frozenset({"library"})
+# Read from _extra by processing (``library``) or tolerated on unmigrated schema-4 files (``customizations``).
+_CANDIDATE_CONFIG_FIELDS: frozenset[str] = frozenset({"library", "customizations"})
 
 
 class ProjectConfig(_YamlModel):
@@ -64,7 +62,6 @@ class ProjectConfig(_YamlModel):
     ai_hats_dir: str = ".agent/ai-hats"  # Default is bootstrap-only; v4 yaml must carry it
     venv_path: str | None = None  # User-owned venv override; None → <ai_hats_dir>/.venv
     library_paths: list[str] = Field(default_factory=list)
-    customizations: dict[str, OverlayConfig] = Field(default_factory=dict)
     feedback: FeedbackConfig = Field(default_factory=FeedbackConfig)
     manage_gitignore: bool = True
     task_prefix: str = "TASK"
@@ -74,17 +71,6 @@ class ProjectConfig(_YamlModel):
     # Unknown top-level keys preserved for round-trip. PrivateAttr, not
     # a field: extra="forbid" pre-strips them in from_yaml before validation.
     _extra: dict[str, Any] = PrivateAttr(default_factory=dict)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_customizations(cls, data: Any) -> Any:
-        """Customizations arrive as nested dicts; route each through OverlayConfig.from_dict."""
-        if isinstance(data, dict) and data.get("customizations"):
-            data["customizations"] = {
-                role: OverlayConfig.from_dict(overlay) if isinstance(overlay, dict) else overlay
-                for role, overlay in data["customizations"].items()
-            }
-        return data
 
     # ``provider`` is deliberately NOT schema-validated: the known
     # set lives in the providers registry, and schema→providers is the severed
@@ -285,13 +271,6 @@ class ProjectConfig(_YamlModel):
             d["default_role"] = self.default_role
             if self.venv_path is not None:
                 d["venv_path"] = self.venv_path
-            live_customs = {
-                name: overlay.to_dict()
-                for name, overlay in self.customizations.items()
-                if not overlay.is_empty
-            }
-            if live_customs:
-                d["customizations"] = live_customs
         if not self.feedback.is_default:
             d["feedback"] = self.feedback.to_dict()
         if not self.manage_gitignore:

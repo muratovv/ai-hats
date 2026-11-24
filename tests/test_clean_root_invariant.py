@@ -16,7 +16,6 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_hats_core import CompositionResult
 from ai_hats.plugin_dir import drop_legacy_root_skills_mirrors
 from ai_hats.sweeper import ProcSurface, sweep_unclaimed
 
@@ -142,17 +141,21 @@ def test_assembler_cleanup_on_init_and_set_role(tmp_path: Path) -> None:
     agy_skills.mkdir(parents=True)
     (agy_skills / "skill.py").write_text("print('hello')")
 
-    mock_res = CompositionResult(
-        name="maintainer",
-        injections=[],
-        rules=[],
-        skills=[],
-        user_rules=[],
-        priorities=[],
+    from ai_hats.surfaces.plan import CompositionPlan, Hooks, Prompt
+
+    mock_plan = CompositionPlan(
+        identity="maintainer",
+        prompt=Prompt(()),
+        skills=(),
+        hooks=Hooks((), ()),
+        trace=(),
     )
     with (
         patch.object(Assembler, "_refresh"),
-        patch("ai_hats.materialize.compose_for_role", return_value=mock_res),
+        patch(
+            "ai_hats.composition_seam._candidate_plan",
+            return_value=(None, mock_plan, ()),
+        ),
     ):
         asm = Assembler(tmp_path)
         asm.set_role("maintainer")

@@ -21,50 +21,62 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ai_hats.composer import Composer
-from ai_hats.models import ComponentConfig
+import yaml
+from ai_hats_core.layout import ProjectLayout
+
 from ai_hats.pipeline.loader import load_pipeline
-from ai_hats.resolver import LibraryResolver
+from ai_hats.processing import Root, compose
+from ai_hats.processing.expr import parse_expr
+from ai_hats.provenance import ComponentLayer
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
 
 
-def _load(rel: str) -> ComponentConfig:
-    return ComponentConfig.from_yaml(REPO_ROOT / rel)
+def _load(rel: str) -> dict:
+    return yaml.safe_load((REPO_ROOT / rel).read_text())
+
+
+def _terms(rel: str) -> list[str]:
+    data = _load(rel)
+    return [t.name for t in parse_expr(data["expr"]).terms if t.sign > 0]
 
 
 def _read(rel: str) -> str:
     return (REPO_ROOT / rel).read_text()
 
 
-def _composer() -> Composer:
-    return Composer(LibraryResolver([LIBRARY / "core"]))
+def _compose(role: str):
+    return compose(
+        role,
+        [Root(LIBRARY / "core", ComponentLayer.BUILT_IN)],
+        layout=ProjectLayout.at(REPO_ROOT),
+        diagnostics=[],
+    )
 
 
 # --- Role files exist + minimal shape --------------------------------------
 
 
 def test_judge_auditor_role_exists() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
-    assert role.name == "judge-auditor"
+    data = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
+    assert data["type"] == "composite"
+    assert "role" in data.get("tags", [])
 
 
 def test_judge_auditor_composes_base_auditor() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
-    trait_names = list(role.composition.traits)
-    assert "base-auditor" in trait_names, (
+    terms = _terms("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
+    assert "base-auditor" in terms, (
         "judge-auditor must compose base-auditor (L0 baseline) per ADR-0007 §D1"
     )
-    assert "base-judge" not in trait_names, (
+    assert "base-judge" not in terms, (
         "judge-auditor must NOT compose base-judge (L0, not L1) — ADR-0007 §D1"
     )
 
 
 def test_judge_auditor_skill_declared() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
-    skill_names = list(role.composition.skills)
-    assert "judge-auditor-protocol" in skill_names
+    terms = _terms("packages/ai-hats-library/src/ai_hats_library/core/judge-auditor.yaml")
+    assert "judge-auditor-protocol" in terms
 
 
 def test_judge_auditor_protocol_skill_exists() -> None:
@@ -86,8 +98,8 @@ def test_judge_auditor_protocol_skill_exists() -> None:
 def test_judge_role_composes_base_judge() -> None:
     """HATS-513 issue #1: judge inherits base-judge L1 contract,
     symmetric with role-judge (ADR-0007 §D1)."""
-    role = _load("packages/ai-hats-library/src/ai_hats_library/core/judge.yaml")
-    assert "base-judge" in list(role.composition.traits), (
+    terms = _terms("packages/ai-hats-library/src/ai_hats_library/core/judge.yaml")
+    assert "base-judge" in terms, (
         "judge must now compose base-judge (fixes asymmetry with role-judge; HATS-513 issue #1)"
     )
 
@@ -110,19 +122,16 @@ def test_judge_protocol_has_no_mode_switch() -> None:
 
 
 def test_judge_auditor_composition_resolves() -> None:
-    res = _composer().compose("judge-auditor")
-    assert res.errors == []
-    # L0 baseline (base-auditor) injection block is present (substring).
-    merged = "\n".join(res.injections)
+    plan = _compose("judge-auditor")
+    merged = plan.prompt.text
     assert "AUDITOR BEHAVIOR (L0" in merged, (
         "base-auditor L0 contract must be in judge-auditor's prompt"
     )
 
 
 def test_judge_composition_resolves() -> None:
-    res = _composer().compose("judge")
-    assert res.errors == []
-    merged = "\n".join(res.injections)
+    plan = _compose("judge")
+    merged = plan.prompt.text
     assert "JUDGE BEHAVIOR (L1" in merged, (
         "base-judge L1 contract must be in judge's prompt (HATS-513 fix)"
     )

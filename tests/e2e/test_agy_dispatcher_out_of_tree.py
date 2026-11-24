@@ -15,7 +15,6 @@ from __future__ import annotations
 from ai_hats_core.layout import ProjectLayout
 
 from _helpers.sessions import build_session, stand_in_session
-from tests._plan_helpers import composition_of
 
 import json
 import os
@@ -28,6 +27,8 @@ import pytest
 from ai_hats.assembler import Assembler
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.processing import Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.agy.global_hook import DISPATCHER_COMMAND
 from ai_hats.surfaces.agy.provider import AgySurface
@@ -49,24 +50,36 @@ def agy_session(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
         "---\nname: hook-skill\ndescription: fires on Edit\n"
-        "ai_hats:\n  runtime_hooks:\n    PreToolUse:\n"
-        "      - matcher: Edit\n        script: fire.sh\n---\n# body\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# body\n"
     )
     (skill / "fire.sh").write_text(f"#!/bin/sh\necho FIRED > '{marker}'\n")
     (skill / "fire.sh").chmod(0o755)
 
-    role = lib / "roles" / "hook-role"
+    (lib / "hooks" / "hook-skill").mkdir(parents=True)
+    (lib / "hooks" / "hook-skill" / "pre.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: runtime\nat: PreToolUse\n"
+        "matcher: Edit\nrun: ../../skills/hook-skill/fire.sh\n"
+    )
+
+    role = lib / "hook-role"
     role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: hook-role\npriorities:\n  - Quality\n"
-        "composition:\n  skills: [hook-skill]\ninjection: Hook role body.\n"
+    (role / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nHook role body.\n"
+    )
+    (lib / "hook-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: hook-role::prompt + skills::hook-skill + hooks::hook-skill::pre\n"
+        "tags: [role]\n"
     )
 
     ProjectConfig(provider="agy", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    composition = composition_of(
-        asm.composer.compose("hook-role"), layout=ProjectLayout.at(project), resolver=asm.resolver
+    composition = compose(
+        "hook-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
+        layout=ProjectLayout.at(project),
+        diagnostics=[],
     )
     home = tmp_path / "home"
     home.mkdir()

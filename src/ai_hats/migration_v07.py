@@ -27,7 +27,7 @@ from ai_hats_core import CompositionResult, ResolvedComponent
 from .frontmatter import FrontmatterError, read_frontmatter
 from ai_hats_core import scrubbed_git_env
 from .models import ProjectConfig
-from .resolver import read_rule_body
+from .processing.catalog import read_rule_body
 
 logger = logging.getLogger(__name__)
 

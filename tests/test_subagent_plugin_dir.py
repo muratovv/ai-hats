@@ -39,10 +39,7 @@ def project_with_two_roles(tmp_path: Path) -> tuple[Path, Path]:
         "  schema_version: 1\n  type: skill\n---\n# guest body\n"
     )
 
-    # Minimal trait, also a flat prompt the launch can read.
-    trait_dir = lib / "traits" / "trait-base"
-    trait_dir.mkdir(parents=True)
-    (trait_dir / "config.yaml").write_text("name: trait-base\ninjection: Base.\n")
+    # Minimal flat trait and roles.
     (lib / "trait-base.yaml").write_text(
         "schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n"
     )
@@ -50,32 +47,16 @@ def project_with_two_roles(tmp_path: Path) -> tuple[Path, Path]:
     trait_prompt.parent.mkdir()
     trait_prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nBase.\n")
     (lib / "host.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: host::prompt + trait-base\n"
+        "schema_version: 1\ntype: composite\nexpr: host::prompt + trait-base\ntags: [role]\n"
     )
     (lib / "guest.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: guest::prompt + trait-base + guest-only-skill\n"
+        "schema_version: 1\ntype: composite\n"
+        "expr: guest::prompt + trait-base + guest-only-skill\ntags: [role]\n"
     )
     for name, body in (("host", "Host injection.\n"), ("guest", "Guest injection.\n")):
         path = lib / name / "prompt.md"
         path.parent.mkdir()
         path.write_text(f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{body}")
-
-    # host role — no skills
-    host_dir = lib / "roles" / "host"
-    host_dir.mkdir(parents=True)
-    (host_dir / "config.yaml").write_text(
-        "name: host\npriorities: [Quality]\n"
-        "composition:\n  traits: [trait-base]\n  rules: []\n  skills: []\n"
-        "injection: Host injection.\n"
-    )
-    # guest role — composes the unique skill
-    guest_dir = lib / "roles" / "guest"
-    guest_dir.mkdir(parents=True)
-    (guest_dir / "config.yaml").write_text(
-        "name: guest\npriorities: [Quality]\n"
-        "composition:\n  traits: [trait-base]\n  rules: []\n  skills: [guest-only-skill]\n"
-        "injection: Guest injection.\n"
-    )
 
     ProjectConfig(provider="claude", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     return project, lib

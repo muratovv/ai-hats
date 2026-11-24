@@ -87,18 +87,20 @@ def _materialize_links(source: Path, target: Path, stack: frozenset[Path]) -> No
 
 
 def _replace_link(src: Path, dst: Path, stack: frozenset[Path]) -> None:
-    if dst.is_symlink() or (dst.exists() and not dst.is_dir()):
-        dst.unlink()  # safe-delete: ok a link the catalog replaces with a regular file
-    elif dst.is_dir():
-        shutil.rmtree(dst)  # safe-delete: ok a directory standing where the catalog puts a file
     try:
         resolved = src.resolve(strict=True)
     except OSError:
+        _clear(dst)
         shutil.copy2(src, dst, follow_symlinks=True)
         return
     if resolved.is_dir():
+        if dst.is_symlink() or (dst.exists() and not dst.is_dir()):
+            dst.unlink()  # safe-delete: ok a link or file standing where the catalog puts a directory
         place_tree(resolved, dst, _stack=stack)
         return
+    if _unchanged(resolved, dst):
+        return
+    _clear(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if not _clonefile(src, dst):
         shutil.copy2(src, dst, follow_symlinks=True)

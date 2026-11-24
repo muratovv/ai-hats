@@ -659,274 +659,6 @@ def set_role(
     console.print(f"  Provider: [bold]{provider or asm.project_config.provider}[/]")
 
 
-def _apply_overlay_edits(
-    overlay,
-    *,
-    add_trait: tuple,
-    remove_trait: tuple,
-    add_rule: tuple,
-    remove_rule: tuple,
-    add_skill: tuple,
-    remove_skill: tuple,
-    injection_append: str | None,
-) -> None:
-    """In-place edit of ``OverlayConfig`` from CLI flags.
-
-    Convention: opposite-side undo (e.g., adding a trait that was previously
-    in ``remove_traits`` removes it from there) makes typo correction one
-    command. To express a deliberate reorder ("move X to the layer's tail"),
-    edit the yaml file directly so that both ``add: [X]`` and ``remove: [X]``
-    coexist in the same overlay — composer's sequential apply honours this.
-    """
-    for t in add_trait:
-        if t not in overlay.add_traits:
-            overlay.add_traits.append(t)
-        if t in overlay.remove_traits:
-            overlay.remove_traits.remove(t)
-    for t in remove_trait:
-        if t not in overlay.remove_traits:
-            overlay.remove_traits.append(t)
-        if t in overlay.add_traits:
-            overlay.add_traits.remove(t)
-    for r in add_rule:
-        if r not in overlay.add_rules:
-            overlay.add_rules.append(r)
-        if r in overlay.remove_rules:
-            overlay.remove_rules.remove(r)
-    for r in remove_rule:
-        if r not in overlay.remove_rules:
-            overlay.remove_rules.append(r)
-        if r in overlay.add_rules:
-            overlay.add_rules.remove(r)
-    for s in add_skill:
-        if s not in overlay.add_skills:
-            overlay.add_skills.append(s)
-        if s in overlay.remove_skills:
-            overlay.remove_skills.remove(s)
-    for s in remove_skill:
-        if s not in overlay.remove_skills:
-            overlay.remove_skills.append(s)
-        if s in overlay.add_skills:
-            overlay.add_skills.remove(s)
-    if injection_append is not None:
-        overlay.injection_append = injection_append
-
-
-def _print_overlay(layer_label: str, role: str, overlay) -> None:
-    """Render an overlay for ``--show`` output, with a layer banner."""
-    import yaml as _yaml
-
-    if overlay.is_empty:
-        console.print(f"[dim]No {layer_label} customizations for {role}[/]")
-        return
-    console.print(f"[bold]{role}[/] ({layer_label}) customizations:")
-    console.print(_yaml.dump(overlay.to_dict(), default_flow_style=False).rstrip())
-
-
-@click.command()
-@click.argument("role")
-@click.option("--add-trait", multiple=True, help="Add a trait to the role")
-@click.option("--remove-trait", multiple=True, help="Remove a trait from the role")
-@click.option("--add-rule", multiple=True, help="Add a rule to the role")
-@click.option("--remove-rule", multiple=True, help="Remove a rule from the role")
-@click.option("--add-skill", multiple=True, help="Add a skill to the role")
-@click.option("--remove-skill", multiple=True, help="Remove a skill from the role")
-@click.option("--injection-append", default=None, help="Append injection text")
-@click.option("--show", "show_only", is_flag=True, help="Show current customizations")
-@click.option("--reset", "do_reset", is_flag=True, help="Remove all customizations for role")
-@click.option(
-    "--global",
-    "is_global",
-    is_flag=True,
-    help="Target the user-level customizations (~/.ai-hats/customizations.yaml) "
-    "instead of the project. Symmetric in syntax; writes go to your home so they "
-    "apply to every project you open.",
-)
-@click.option(
-    "--project",
-    "is_project",
-    is_flag=True,
-    help="Target the project layer explicitly (default; mutually exclusive with --global).",
-)
-def customize(
-    role: str,
-    add_trait: tuple,
-    remove_trait: tuple,
-    add_rule: tuple,
-    remove_rule: tuple,
-    add_skill: tuple,
-    remove_skill: tuple,
-    injection_append: str | None,
-    show_only: bool,
-    do_reset: bool,
-    is_global: bool,
-    is_project: bool,
-):
-    """Customize a role — add/remove traits, rules, skills (project or user-level).
-
-    Two layers, symmetric syntax:
-
-    \b
-      ai-hats config customize <role> --add-trait T            # project (default)
-      ai-hats config customize <role> --add-trait T --global   # user-wide
-
-    Inspection:
-
-    \b
-      ai-hats config customize <role> --show                   # both layers
-      ai-hats config customize <role> --show --global          # only global
-      ai-hats config customize <role> --show --project         # only project
-
-    Reset:
-
-    \b
-      ai-hats config customize <role> --reset                  # clear project
-      ai-hats config customize <role> --reset --global         # clear global
-
-    Compose order is built-in → global → project, so project edits override
-    user-wide defaults for the current project.
-    """
-    from ..models import OverlayConfig, ProjectConfig, UserConfig
-    from ..role_spec import has_operators
-
-    if role and has_operators(role):
-        raise click.BadParameter(
-            "runtime composition ('+' / '-') cannot be persisted.\n"
-            "Use: ai-hats config customize <role> --add-trait <name>"
-        )
-
-    if is_global and is_project:
-        raise click.UsageError("--global and --project are mutually exclusive")
-
-    # The global layer works OUTSIDE a project; only the project layer needs one.
-    try:
-        project_path = resolve_project(writes=True).layout.root / PROJECT_CONFIG
-    except ProjectNotFoundError:
-        project_path = None
-    user_path = UserConfig.default_path()
-
-    if is_global:
-        from ..paths._dirs import user_home
-
-        user_root = user_home() / ".ai-hats"
-        if (user_root / "config.yaml").is_file() or (user_root / "library").is_dir():
-            console.print(
-                "[red]Error[/]: user config is migrated to flat library — "
-                f"manage overrides as files under {user_root / 'library' / 'overrides'} "
-                "instead of 'config customize'."
-            )
-            raise SystemExit(2)
-    elif project_path is not None and project_path.exists():
-        proj_check = ProjectConfig.from_yaml(project_path)
-        if proj_check.schema_version >= 5:
-            console.print(
-                "[red]Error[/]: schema 5 project uses flat override files — "
-                f"manage overrides under {project_path.parent / 'libraries' / 'overrides'} "
-                "instead of 'config customize'."
-            )
-            raise SystemExit(2)
-
-    # ----- SHOW mode -----
-    if show_only:
-        # `--show` alone shows BOTH layers so the user can see what's at play.
-        # `--show --global` / `--show --project` narrow to a single layer.
-        if is_global:
-            user_cfg = UserConfig.from_yaml(user_path)
-            _print_overlay("global", role, user_cfg.customizations.get(role, OverlayConfig()))
-            return
-        if is_project:
-            if project_path is None or not project_path.exists():
-                console.print("[red]No ai-hats.yaml found[/].")
-                raise SystemExit(1)
-            proj_cfg = ProjectConfig.from_yaml(project_path)
-            _print_overlay("project", role, proj_cfg.customizations.get(role, OverlayConfig()))
-            return
-        # No layer flag → render both.
-        user_cfg = UserConfig.from_yaml(user_path)
-        _print_overlay("global", role, user_cfg.customizations.get(role, OverlayConfig()))
-        if project_path is not None and project_path.exists():
-            proj_cfg = ProjectConfig.from_yaml(project_path)
-            _print_overlay("project", role, proj_cfg.customizations.get(role, OverlayConfig()))
-        else:
-            console.print("[dim]No project ai-hats.yaml — only the global layer is in effect.[/]")
-        return
-
-    # ----- RESET mode -----
-    if do_reset:
-        if is_global:
-            with _config_lock(user_path):
-                user_cfg = UserConfig.from_yaml(user_path)
-                user_cfg.customizations.pop(role, None)
-                user_cfg.save(user_path)
-            console.print(
-                f"[green]Reset[/] (global) customizations for [bold]{role}[/] ([dim]{user_path}[/])"
-            )
-            return
-        if project_path is None or not project_path.exists():
-            console.print("[red]No ai-hats.yaml found[/].")
-            raise SystemExit(1)
-        with _config_lock(project_path):
-            proj_cfg = ProjectConfig.from_yaml(project_path)
-            proj_cfg.customizations.pop(role, None)
-            proj_cfg.save(project_path)
-        console.print(f"[green]Reset[/] (project) customizations for [bold]{role}[/]")
-        return
-
-    # ----- WRITE mode -----
-    has_changes = any(
-        [add_trait, remove_trait, add_rule, remove_rule, add_skill, remove_skill, injection_append]
-    )
-    if not has_changes:
-        console.print("[yellow]No changes specified[/]. Use --add-trait, --remove-trait, etc.")
-        return
-
-    if is_global:
-        with _config_lock(user_path):
-            user_cfg = UserConfig.from_yaml(user_path)
-            overlay = user_cfg.customizations.get(role, OverlayConfig())
-            _apply_overlay_edits(
-                overlay,
-                add_trait=add_trait,
-                remove_trait=remove_trait,
-                add_rule=add_rule,
-                remove_rule=remove_rule,
-                add_skill=add_skill,
-                remove_skill=remove_skill,
-                injection_append=injection_append,
-            )
-            user_cfg.customizations[role] = overlay
-            user_cfg.save(user_path)
-        console.print(
-            f"[green]Updated[/] (global) customizations for [bold]{role}[/] ([dim]{user_path}[/])"
-        )
-        _print_overlay("global", role, overlay)
-        return
-
-    # Default: project layer.
-    if project_path is None or not project_path.exists():
-        console.print(
-            "[red]No ai-hats.yaml found[/]. Run: ai-hats config set -r <role> -p <provider>"
-        )
-        raise SystemExit(1)
-    with _config_lock(project_path):
-        proj_cfg = ProjectConfig.from_yaml(project_path)
-        overlay = proj_cfg.customizations.get(role, OverlayConfig())
-        _apply_overlay_edits(
-            overlay,
-            add_trait=add_trait,
-            remove_trait=remove_trait,
-            add_rule=add_rule,
-            remove_rule=remove_rule,
-            add_skill=add_skill,
-            remove_skill=remove_skill,
-            injection_append=injection_append,
-        )
-        proj_cfg.customizations[role] = overlay
-        proj_cfg.save(project_path)
-    console.print(f"[green]Updated[/] (project) customizations for [bold]{role}[/]")
-    _print_overlay("project", role, overlay)
-
-
 @click.command()
 def status():
     """Show current role, dependency tree, and health."""
@@ -1130,36 +862,34 @@ def do_bump(*, migrate_force: bool, check_branches: bool) -> int:
     auto-commit — review with ``git status`` and commit at leisure.
     """
     from ..assembler import AssemblyError
-    from ..materialize import compose_to_heal
+    from ..composition_seam import _candidate_plan
     from ..migration_assert import assert_runtime_hooks_resolve
     from ..migration_backup import BackupError, snapshot_pre_bump
+    from ..processing.slots import machine_active, read_slots
 
     asm = _assembler(resolve_project_lenient(writes=True).layout.root)
     backup_path = None
     try:
-        # 0. Pre-bump snapshot BEFORE any destructive step.
-        # _run_v07_migration / registry healer / _migrate_layout_v4 all
-        # mutate the project tree; the tarball under /tmp is the
-        # always-on recovery handle. Hard-fail on BackupError —
-        # proceeding without a snapshot defeats the safety guarantee.
         try:
             backup_path = snapshot_pre_bump(asm.project_dir, label="bump")
         except BackupError as be:
             console.print(f"[red]Pre-bump backup failed[/]: {be}")
             return 1
 
-        # 1. v0.6→v0.7 layout heal — must run BEFORE registry (step 6
-        # = _migrate_layout_v4 expects v0.7 tree).
         asm._run_v07_migration(force=migrate_force, check_branches=check_branches)
 
-        # 2. Compose for the active role (or None if none set). Passed
-        # through to _refresh which installs role git hooks.
-        cfg = asm.project_config
-        role_name = cfg.active_role or cfg.default_role
-        result = compose_to_heal(asm, role_name) if role_name else None
+        slots = read_slots(
+            asm.project_dir,
+            asm.project_config,
+            [],
+            active=machine_active(asm.layout.base / "local.yaml"),
+        )
+        role_name = slots.active or slots.default
+        plan = None
+        if role_name:
+            _, plan, _ = _candidate_plan(asm.project_dir, role_name)
 
-        # 3. Unified heal/install.
-        asm._refresh(install_time=True, result=result)
+        asm._refresh(install_time=True, result=plan)
 
         # 4. Diagnostics — user-initiated path; expects state report.
         asm._run_diagnostics()
@@ -1178,10 +908,10 @@ def do_bump(*, migrate_force: bool, check_branches: bool) -> int:
         # auto-renders newline-separated Rich markup.
         console.print(f"[red]Bump refused[/]:\n{e}")
         return 1
-    if result is None:
+    if plan is None:
         console.print("[green]Bumped[/]: migrations + scaffold + canonical refreshed")
     else:
-        console.print(f"[green]Bumped[/]: {result.name} (hooks re-installed)")
+        console.print(f"[green]Bumped[/]: {plan.identity} (hooks re-installed)")
     console.print(
         "  [dim]💡 A direct provider session reads no ai-hats content. "
         "Run `ai-hats execute [-r ROLE]` for role + user-rules.[/]"

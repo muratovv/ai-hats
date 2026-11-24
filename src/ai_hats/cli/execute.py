@@ -56,8 +56,9 @@ def _resolve_prompt(arg: str | None, project_dir: Path) -> str | None:
     if arg is None:
         return None
     from ..assembler import Assembler
+    from ..processing.catalog import resolve_initial_injection
 
-    inj_path = Assembler(project_dir).resolver.resolve_injection(arg)
+    inj_path = resolve_initial_injection(Assembler(project_dir).library_paths, arg)
     if inj_path is not None:
         return inj_path.read_text()
     fs_path = Path(arg)

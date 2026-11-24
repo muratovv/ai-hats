@@ -376,7 +376,7 @@ packages/ai-hats-library/src/ai_hats_library/core/ | library
 packages/ai-hats-library/src/ai_hats_library/usage/ | library
 packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ | library
 src/ai_hats/assembler.py | library
-src/ai_hats/composer.py | library
+src/ai_hats/processing/ | library
 src/ai_hats/composition_ | library
 src/ai_hats/libraries/ | library
 src/ai_hats/library_ | library

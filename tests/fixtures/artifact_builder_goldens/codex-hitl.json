@@ -179,9 +179,7 @@
       "target": "<cache>/sessions/dry-run/library/skills/s"
     }
   ],
-  "notes": [
-    "<tmp>/lib/roles/test-role/config.yaml: no 'type' \u2014 read as payload; a hook or prompt with a mistyped 'type' would land here silently"
-  ],
+  "notes": [],
   "policy": {
     "context": true,
     "hooks": true,

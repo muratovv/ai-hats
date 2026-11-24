@@ -38,7 +38,8 @@ def read_slots(
 ) -> Slots:
     """``active`` arrives parsed. ``library`` stays in ``_extra``, off ``default_role``."""
     extra = getattr(config, "_extra", {})
-    default, project_paths = _library_block(extra.get("library"), project_dir)
+    raw_library = extra.get("library") if isinstance(extra, Mapping) else None
+    default, project_paths = _library_block(raw_library, project_dir)
     if default is None and active is None:
         # Legacy names fill only when both new slots are empty — same order as -r.
         default = _configured_role(config, "default_role")
@@ -75,7 +76,7 @@ def _configured_role(config: object, name: str) -> str | None:
 
 def read_local_config(path: Path) -> dict[str, str]:
     """Read ``<ai_hats_dir>/local.yaml`` (closed schema: ``active``, ``venv``)."""
-    if not path.is_file():
+    if not isinstance(path, Path) or not path.is_file():
         return {}
     raw = yaml.safe_load(path.read_text()) or {}
     if not isinstance(raw, Mapping):

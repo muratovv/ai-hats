@@ -713,6 +713,8 @@ def _copy_file(entry: MaterializationEntry, _shadowed: set[Path]) -> AppliedEntr
         from ..library_clone import place_file
 
         before = _regular_bytes(entry.target)
+        if before is not None and before == source.read_bytes():
+            return _did(entry, False)
         place_file(source, entry.target)
         return _did(entry, _regular_bytes(entry.target) != before)
     payload = source.read_bytes()
@@ -745,6 +747,9 @@ def _copy_tree(entry: MaterializationEntry, shadowed: set[Path]) -> AppliedEntry
         from ..library_clone import place_tree
 
         before = dir_digest(target) if target.is_dir() and not target.is_symlink() else None
+        if before is not None and before == entry.tree_digest:
+            files = sum(1 for path in target.rglob("*") if path.is_file() and not path.is_symlink())
+            return _did(entry, False, files=files)
         place_tree(source, target)
         files = sum(1 for path in target.rglob("*") if path.is_file() and not path.is_symlink())
         after = dir_digest(target) if target.is_dir() and not target.is_symlink() else None

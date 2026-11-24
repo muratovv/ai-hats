@@ -20,12 +20,12 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.assembler import Assembler
 from ai_hats.materialization import WriteKind
-from ai_hats.materialize import compose_to_run
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.processing import ProcessingError, Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
-from ai_hats.surfaces import adapt
 from ai_hats.surfaces.cline import ClineSurface
 from ai_hats.surfaces.cline.runtime_hooks import HOOK_SHIMS, shim_source
 from ai_hats.surfaces.hook_channel import HookEvent
@@ -68,49 +68,67 @@ def _make_skill(tmp_path: Path, name: str, body: str = "instructions") -> Path:
     return d
 
 
-_PLAIN_SKILL_MD = "---\nname: {name}\ndescription: test\n---\n{body}\n"
+_PLAIN_SKILL_MD = "---\nname: {name}\ndescription: test\nai_hats:\n  schema_version: 1\n  type: skill\n---\n{body}\n"
 _HOOKED_SKILL_MD = (
     "---\n"
     "name: guard\n"
     "description: test guard\n"
     "ai_hats:\n"
-    "  runtime_hooks:\n"
-    "    PreToolUse:\n"
-    "      - matcher: Bash\n"
-    "        script: hooks/guard.sh\n"
-    "    PostToolUse:\n"
-    "      - matcher: Edit|Write\n"
-    "        script: hooks/guard.sh\n"
+    "  schema_version: 1\n"
+    "  type: skill\n"
     "---\n"
     "guard\n"
 )
 _GUARD_SCRIPT = ("hooks/guard.sh", "#!/usr/bin/env bash\nexit 0\n")
+_GUARD_HOOKS = (
+    ("pre", "PreToolUse", "Bash", "hooks/guard.sh"),
+    ("post", "PostToolUse", "Edit|Write", "hooks/guard.sh"),
+)
 
 
 def _library(
     root: Path,
     skills: dict[str, str],
     scripts: dict[str, tuple[str, str]] | None = None,
+    hooks: dict[str, tuple[tuple[str, str, str, str], ...]] | None = None,
 ) -> Path:
-    """A library with the given skills and one role composing them all."""
+    """A flat library with the given skills and one role composing them all."""
     lib = root / "lib"
+    terms = ["test-role::priorities", "test-role::prompt"]
     for name, skill_md in skills.items():
         skill_dir = lib / "skills" / name
         skill_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text(skill_md)
+        terms.append(f"skills::{name}")
         if scripts and name in scripts:
             relpath, body = scripts[name]
             script = skill_dir / relpath
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text(body)
             script.chmod(0o755)
-    role_dir = lib / "roles" / "test-role"
+        if hooks and name in hooks:
+            hook_dir = lib / "hooks" / name
+            hook_dir.mkdir(parents=True, exist_ok=True)
+            for stem, event, matcher, relpath in hooks[name]:
+                (hook_dir / f"{stem}.yaml").write_text(
+                    "schema_version: 1\n"
+                    "type: hook\n"
+                    "kind: runtime\n"
+                    f"at: {event}\n"
+                    f"matcher: '{matcher}'\n"
+                    f"run: ../../skills/{name}/{relpath}\n"
+                )
+                terms.append(f"hooks::{name}::{stem}")
+    role_dir = lib / "test-role"
     role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Reliability\n"
-        f"composition:\n  skills: [{', '.join(skills)}]\n"
-        "injection: '## ROLE\\nbody'\n"
+    (role_dir / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Reliability\n"
+    )
+    (role_dir / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n## ROLE\nbody\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {' + '.join(terms)}\ntags: [role]\n"
     )
     return lib
 
@@ -121,13 +139,10 @@ def _compose(
     ProjectConfig(provider="cline", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    result = compose_to_run(asm, "test-role")
-    composition = adapt(
-        result,
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[] if diagnostics is None else diagnostics,
     )
     return asm, composition
@@ -153,7 +168,12 @@ def hooked_project(tmp_path, monkeypatch):
     monkeypatch.delenv("CLINE_DATA_DIR", raising=False)
     project = tmp_path / "project"
     project.mkdir()
-    lib = _library(tmp_path, {"guard": _HOOKED_SKILL_MD}, {"guard": _GUARD_SCRIPT})
+    lib = _library(
+        tmp_path,
+        {"guard": _HOOKED_SKILL_MD},
+        {"guard": _GUARD_SCRIPT},
+        {"guard": _GUARD_HOOKS},
+    )
     return _compose(project, lib)
 
 
@@ -551,13 +571,24 @@ def test_the_packaged_shims_are_exactly_the_ones_the_plan_names():
         assert f"hook_dispatcher {name}" in shim_source(name)
 
 
-def test_a_script_missing_from_the_skill_is_a_diagnostic_not_a_silent_drop(tmp_path, monkeypatch):
+def test_a_script_missing_or_non_executable_never_silently_drops(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     project = tmp_path / "project"
     project.mkdir()
-    lib = _library(tmp_path, {"guard": _HOOKED_SKILL_MD}, {"guard": _GUARD_SCRIPT})
-    (lib / "skills" / "guard" / "hooks" / "guard.sh").unlink()  # safe-delete: ok tmp-fixture
+    lib = _library(
+        tmp_path,
+        {"guard": _HOOKED_SKILL_MD},
+        {"guard": _GUARD_SCRIPT},
+        {"guard": _GUARD_HOOKS},
+    )
+    script = lib / "skills" / "guard" / "hooks" / "guard.sh"
+    script.unlink()  # safe-delete: ok tmp-fixture
+    with pytest.raises(ProcessingError, match="guard.sh"):
+        _compose(project, lib)
+
+    script.write_text("#!/usr/bin/env bash\nexit 0\n")
+    script.chmod(0o644)
     diagnostics: list = []
     asm, composition = _compose(project, lib, diagnostics)
     root = tmp_path / "sessions" / "sid-gone"

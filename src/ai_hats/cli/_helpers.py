@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from ..processing import ProcessingError
     from ..rack_workspace import NotAnAiHatsProjectError
     from ..surface_registry import UnknownSurfaceError
-    from ..role_spec import RoleSpecError
 
 console = Console()
 logger = logging.getLogger(__name__)
@@ -167,7 +166,7 @@ def _handle_bad_project_config(exc: "ProjectConfigError") -> NoReturn:
     traceback added was the pydantic frames under it.
     """
     console.print(f"[red]Error:[/] {exc}")
-    console.print("Fix ai-hats.yaml, or run [bold]ai-hats config customize[/] to inspect it.")
+    console.print("Fix ai-hats.yaml and re-run.")
     raise SystemExit(2)
 
 
@@ -178,11 +177,6 @@ def _handle_not_a_project(exc: "NotAnAiHatsProjectError") -> NoReturn:
     below; ``main_entry`` still owns the pre-click phase and routes through it.
     """
     console.print(f"[red]Error:[/] {exc}")
-    sys.exit(2)
-
-
-def _handle_role_spec_error(exc: "RoleSpecError") -> NoReturn:
-    click.echo(f"Error: {exc}", err=True)
     sys.exit(2)
 
 
@@ -220,10 +214,8 @@ def _friendly_error_handlers() -> "tuple[tuple[type[Exception], Callable[..., No
         from ..processing import ProcessingError
         from ..rack_workspace import NotAnAiHatsProjectError
         from ..surface_registry import UnknownSurfaceError
-        from ..role_spec import RoleSpecError
 
     return (
-        (RoleSpecError, _handle_role_spec_error),
         (ProcessingError, _handle_processing_error),
         (RoleNotFoundError, _handle_role_not_found),
         (CompositionIncompleteError, _handle_composition_incomplete),

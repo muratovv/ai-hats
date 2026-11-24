@@ -125,7 +125,10 @@ def test_fill_without_placeholder_appends_and_warns(monkeypatch, capsys):
 def test_shipped_injection_carries_the_placeholder():
     """Regression guard: the built-in must never lose the slot it declares."""
     from ai_hats.assembler import Assembler
+    from ai_hats.processing.catalog import resolve_initial_injection
 
-    path = Assembler(Path.cwd()).resolver.resolve_injection("reflect-hypothesis-interactive")
+    path = resolve_initial_injection(
+        Assembler(Path.cwd()).library_paths, "reflect-hypothesis-interactive"
+    )
     assert path is not None
     assert "{inbox_digest}" in path.read_text()

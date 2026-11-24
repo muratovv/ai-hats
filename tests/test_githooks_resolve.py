@@ -172,21 +172,25 @@ def test_the_hook_entry_point_composes_and_runs_the_declared_gate(tmp_path: Path
     project = tmp_path / "project"
     (project / ".githooks").mkdir(parents=True)
     lib = tmp_path / "lib"
-    _skill(lib, "hook_skill", event="pre-commit", scripts=["git_hooks/check.sh"])
     marker = project / "ran.txt"
-    (lib / "skills" / "hook_skill" / "git_hooks" / "check.sh").write_text(
-        f'#!/usr/bin/env bash\necho "$AI_HATS_HOOK_EVENT" > "{marker}"\nexit 0\n'
+    skill_dir = lib / "skills" / "hook_skill"
+    (skill_dir / "git_hooks").mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: hook_skill\ndescription: d\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# h\n"
     )
-    (lib / "skills" / "hook_skill" / "git_hooks" / "check.sh").chmod(0o755)
-
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - hook_skill\ninjection: Base.\n"
+    gate = skill_dir / "git_hooks" / "check.sh"
+    gate.write_text(f'#!/usr/bin/env bash\necho "$AI_HATS_HOOK_EVENT" > "{marker}"\nexit 0\n')
+    gate.chmod(0o755)
+    (lib / "hooks" / "hook_skill").mkdir(parents=True)
+    (lib / "hooks" / "hook_skill" / "check.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-commit\n"
+        "run: ../../skills/hook_skill/git_hooks/check.sh\n"
     )
-    (lib / "roles" / "test-role").mkdir(parents=True)
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: Role.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: skills::hook_skill + hooks::hook_skill::check\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base\ntags: [role]\n"
     )
     ProjectConfig(provider="agy", library_paths=[str(lib)], default_role="test-role").save(
         project / PROJECT_CONFIG
@@ -219,20 +223,25 @@ def test_a_foreign_sessions_role_never_composes_this_projects_gates(
     project = tmp_path / "project"
     (project / ".githooks").mkdir(parents=True)
     lib = tmp_path / "lib"
-    _skill(lib, "hook_skill", event="pre-commit", scripts=["git_hooks/check.sh"])
     marker = project / "ran.txt"
-    (lib / "skills" / "hook_skill" / "git_hooks" / "check.sh").write_text(
-        f'#!/usr/bin/env bash\necho "$AI_HATS_HOOK_EVENT" > "{marker}"\nexit 0\n'
+    skill_dir = lib / "skills" / "hook_skill"
+    (skill_dir / "git_hooks").mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: hook_skill\ndescription: d\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# h\n"
     )
-    (lib / "skills" / "hook_skill" / "git_hooks" / "check.sh").chmod(0o755)
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - hook_skill\ninjection: Base.\n"
+    gate = skill_dir / "git_hooks" / "check.sh"
+    gate.write_text(f'#!/usr/bin/env bash\necho "$AI_HATS_HOOK_EVENT" > "{marker}"\nexit 0\n')
+    gate.chmod(0o755)
+    (lib / "hooks" / "hook_skill").mkdir(parents=True)
+    (lib / "hooks" / "hook_skill" / "check.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-commit\n"
+        "run: ../../skills/hook_skill/git_hooks/check.sh\n"
     )
-    (lib / "roles" / "test-role").mkdir(parents=True)
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: Role.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: skills::hook_skill + hooks::hook_skill::check\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base\ntags: [role]\n"
     )
     ProjectConfig(provider="agy", library_paths=[str(lib)], default_role="test-role").save(
         project / PROJECT_CONFIG
@@ -329,19 +338,24 @@ def _gate_project(tmp_path: Path, *, body: str = "exit 0") -> Path:
     (project / ".githooks").mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet"], cwd=project, check=True)  # noqa: S603, S607
     lib = tmp_path / "lib"
-    _skill(lib, "hook_skill", event="pre-commit", scripts=["git_hooks/check.sh"])
-    gate = lib / "skills" / "hook_skill" / "git_hooks" / "check.sh"
+    skill_dir = lib / "skills" / "hook_skill"
+    (skill_dir / "git_hooks").mkdir(parents=True, exist_ok=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: hook_skill\ndescription: d\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# hook_skill\n"
+    )
+    gate = skill_dir / "git_hooks" / "check.sh"
     gate.write_text(f"#!/usr/bin/env bash\n{body}\n")
     gate.chmod(0o755)
-
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - hook_skill\ninjection: Base.\n"
+    (lib / "hooks" / "hook_skill").mkdir(parents=True)
+    (lib / "hooks" / "hook_skill" / "check.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-commit\n"
+        "run: ../../skills/hook_skill/git_hooks/check.sh\n"
     )
-    (lib / "roles" / "test-role").mkdir(parents=True)
-    (lib / "roles" / "test-role" / "config.yaml").write_text(
-        "name: test-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: Role.\n"
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: skills::hook_skill + hooks::hook_skill::check\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base\ntags: [role]\n"
     )
     ProjectConfig(provider="agy", library_paths=[str(lib)], default_role="test-role").save(
         project / PROJECT_CONFIG
@@ -542,7 +556,7 @@ def test_a_composition_that_refuses_blocks_the_commit_and_names_its_hatch(
     def _boom(*_a, **_kw):
         raise RuntimeError("composition refused: unknown point 'edge:typo'")
 
-    monkeypatch.setattr("ai_hats.materialize.compose_for_role", _boom)
+    monkeypatch.setattr("ai_hats.composition_seam.armed_plan", _boom)
 
     rc = main(
         ["pre-commit", "--project-dir", str(project), "--githooks-dir", str(project / ".githooks")]

@@ -1,44 +1,30 @@
-"""Integrator compose seam — composes ONCE, returns a CompositionPayload.
+"""Integrator compose seam — composes ONCE via flat processing, returns a CompositionPayload.
 
-The single place launch paths derive a composition for prompt delivery
-(ADR-0005 D1): effective-role resolution, role-existence validation, the HITL
-first-run ``set_role`` side effect, the audit snapshot (walking assembler
-internals is legal HERE, never in bricks), and provider resolution. Bricks
-receive the ready payload; they never import the composition layer.
+The single place launch and preview paths derive a composition: effective-role
+resolution, unmigrated-catalog refusal, provider resolution, and cost pricing.
+Bricks receive the ready payload; they never import the composition layer.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
 from ai_hats_core.layout import ProjectLayout
-from typing import TYPE_CHECKING
 
 from .composition_payload import CompositionPayload
 from .diagnostics import Diagnostic
-
-if TYPE_CHECKING:
-    from ai_hats_core import CompositionResult
-    from .models import OverlayConfig
-    from .role_spec import RoleSpec
-    from .surfaces import CompositionPlan
 
 logger = logging.getLogger(__name__)
 
 
 def make_session_manager(layout: ProjectLayout):
-    """A run-path ``SessionManager`` with the real ``EnvironmentRecovery`` wired.
-
-    observe defaults to a package-pure no-op recovery; the integrator
-    injects the version-GC recovery at this seam so it fires at the
-    ``create_session`` chokepoint on every run. Read-only ``session``
-    CLI paths never create sessions, so they keep the bare no-op default.
-    """
-    from .environment_recovery import EnvironmentRecovery
+    """A run-path ``SessionManager`` with the real ``EnvironmentRecovery`` wired."""
     from ai_hats_observe import SessionManager
+
+    from .environment_recovery import EnvironmentRecovery
 
     return SessionManager(
         layout.root,
@@ -48,13 +34,7 @@ def make_session_manager(layout: ProjectLayout):
 
 
 class RoleNotFoundError(Exception):
-    """Raised by the compose seam when an explicitly requested role is unknown.
-
-    Carries the requested name plus the sorted list of available role names so
-    the CLI handler can render a friendly error without re-querying the
-    resolver (moved from ``pipeline.steps.compose`` — validation
-    now happens at the seam, before any pipeline runs).
-    """
+    """Raised by the compose seam when an explicitly requested base role is unknown."""
 
     def __init__(self, role: str, available: list[str]) -> None:
         self.role = role
@@ -62,101 +42,8 @@ class RoleNotFoundError(Exception):
         super().__init__(f"Role {role!r} not found")
 
 
-def _runtime_overlay(resolver, spec: RoleSpec) -> OverlayConfig | None:
-    """Build an ephemeral OverlayConfig from a RoleSpec, mapping names to component kinds."""
-    import difflib
-
-    if not spec.adds and not spec.removes:
-        return None
-
-    from .models import ComponentType, OverlayConfig
-    from .role_spec import RoleSpecError
-
-    traits = set(resolver.list_components(ComponentType.TRAIT))
-    skills = set(resolver.list_components(ComponentType.SKILL))
-    rules = set(resolver.list_components(ComponentType.RULE))
-    roles = set(resolver.list_components(ComponentType.ROLE))
-
-    adds_by_kind: dict[str, list[str]] = {"trait": [], "skill": [], "rule": []}
-    removes_by_kind: dict[str, list[str]] = {"trait": [], "skill": [], "rule": []}
-
-    all_kinds = [
-        ("trait", traits),
-        ("skill", skills),
-        ("rule", rules),
-    ]
-
-    for op_names, target_dict in [(spec.adds, adds_by_kind), (spec.removes, removes_by_kind)]:
-        for name in op_names:
-            matches = [kind for kind, comp_set in all_kinds if name in comp_set]
-            if len(matches) == 1:
-                target_dict[matches[0]].append(name)
-            elif len(matches) > 1:
-                kinds_str = " and a ".join(matches)
-                raise RoleSpecError(f"{name!r} is ambiguous — it is both a {kinds_str}")
-            else:
-                if name in roles:
-                    raise RoleSpecError(
-                        f"{name!r} is a role — only traits, rules and skills can be mixed in at runtime"
-                    )
-
-                all_known = sorted(traits | skills | rules)
-                suggestions = difflib.get_close_matches(name, all_known, n=3)
-                sugg_str = (
-                    f". Did you mean: {', '.join(repr(s) for s in suggestions)}?"
-                    if suggestions
-                    else ""
-                )
-                raise RoleSpecError(f"{name!r} is not a known trait, rule or skill{sugg_str}")
-
-    return OverlayConfig(
-        add_traits=adds_by_kind["trait"],
-        add_skills=adds_by_kind["skill"],
-        add_rules=adds_by_kind["rule"],
-        remove_traits=removes_by_kind["trait"],
-        remove_skills=removes_by_kind["skill"],
-        remove_rules=removes_by_kind["rule"],
-    )
-
-
-def _project_context(
-    project_dir: Path,
-    role_override: str | None,
-    *,
-    prefer_cwd: bool = False,
-    cwd: Path | None = None,
-):
-    """Assembler + cfg + THE role-fallback chain (override → active → default) + runtime overlay.
-
-    The single home for the chain — build / preview / carry all resolve
-    through here instead of growing copies (review 2026-07-04).
-
-    ``prefer_cwd`` belongs to read-only callers alone: letting a
-    worktree's own library win is correct only when nothing is written. It rides
-    the Assembler's own parameter: a prebuilt list passed as ``extra`` duplicated
-    the builtin + user-global layers, which last-wins then let outrank
-    project-configured — a preview layered unlike the session.
-    """
-    from .assembler import Assembler
-    from .role_spec import parse_role_spec
-
-    asm = Assembler(project_dir, prefer_cwd=prefer_cwd, cwd=cwd)
-    cfg = asm.project_config
-    spec = parse_role_spec(role_override) if role_override else None
-    effective_role = (spec.role if spec else None) or cfg.active_role or cfg.default_role
-    runtime_overlay = _runtime_overlay(asm.resolver, spec) if spec else None
-    return asm, cfg, effective_role, runtime_overlay, spec
-
-
 class MissingProviderError(RuntimeError):
-    """Raised by the compose seam when no provider is configured at all.
-
-    The sibling of ``UnknownSurfaceError`` (a *named* provider absent from the
-    registry) for the *unnamed* case; carries ``available`` so the CLI handler
-    renders without re-querying the registry. Subclasses ``RuntimeError`` so
-    ``config show-prompt``'s broad catch keeps working — the same
-    backwards-compat move as ``UnknownSurfaceError(ValueError)``.
-    """
+    """Raised by the compose seam when no provider is configured at all."""
 
     def __init__(self, available: list[str]) -> None:
         self.available = available
@@ -175,21 +62,18 @@ def _effective_provider(cfg, override: str | None) -> str:
     return eff
 
 
-def _unknown_role(project_dir: Path, exc: BaseException, hinted: str | None) -> RoleNotFoundError:
-    import re
-
-    from .assembler import Assembler
-    from .models import ComponentType
-
-    match = re.search(r"unknown name '([^']+)'", str(exc))
-    role = match.group(1) if match else (hinted or "")
-    available = Assembler(project_dir).resolver.list_components(ComponentType.ROLE)
-    return RoleNotFoundError(role, available)
+def _first_term(text: str | None) -> str | None:
+    if not text:
+        return None
+    for token in text.split():
+        if token not in {"+", "-"}:
+            return token
+    return None
 
 
-def _candidate_missed_an_old_role(exc: BaseException) -> bool:
-    text = str(exc)
-    return "unknown name" in text or "needs an expression" in text
+def _reported_role(expression: str | None, identity: str) -> str:
+    """The base a branch and a report carry. The expression stays on the plan."""
+    return _first_term(expression) or _first_term(identity) or identity
 
 
 def _missing_base_role(looked_up: str | None, exc: BaseException) -> bool:
@@ -200,207 +84,24 @@ def _missing_base_role(looked_up: str | None, exc: BaseException) -> bool:
     return bool(names) and f"unknown name '{names[0]}'" in str(exc)
 
 
-def _role_name(project_dir: Path, role_override: str | None) -> str:
-    """The first term a reference fixture would compose: the override, else the config."""
-    if role_override:
-        return _first_term(role_override) or ""
+def _unknown_role(project_dir: Path, exc: BaseException, hinted: str | None) -> RoleNotFoundError:
+    import re
+
     from .assembler import Assembler
+    from .processing.catalog import list_roles
 
-    cfg = Assembler(project_dir).project_config
-    raw = cfg.active_role or cfg.default_role or ""
-    return _first_term(raw) or ""
-
-
-def flat_plan_missed_the_role(exc: BaseException) -> bool:
-    """The flat plan has no such role. A broken flat file is not this case."""
-    return _candidate_missed_an_old_role(exc)
-
-
-def _old_catalog_role(project_dir: Path, role_override: str | None) -> bool:
-    """True only for an old ``roles/<name>/config.yaml``, not a flat composite."""
-    return _old_catalog_file(project_dir, role_override) is not None
-
-
-def _old_catalog_file(project_dir: Path, role_override: str | None) -> Path | None:
-    from .assembler import Assembler
-
-    base = _role_name(project_dir, role_override)
-    if not base:
-        return None
-    for root in Assembler(project_dir).library_paths:
-        path = root / "roles" / base / "config.yaml"
-        if path.is_file():
-            return path
-    return None
-
-
-def _old_catalog_error(project_dir: Path, role: str | None):
-    """Name the old role file and the migrator. Launch does not read the file."""
-    from .processing.errors import ProcessingError
-
-    path = _old_catalog_file(project_dir, role)
-    if path is None:
-        raise ProcessingError(
-            f"{project_dir}: old library catalog — run python scripts/migrate_experimental.py"
-        )
-    layer = path.parents[2] if len(path.parents) > 2 else None
-    if layer is not None and layer.name in {"core", "usage", "ai-hats-dev"}:
-        command = f"python scripts/migrate_experimental.py --root {layer.parent} --cutover"
-    elif layer is not None and layer.name == ".ai-hats":
-        command = f"python scripts/migrate_experimental.py --home {layer} --out {layer / 'library'}"
-    elif layer is not None:
-        command = f"python scripts/migrate_experimental.py --root {layer} --cutover"
-    else:
-        command = (
-            f"python scripts/migrate_experimental.py --home {project_dir} "
-            f"--out {project_dir / 'libraries'}"
-        )
-    return ProcessingError(f"{path}: old library catalog — run {command}")
+    match = re.search(r"unknown name '([^']+)'", str(exc))
+    role = match.group(1) if match else (hinted or "")
+    asm = Assembler(project_dir)
+    _, roots = _candidate_roots(asm, project_dir, [])
+    available = list_roles(roots)
+    return RoleNotFoundError(role, available)
 
 
 def _reraise_flat(project_dir: Path, looked_up: str | None, exc: BaseException, *, strict: bool):
-    if _candidate_missed_an_old_role(exc) and _old_catalog_role(project_dir, looked_up):
-        raise _old_catalog_error(project_dir, looked_up) from exc
     if strict and _missing_base_role(looked_up, exc):
         raise _unknown_role(project_dir, exc, looked_up) from exc
     raise exc
-
-
-def build_composition_payload(
-    project_dir: Path,
-    *,
-    role_override: str | None = None,
-    provider_name: str | None = None,
-    interactive: bool = False,
-    strict: bool = True,
-    experimental: bool = False,
-) -> CompositionPayload:
-    """Launch payload from the flat library. An old role file is a refusal."""
-    from .processing.errors import ProcessingError
-
-    del experimental, interactive  # flat launch does not persist the role
-    try:
-        return _candidate_launch(project_dir, role_override, provider_name)
-    except ProcessingError as exc:
-        named = _role_name(project_dir, None)
-        if role_override is None and named and "needs an expression" in str(exc):
-            try:
-                return _candidate_launch(project_dir, named, provider_name)
-            except ProcessingError as retry:
-                exc = retry
-        looked_up = role_override or named
-        _reraise_flat(project_dir, looked_up, exc, strict=strict)
-
-
-@dataclass(frozen=True)
-class PlanPreview:
-    """A role composed read-only and adapted into its plan — what ``show-prompt``
-    renders and ``list tokens`` prices, before any provider enters."""
-
-    result: CompositionResult
-    plan: CompositionPlan
-    effective_role: str
-    role_expression: str
-    layout: ProjectLayout
-    diagnostics: tuple[Diagnostic, ...]
-
-
-def _preview_context(
-    project_dir: Path, role: str | None, *, prefer_cwd: bool = True, cwd: Path | None = None
-):
-    asm, cfg, eff_role, runtime_overlay, spec = _project_context(
-        project_dir, role, prefer_cwd=prefer_cwd, cwd=cwd
-    )
-    if not eff_role:
-        raise RuntimeError(
-            "materialize_system_prompt: no role to materialize "
-            "(no --role override, no active_role/default_role in "
-            "ai-hats.yaml). Set one or pass `role=...` to the step."
-        )
-    return asm, cfg, eff_role, runtime_overlay, spec
-
-
-def _compose_plan(asm, eff_role: str, runtime_overlay, spec) -> PlanPreview:
-    from .materialize import compose_to_run
-    from .surfaces import adapt
-    from .role_spec import format_role_spec
-
-    diagnostics: list[Diagnostic] = []
-    if runtime_overlay is not None:
-        result = compose_to_run(
-            asm, eff_role, runtime_overlay=runtime_overlay, diagnostics=diagnostics
-        )
-    else:
-        result = compose_to_run(asm, eff_role, diagnostics=diagnostics)
-    role_expression = format_role_spec(
-        eff_role, spec.adds if spec else (), spec.removes if spec else ()
-    )
-    plan = adapt(
-        result,
-        identity=role_expression,
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=_labelled_overlays(asm, eff_role, runtime_overlay),
-        diagnostics=diagnostics,
-    )
-    return PlanPreview(
-        result=result,
-        plan=plan,
-        effective_role=eff_role,
-        role_expression=role_expression,
-        layout=asm.layout,
-        diagnostics=tuple(diagnostics),
-    )
-
-
-def build_plan_preview(
-    project_dir: Path, *, role: str | None = None, prefer_cwd: bool = True
-) -> PlanPreview:
-    """Compose ``role`` (or the project's active one) through the same overlay
-    pass a session takes, with no provider required — a price needs none.
-
-    ``prefer_cwd`` follows the caller's question: a read-only CLI answers about
-    the checkout the person stands in (the default), while a measurement of a
-    session answers about the project, as that session's own compose did.
-
-    Raises ``RuntimeError`` when no role can be resolved.
-    """
-    asm, _cfg, eff_role, runtime_overlay, spec = _preview_context(
-        project_dir, role, prefer_cwd=prefer_cwd
-    )
-    return _compose_plan(asm, eff_role, runtime_overlay, spec)
-
-
-def build_preview_payload(
-    project_dir: Path,
-    *,
-    role: str | None = None,
-    provider: str | None = None,
-    experimental: bool = False,
-    cwd: Path | None = None,
-) -> CompositionPayload:
-    """Read-only payload for the ``materialize_system_prompt`` preview surface.
-
-    No ``set_role`` side effect, no hooks/analyzer — pure "what would the
-    agent see". Raises ``RuntimeError`` (the no-role case) or its
-    ``MissingProviderError`` subclass, both of which ``config show-prompt``
-    renders as a friendly exit 2.
-
-    The flat library wins. An old role file is a refusal, not a second reader.
-    """
-    from .processing.errors import ProcessingError
-
-    del experimental
-    try:
-        return _candidate_preview(project_dir, role, provider, cwd=cwd)
-    except ProcessingError as exc:
-        named = _role_name(project_dir, None)
-        if role is None and named and "needs an expression" in str(exc):
-            try:
-                return _candidate_preview(project_dir, named, provider, cwd=cwd)
-            except ProcessingError as retry:
-                exc = retry
-        _reraise_flat(project_dir, role or named, exc, strict=True)
 
 
 def _fresh_roots(chain: list[Path], paths: list[Path]) -> list[Path]:
@@ -472,7 +173,7 @@ def _insert_project_library_paths(
 
 
 def _candidate_roots(asm, project_dir: Path, diagnostics: list[Diagnostic]):
-    """The candidate chain, with user ``library.paths`` among the user roots."""
+    """The flat root chain, with user ``library.paths`` among the user roots."""
     from pathlib import Path as FilePath
 
     from .library_paths import (
@@ -570,94 +271,8 @@ def _refuse_unmigrated(project_dir: Path, roots) -> None:
         raise ProcessingError(f"{old_file}: old library catalog — run {cmd}")
 
 
-def _first_term(text: str | None) -> str | None:
-    if not text:
-        return None
-    for token in text.split():
-        if token not in {"+", "-"}:
-            return token
-    return None
-
-
-def _reported_role(expression: str | None, identity: str) -> str:
-    """The base a branch and a report carry. The expression stays on the plan."""
-    return _first_term(expression) or _first_term(identity) or identity
-
-
-def _overlay_role(expression: str | None, slots) -> str | None:
-    """The role name customizations are stored under."""
-    if expression and not expression.lstrip().startswith(("+", "-")):
-        return _first_term(expression)
-    return _first_term(slots.active) or _first_term(slots.default) or _first_term(expression)
-
-
-def _user_home_migrated() -> bool:
-    """True when ``~/.ai-hats`` already carries the flat config or library."""
-    from .paths._dirs import user_home
-
-    home = user_home() / ".ai-hats"
-    return (home / "config.yaml").is_file() or (home / "library" / "overrides").is_dir()
-
-
-def _overlay_delta(asm, role: str) -> tuple[str, tuple[tuple[str, str], ...], tuple[str, ...]]:
-    """Global then project: a leading-sign suffix, who added each name, append text."""
-    parts: list[str] = []
-    added: list[tuple[str, str]] = []
-    texts: list[str] = []
-    layers = (
-        (None if _user_home_migrated() else asm._get_global_overlay(role), "global"),
-        (
-            None if asm.project_config.schema_version >= 5 else asm._get_overlay(role),
-            "project",
-        ),
-    )
-    for layer, label in layers:
-        if layer is None:
-            continue
-        for name in (*layer.remove_traits, *layer.remove_rules, *layer.remove_skills):
-            parts.extend(("-", name))
-        for name in (*layer.add_traits, *layer.add_rules, *layer.add_skills):
-            parts.extend(("+", name))
-            added.append((name, label))
-        text = layer.injection_append.strip()
-        if text:
-            texts.append(text)
-    return " ".join(parts), tuple(added), tuple(texts)
-
-
-def _attribute_overlay_adds(plan, added: tuple[tuple[str, str], ...]):
-    """A term the expression added at the top was brought by the overlay, not the role."""
-    if not added:
-        return plan
-    rows = []
-    changed = False
-    for entry in plan.trace:
-        label = None
-        if entry.removed_by is None and entry.brought_by == plan.identity:
-            for name, layer in added:
-                if entry.term == name or entry.term.endswith(f"::{name}"):
-                    label = layer
-        if label is None:
-            rows.append(entry)
-            continue
-        changed = True
-        rows.append(replace(entry, brought_by=f"overrides::{label}"))
-    return replace(plan, trace=tuple(rows)) if changed else plan
-
-
-def _append_overlay_text(plan, texts: tuple[str, ...]):
-    """``injection_append`` is prose, not a library term: it rides the prompt tail."""
-    if not texts:
-        return plan
-    from .surfaces import PromptBlock, PromptMember
-
-    member = PromptMember(name="overrides::injection", text="\n\n".join(texts), heading=None)
-    prompt = replace(plan.prompt, blocks=(*plan.prompt.blocks, PromptBlock(None, (member,))))
-    return replace(plan, prompt=prompt)
-
-
 def _append_user_rules(plan, layout, paths):
-    """Project ``user-rules/*.md`` follow the library rules. An empty dir adds no block."""
+    """Legacy schema-4 ``user-rules/*.md`` follow library rules until migrated."""
     from .placeholders import expand_path_placeholders
     from .role_catalog import expand_role_catalog
     from .surfaces import PromptBlock, PromptMember
@@ -667,7 +282,7 @@ def _append_user_rules(plan, layout, paths):
         try:
             body = path.read_text()
         except OSError:
-            continue  # the reference reader skips an unreadable file too
+            continue
         if not body.strip():
             continue
         text = expand_role_catalog(expand_path_placeholders(body, layout), layout.root)
@@ -687,7 +302,7 @@ def _candidate_plan(
     prefer_cwd: bool = True,
     cwd: Path | None = None,
 ):
-    """The plan only. A gate reads its hooks and does not need a provider."""
+    """Compose the flat plan only. Gates read its hooks and do not need a provider."""
     from .assembler import Assembler
     from .processing import ProcessingError, compose
 
@@ -700,18 +315,14 @@ def _candidate_plan(
             f"{project_dir}: no library root to read — "
             "python scripts/migrate_experimental.py --root <library> --cutover"
         )
-    role = _overlay_role(expression, slots)
-    suffix, added, texts = _overlay_delta(asm, role) if role else ("", (), ())
-    expr = f"{expression} {suffix}" if expression and suffix else (suffix or expression)
     plan = compose(
-        expr or None,
+        expression or None,
         roots,
         layout=asm.layout,
         diagnostics=diagnostics,
         default=slots.default,
         active=slots.active,
     )
-    plan = _append_overlay_text(_attribute_overlay_adds(plan, added), texts)
     if asm.project_config.schema_version < 5 and not any(
         (root.path / "overrides" / "user-rules.yaml").is_file() for root in roots
     ):
@@ -726,7 +337,7 @@ def _candidate_composed(
     *,
     cwd: Path | None = None,
 ):
-    """The candidate plan plus the surface a launch or a preview renders with."""
+    """The flat plan plus the surface a launch or preview renders with."""
     from .surface_registry import get_surface
 
     asm, plan, diagnostics = _candidate_plan(project_dir, expression, cwd=cwd)
@@ -741,7 +352,7 @@ def _candidate_preview(
     *,
     cwd: Path | None = None,
 ) -> CompositionPayload:
-    """Read-only candidate payload. No session factories: nothing is launched."""
+    """Read-only payload. No session factories: nothing is launched."""
     asm, plan, diagnostics, surface = _candidate_composed(
         project_dir, expression, provider, cwd=cwd
     )
@@ -780,143 +391,61 @@ def _candidate_launch(
     )
 
 
-def _labelled_overlays(assembler, role_name: str, runtime_overlay: OverlayConfig | None):
-    """The layers the composer applied to ``role_name``, each with its label.
+def build_composition_payload(
+    project_dir: Path,
+    *,
+    role_override: str | None = None,
+    provider_name: str | None = None,
+    interactive: bool = False,
+    strict: bool = True,
+    experimental: bool = False,
+) -> CompositionPayload:
+    """Launch payload from the flat library. An unmigrated catalog is a refusal."""
+    from .processing.errors import ProcessingError
 
-    The same walk ``_get_overlay_provenance`` takes; the adapter's trace names
-    the layer that brought or removed a term by it.
-    """
-    layers = [
-        (assembler._get_global_overlay(role_name), "global"),
-        (assembler._get_overlay(role_name), "project"),
-        (runtime_overlay, "runtime"),
-    ]
-    return [(layer, label) for layer, label in layers if layer is not None]
+    del experimental, interactive  # flat launch does not persist the role
+    try:
+        return _candidate_launch(project_dir, role_override, provider_name)
+    except ProcessingError as exc:
+        _reraise_flat(project_dir, role_override, exc, strict=strict)
+
+
+def build_preview_payload(
+    project_dir: Path,
+    *,
+    role: str | None = None,
+    provider: str | None = None,
+    experimental: bool = False,
+    cwd: Path | None = None,
+) -> CompositionPayload:
+    """Read-only payload for preview surfaces (``show-prompt``, ``dry-run``, ``list tokens``)."""
+    from .processing.errors import ProcessingError
+
+    del experimental
+    try:
+        return _candidate_preview(project_dir, role, provider, cwd=cwd)
+    except ProcessingError as exc:
+        _reraise_flat(project_dir, role, exc, strict=True)
 
 
 def armed_plan(project_dir: Path, role: str | None):
-    """The candidate plan when it carries hooks, else ``None`` (nothing to arm).
-
-    Callers that still ask :func:`compose_for_checks` for a ``CompositionResult``
-    hit the tripwire below: there is no projection back into that value.
-    """
-    from .processing.errors import ProcessingError
-
-    # A caller-supplied checkout would aim the gate at the worktree's copy.
-    try:
-        _asm, plan, _diagnostics = _candidate_plan(
-            project_dir, role, prefer_cwd=False, cwd=project_dir
-        )
-    except ProcessingError as exc:
-        # schema 4 stores the role on default_role, not library.default
-        named = _role_name(project_dir, None) if role is None else ""
-        if not named or "needs an expression" not in str(exc):
-            raise
-        _asm, plan, _diagnostics = _candidate_plan(
-            project_dir, named, prefer_cwd=False, cwd=project_dir
-        )
+    """The flat plan when it carries hooks, else ``None`` (nothing to arm)."""
+    _asm, plan, _diagnostics = _candidate_plan(project_dir, role, prefer_cwd=False, cwd=project_dir)
     if plan.hooks.runtime or plan.hooks.external:
         return plan
     return None
 
 
-def compose_for_checks(
-    project_dir: Path, role: str | None = None, *, dsl: str = ""
-) -> CompositionResult | None:
-    """Fail-CLOSED compose for both gate channels — ``checks:`` and the git gates.
-
-    ``role`` is the session's own role expression when a session is asking, and
-    ``None`` only outside one — where ``active_role`` genuinely is the answer.
-    It used to be hardcoded ``None``, so a session launched with
-    ``--role`` had its gates composed from whatever the config still said.
-
-    The exact opposite of :func:`compose_for_carry` below, and deliberately so:
-    carry degrades to ``None`` because trouble there must never block a worktree,
-    while a gate that cannot compose must refuse — silence is HYP-078 (ADR-0019
-    D9 / R6). ``result.errors`` is left to the caller.
-
-    ``None`` for a project with **no active role** is not an exception to that.
-    Bindings are collected per-role over a ``CompositionResult`` (ADR-0019 D7),
-    so with no role there is no composition and therefore no binding — refusing
-    would be refusing on the absence of the very thing that would carry a gate.
-    A role that IS set but does not resolve still refuses — by ``compose_to_arm``
-    raising, rather than by the caller reading ``errors``.
-    """  # comment-length: allow — the contrast with its neighbour IS the contract
-    from .materialize import compose_to_arm
-
-    if dsl == "re":
-        # Empty hooks arm nothing. A plan that already carries hooks must not
-        # read as "no gates" — there is no projection into CompositionResult.
-        _asm, plan, _diagnostics = _candidate_plan(project_dir, role)
-        if plan.hooks.runtime or plan.hooks.external:
-            raise RuntimeError(
-                f"candidate session {plan.identity!r} carries hooks this channel cannot arm"
-            )
-        return None
-
-    asm, _cfg, effective, runtime_overlay, _spec = _project_context(project_dir, role)
-    if not effective:
-        return None
-    return compose_to_arm(asm, effective, runtime_overlay=runtime_overlay)
-
-
-# `session_skills_root_for_checks` was retired. It re-read
-# `ProjectConfig.provider` to find the mirror, so a session launched with `-p`
-# resolved against a surface it was not running. The root is now decided once at
-# launch and carried on `SessionIdentity.skills_root` — there is no second
-# lookup left to disagree.
-
-
-def compose_for_carry(project_dir: Path, role: str | None = None, *, dsl: str = ""):
-    """Fail-open compose for worktree-carry collection; a ``CompositionResult``
-    or ``None``. Tracker-side callers route here — TEMP until this path is
-    re-cut through the ``needs_worktree`` effect. An *exception* degrades to
-    ``None`` with a WARN: carry trouble must never block worktree creation.
-
-    ``result.errors`` is left to the caller, exactly as in ``compose_for_checks``
-    above — ``wt_carry.collect_carry_for_role`` warns there and keeps whatever
-    composed, because only it knows how many carry rows survived.
-    """
-    if dsl == "re":
-        # Outside the fail-open try: swallowing this would drop the carry again.
-        _asm, plan, _diagnostics = _candidate_plan(project_dir, role)
-        if plan.hooks.runtime or plan.hooks.external:
-            raise RuntimeError(
-                f"candidate session {plan.identity!r} carries hooks this channel cannot arm"
-            )
-        return None
-    try:
-        asm, _cfg, effective, runtime_overlay, _spec = _project_context(project_dir, role)
-        if not effective:
-            return None
-        from .materialize import compose_to_carry
-
-        return compose_to_carry(asm, effective, runtime_overlay=runtime_overlay)
-    except Exception as exc:  # noqa: BLE001 — never block create on carry collection
-        logger.warning(
-            "worktree carry: could not compose role %r: %s — dropping carry",
-            role,
-            exc,
-        )
-        return None
-
-
 def startup_compose(payload):
-    """Candidate startup asks the dispatcher the child will; -r reuses its result."""
-    plan = payload.plan
-    if plan is not None and plan.dsl == "re":
-        role = payload.role_expression
-        return lambda project_dir: compose_for_checks(project_dir, role, dsl="re")
-    result = payload.result
-    return lambda _project_dir: result
+    """Startup checks read ``payload.plan`` directly; no legacy composer result."""
+    del payload
+    return lambda _project_dir: None
 
 
 def _static_record(role: str, breakdown) -> dict:
     return {
         "role": role,
         "total_tokens": breakdown.total_tokens,
-        # Skill bodies load on demand, not always-on. Split so the
-        # reported "always-on" figure excludes them (they show separately).
         "always_on_tokens": breakdown.always_on_tokens,
         "on_demand_tokens": breakdown.on_demand_tokens,
         "exact": breakdown.exact,
@@ -944,30 +473,10 @@ def _plan_cost_analyzer(plan):
     return analyze
 
 
-def _static_cost_analyzer(project_dir: Path):
-    """Finalize learns the role only at run time (from
-    transcripts), so the static always-on cross-check stays a late-bound
-    callable — composed here, threaded runner → finalize initial state."""
-
-    def analyze(role: str) -> dict | None:
-        from .costs import analyze_plan
-
-        # The same plan the session was rendered from, so the cross-check prices
-        # the composed role — overlays included — and not its declared tree.
-        preview = build_plan_preview(project_dir, role=role, prefer_cwd=False)
-        return _static_record(role, analyze_plan(preview.plan, exact=False))
-
-    return analyze
-
-
 def resolve_provider_for_help(
     provider_name: str | None, role_name: str | None, *, project_dir: Path | None = None
 ):
-    """Best-effort provider resolution for CLI help (e.g., ai-hats --help).
-
-    ``project_dir`` comes from the caller — this module receives the project,
-    it never resolves one (R5); ``None`` means no project, so no role lookup.
-    """
+    """Best-effort provider resolution for CLI help (e.g., ai-hats --help)."""
     from .surface_registry import get_surface
 
     if provider_name:
@@ -978,8 +487,9 @@ def resolve_provider_for_help(
 
     if role_name and project_dir is not None:
         try:
-            asm, cfg, effective_role, _runtime, _spec = _project_context(project_dir, role_name)
-            eff = cfg.provider
+            from .assembler import Assembler
+
+            eff = Assembler(project_dir).project_config.provider
             if eff:
                 return get_surface(eff)
         except Exception:  # silent-ok: best-effort provider resolution for --help  # noqa: S110

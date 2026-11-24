@@ -23,22 +23,11 @@ from ai_hats_core.layout import ProjectLayout
 import yaml
 
 from ai_hats_core import CompositionResult, atomic_write_bytes
-from .composer import Composer
 from .hooks_manager import HooksManager
-from .materialize import (
-    compose_to_heal,
-    compose_to_install,
-    compose_to_report,
-    discover_user_rules,
-)
 from .provenance import ComponentLayer, classify_component_layer
-from .resolver import LibraryResolver
 from .models import (
-    ComponentType,
     HarnessConfig,
-    OverlayConfig,
     ProjectConfig,
-    UserConfig,
 )
 from .paths import (
     AI_HATS_MANAGED_MARKER,
@@ -142,16 +131,8 @@ class Assembler:
         if self.project_config.provider:
             self._validate_provider(self.project_config.provider)
 
-        # User-level customizations layer. Loaded lazily-eagerly here
-        # so the global overlay applies to every composer invocation through
-        # this assembler. Missing file → empty (silent default); malformed
-        # raises UserConfigError up-front, before any composition runs.
-        self.user_config = UserConfig.from_yaml(UserConfig.default_path())
-
         # Build library paths: built-in + project config + explicit
         self.library_paths = self._build_library_paths(library_paths or [])
-        self.resolver = LibraryResolver(self.library_paths)
-        self.composer = Composer(self.resolver)
 
         # Managed-hook materialize + drift-sync. Injectable for tests.
         self.hooks = (
@@ -489,15 +470,18 @@ class Assembler:
             self.project_dir, cfg, [], active=machine_active(self.layout.base / "local.yaml")
         )
         effective_role = role or slots.active or slots.default or ""
-        result: CompositionResult | None = None
-        if effective_role and not any(tok in {"+", "-"} for tok in effective_role.split()):
-            if self.resolver.resolve_role_config(effective_role) is not None:
-                result = compose_to_install(self, effective_role)
+        plan = None
+        if effective_role:
+            from .composition_seam import _candidate_plan
+
+            _, plan, _ = _candidate_plan(
+                self.project_dir, effective_role, prefer_cwd=self.prefer_cwd, cwd=self.cwd
+            )
 
         # Single entry-point for all heal/install work.
         # install_time=True → registry fires (gated by migration_step;
         # greenfield no-ops via the migration_step seed above).
-        self._refresh(install_time=True, result=result)
+        self._refresh(install_time=True, result=plan)
 
     def _resolve_init_harness(
         self, channel: str | None, harness_path: str | None, greenfield: bool
@@ -527,73 +511,6 @@ class Assembler:
         found = detect_editable_source()
         return None if found is None else found.path
 
-    def _get_overlay(self, role_name: str) -> OverlayConfig | None:
-        """Get the **project** overlay for a role, or ``None`` if absent/empty.
-
-        Kept for code that still wants only the project layer (mostly
-        introspection in CLI ``--show --project``). For composition use
-        :meth:`_get_overlays`, which returns the layered list including
-        the user-level customizations.
-        """
-        overlay = self.project_config.customizations.get(role_name)
-        if overlay is None or overlay.is_empty:
-            return None
-        return overlay
-
-    def _get_global_overlay(self, role_name: str) -> OverlayConfig | None:
-        """Get the user-level overlay for a role, or ``None`` if absent/empty.
-
-        Reads from ``~/.ai-hats/customizations.yaml`` (loaded at assembler
-        construction time as ``self.user_config``).
-        """
-        return self.user_config.overlay_for(role_name)
-
-    def _effective_traits(
-        self, role_name: str, runtime_overlay: OverlayConfig | None = None
-    ) -> list[str]:
-        """Role's base traits with global-then-project-then-runtime overlay edits applied.
-
-        One home for a walk `config status` and the audit snapshot both need —
-        two copies would have to agree forever.
-        """
-        base_cfg = self.resolver.resolve_role_config(role_name)
-        traits: list[str] = list(base_cfg.composition.traits) if base_cfg else []
-        layers = [
-            self._get_global_overlay(role_name),
-            self._get_overlay(role_name),
-            runtime_overlay,
-        ]
-        for layer in layers:
-            if layer is None:
-                continue
-            for name in layer.remove_traits:
-                if name in traits:
-                    traits.remove(name)
-            for name in layer.add_traits:
-                if name not in traits:
-                    traits.append(name)
-        return traits
-
-    def _get_overlays(self, role_name: str) -> list[OverlayConfig]:
-        """Return the ordered list of overlay layers for a role.
-
-        Order: ``[global, project]`` — global applied first, project
-        applied last. ``compose`` runs ``_apply_overlay`` per layer in this
-        order so project-level edits win on conflict, and each layer's own
-        ``remove`` + ``add`` is honoured for in-layer reorder.
-
-        Empty layers are omitted from the returned list so the composer
-        never wastes work applying a no-op overlay.
-        """
-        layers: list[OverlayConfig] = []
-        gl = self._get_global_overlay(role_name)
-        if gl is not None:
-            layers.append(gl)
-        pr = self._get_overlay(role_name)
-        if pr is not None:
-            layers.append(pr)
-        return layers
-
     def _classify_component_layer(self, path: Path | None) -> ComponentLayer:
         """Classify a resolved component directory path into a ComponentLayer enum."""
         return classify_component_layer(
@@ -602,74 +519,6 @@ class Assembler:
             library_paths=self.library_paths,
             project_config_paths=self.project_config.library_paths,
         )
-
-    def _get_overlay_provenance(
-        self,
-        role_name: str,
-        *,
-        result: CompositionResult | None = None,
-        runtime_overlay: OverlayConfig | None = None,
-    ) -> dict[str, dict[str, str]]:
-        """Return a ``{component_type: {name: layer}}`` provenance map for a role.
-
-        ``component_type`` ∈ ``{"traits", "rules", "skills"}``. ``layer`` ∈
-        ``{"built-in", "global", "project", "runtime"}``. Used by ``config status`` to
-        annotate the dependency tree with a source-tag per node.
-
-        Walked in the same global-then-project-then-runtime order used by ``_get_overlays``
-        so that a name added by global and re-added by project surfaces as
-        ``project`` (last-wins), matching the composer's final state.
-
-        ``result`` must be the composition OF ``role_name``.
-        """
-        provenance: dict[str, dict[str, str]] = {"traits": {}, "rules": {}, "skills": {}}
-
-        # Seed path-based provenance for all components in the composed role.
-        try:
-            comp_res = result if result is not None else compose_to_report(self, role_name)
-            for r in comp_res.rules:
-                p = self.resolver.resolve_rule_dir(r.name)
-                provenance["rules"][r.name] = self._classify_component_layer(p).value
-            for s in comp_res.skills:
-                p = self.resolver.resolve_skill_dir(s.name)
-                provenance["skills"][s.name] = self._classify_component_layer(p).value
-        except Exception as exc:
-            # A partial failure leaves some components tagged and the rest not,
-            # which `config status` renders as "role has no rules".
-            logger.warning("provenance for role %r is incomplete: %r", role_name, exc)
-
-        effective_traits = self._effective_traits(role_name, runtime_overlay=runtime_overlay)
-
-        for trait_name in effective_traits:
-            p = self.resolver.resolve(trait_name, ComponentType.TRAIT)
-            if p is not None:  # silent-ok: synthetic/missing trait has no filesystem path
-                provenance["traits"][trait_name] = self._classify_component_layer(p).value
-
-        # Apply overlay-claim overrides in order: each `add` claims provenance, each `remove`
-        # drops the entry so a later layer's add can re-claim it.
-        layers_with_labels: list[tuple[OverlayConfig | None, str]] = [
-            (self._get_global_overlay(role_name), ComponentLayer.GLOBAL.value),
-            (self._get_overlay(role_name), ComponentLayer.PROJECT.value),
-        ]
-        if runtime_overlay is not None:
-            layers_with_labels.append((runtime_overlay, ComponentLayer.RUNTIME.value))
-
-        for layer, label in layers_with_labels:
-            if layer is None:
-                continue
-            for name in layer.remove_traits:
-                provenance["traits"].pop(name, None)
-            for name in layer.remove_rules:
-                provenance["rules"].pop(name, None)
-            for name in layer.remove_skills:
-                provenance["skills"].pop(name, None)
-            for name in layer.add_traits:
-                provenance["traits"][name] = label
-            for name in layer.add_rules:
-                provenance["rules"][name] = label
-            for name in layer.add_skills:
-                provenance["skills"][name] = label
-        return provenance
 
     def set_default_provider(self, provider_name: str) -> str:
         """Persist an explicitly selected project default provider."""
@@ -700,59 +549,52 @@ class Assembler:
     ) -> CompositionResult:
         """CLI-surface: set the project's default role/expression in ``ai-hats.yaml``.
 
-        On schema 5 (or expressions with ``+`` / ``-``), validates through flat
-        composition and persists to ``library.default`` (schema 5) or
-        ``default_role`` (schema 4). No materialization, backup, or hook-install
-        side-effects happen here.
+        Validates through flat composition and persists to ``library.default``
+        (schema 5) or ``default_role`` (schema 4). No materialization, backup,
+        or hook-install side-effects happen here.
         """
         if provider_name is not None:
             self._validate_provider(provider_name)
         cfg = self.project_config
         new_provider = get_surface(provider_name).name if provider_name else cfg.provider
 
-        has_ops = any(tok in {"+", "-"} for tok in role_name.split())
-        if cfg.schema_version >= 5 or has_ops:
-            from .composition_seam import _candidate_plan
-            from .processing import ProcessingError
+        from .composition_seam import _candidate_plan
+        from .processing import ProcessingError
 
-            try:
-                _asm, plan, _diagnostics = _candidate_plan(
-                    self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
-                )
-            except ProcessingError as exc:
-                raise ValueError(str(exc)) from exc
-            if cfg.schema_version >= 5:
-                current_default = (
-                    (cfg._extra.get("library") or {}).get("default")
-                    if isinstance(cfg._extra.get("library"), dict)
-                    else None
-                )
-                if current_default != role_name or cfg.provider != new_provider:
-                    self.save_library_default(role_name, provider=new_provider)
-            elif cfg.default_role != role_name or cfg.provider != new_provider:
-                self.save_config(default_role=role_name, provider=new_provider)
-            return self._plan_as_summary(plan)
-
-        self._validate_role(role_name)
-        # Dry-run compose to surface unknown components before yaml write.
-        result = compose_to_install(self, role_name)
-
-        if cfg.default_role == role_name and cfg.provider == new_provider:
-            return result  # idempotent no-op
-
-        self.save_config(default_role=role_name, provider=new_provider)
-        return result
+        try:
+            _asm, plan, _diagnostics = _candidate_plan(
+                self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
+            )
+        except ProcessingError as exc:
+            raise ValueError(str(exc)) from exc
+        if cfg.schema_version >= 5:
+            current_default = (
+                (cfg._extra.get("library") or {}).get("default")
+                if isinstance(cfg._extra.get("library"), dict)
+                else None
+            )
+            if current_default != role_name or cfg.provider != new_provider:
+                self.save_library_default(role_name, provider=new_provider)
+        elif cfg.default_role != role_name or cfg.provider != new_provider:
+            self.save_config(default_role=role_name, provider=new_provider)
+        return self._plan_as_summary(plan)
 
     @staticmethod
     def _plan_as_summary(plan) -> CompositionResult:
         """Lightweight CompositionResult view over a flat plan for CLI summaries."""
         from ai_hats_core import ComponentKind, ResolvedComponent
 
+        rule_sources: dict[str, Path] = {}
+        for artifact in getattr(plan, "library", ()):
+            rel = artifact.relpath
+            if rel.startswith("rules/") and rel.endswith(".md"):
+                key = rel.removeprefix("rules/").removesuffix(".md").replace("/", "::")
+                rule_sources[key] = artifact.source
         rules = [
             ResolvedComponent(
                 name=m.name.removeprefix("rules::"),
                 component_type=ComponentKind.RULE,
-                source_path=Path("."),
+                source_path=rule_sources.get(m.name.removeprefix("rules::"), Path(".")),
                 injection=m.text or "",
             )
             for block in plan.prompt.blocks
@@ -792,51 +634,35 @@ class Assembler:
         warnings_sink: list[str] | None = None,
         result: CompositionResult | None = None,
     ) -> CompositionResult:
-        """Materialize one runtime selection. Persists ``active_role`` only.
-
-        First HITL session, or the selected provider differs from the persisted
-        default. Not the CLI surface — :meth:`set_default_role`. Unknown role
-        or provider fails before any side effect.
-        """
-        # Validate before doing any work so we fail fast with a clear message.
-        self._validate_role(role_name)
+        """Materialize one runtime selection through the flat plan."""
+        del result
         if provider_name is not None:
             self._validate_provider(provider_name)
 
+        from .composition_seam import _candidate_plan
+        from .processing import ProcessingError
+
+        try:
+            _asm, plan, _diagnostics = _candidate_plan(
+                self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
+            )
+        except ProcessingError as exc:
+            raise ValueError(str(exc)) from exc
+
         provider = get_surface(provider_name or self.project_config.provider)
-        # Single derivation point — used for hooks install
-        # AND build_system_prompt for Agy scaffold-less branch (below).
-        # The caller's composition OF role_name, when it has one.
-        result = result if result is not None else compose_to_install(self, role_name)
-
-        # Sweeps the registry cannot cover — a first session may
-        # predate any bump. Idempotent.
         self._cleanup_legacy_claude_publish()
+        self._refresh(install_time=False, result=plan, warnings_sink=warnings_sink)
 
-        # Single entry-point. install_time=False → skip registry
-        # (migrations replay only via init/do_bump). _refresh handles
-        # write_canonical and the HooksManager's git hooks. Diagnostics are NOT
-        # called from here — runtime auto-trigger stays silent.
-        self._refresh(install_time=False, result=result, warnings_sink=warnings_sink)
-
-        # Surface inline system prompt. Agy writes ./GEMINI.md; Claude and
-        # Cline deliver theirs per-session (ADR-0018) and no-op here.
-        prompt_content = provider.build_system_prompt(result)
-        prompt_content = expand_path_placeholders(prompt_content, self.layout)
+        prompt_content = expand_path_placeholders(plan.prompt.text, self.layout)
         provider.update_system_prompt(self.layout, prompt_content)
 
-        self.save_config(active_role=role_name)
+        if self.project_config.schema_version < 5:
+            self.save_config(active_role=role_name)
 
-        return result
+        return self._plan_as_summary(plan)
 
     def status(self) -> dict:
-        """Get current status: role, dependency tree, health.
-
-        Surfaces both ``default_role`` (``library.default`` on schema 5) and
-        ``active_role`` (``local.yaml:active`` on schema 5). The composite
-        ``role`` field resolves the effective role/expression the next session
-        would use, mirroring runtime resolution order.
-        """
+        """Get current status: role, dependency tree, health."""
         from .processing.slots import machine_active, read_slots
 
         cfg = self.project_config
@@ -858,30 +684,23 @@ class Assembler:
         }
 
         if effective_role:
-            has_ops = any(tok in {"+", "-"} for tok in effective_role.split())
-            if cfg.schema_version >= 5 or has_ops or (not cfg.active_role and not cfg.default_role):
-                from .composition_seam import _candidate_plan
-                from .processing import ProcessingError
+            from .composition_seam import _candidate_plan
+            from .processing import ProcessingError
 
-                try:
-                    _asm, plan, diagnostics = _candidate_plan(
-                        self.project_dir,
-                        effective_role,
-                        prefer_cwd=self.prefer_cwd,
-                        cwd=self.cwd,
-                    )
-                except ProcessingError as exc:
-                    status["health"] = self._check_health(None)
-                    status["errors"] = [str(exc)]
-                    return status
-                status["tree"] = self._build_tree_from_plan(plan)
+            try:
+                _asm, plan, diagnostics = _candidate_plan(
+                    self.project_dir,
+                    effective_role,
+                    prefer_cwd=self.prefer_cwd,
+                    cwd=self.cwd,
+                )
+            except ProcessingError as exc:
                 status["health"] = self._check_health(None)
-                status["errors"] = [d.text for d in diagnostics if d.level.value == "error"]
+                status["errors"] = [str(exc)]
                 return status
-            result = compose_to_report(self, effective_role)
-            status["tree"] = self._build_tree(result)
-            status["health"] = self._check_health(result)
-            status["errors"] = [str(e) for e in result.errors]
+            status["tree"] = self._build_tree_from_plan(plan)
+            status["health"] = self._check_health(None)
+            status["errors"] = [d.text for d in diagnostics if d.level.value == "error"]
 
         return status
 
@@ -1154,25 +973,20 @@ class Assembler:
     # -- Internal methods --
 
     def _validate_role(self, role_name: str) -> None:
-        """Raise ValueError if `role_name` is not resolvable in library paths."""
-        if self.project_config.schema_version >= 5 or any(
-            tok in {"+", "-"} for tok in role_name.split()
-        ):
-            from .composition_seam import _candidate_plan
-            from .processing import ProcessingError
+        """Raise ValueError if `role_name` is not resolvable in the flat library."""
+        from .composition_seam import _candidate_plan, _candidate_roots
+        from .processing import ProcessingError
+        from .processing.catalog import list_roles
 
-            try:
-                _candidate_plan(
-                    self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
-                )
-            except ProcessingError as exc:
-                raise ValueError(str(exc)) from exc
-            return
-        if self.resolver.resolve_role_config(role_name) is not None:
-            return
-        available = self.resolver.list_components(ComponentType.ROLE)
-        hint = ", ".join(available) if available else "(none found in library paths)"
-        raise ValueError(f"Role '{role_name}' not found. Available roles: {hint}")
+        try:
+            _candidate_plan(self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd)
+        except ProcessingError as exc:
+            msg = str(exc)
+            if "unknown name" in msg:
+                _, roots = _candidate_roots(self, self.project_dir, [])
+                available = list_roles(roots)
+                msg = f"{msg}. Available roles: {', '.join(available)}"
+            raise ValueError(msg) from exc
 
     @staticmethod
     def _validate_provider(provider_name: str) -> None:
@@ -1190,30 +1004,7 @@ class Assembler:
         available = sorted(surface_names())
         raise ValueError(f"Unknown provider: {provider_name}. Available: {available}.")
 
-    def _build_tree(self, result: CompositionResult) -> dict:
-        """Build a dependency tree representation.
-
-        Includes a ``provenance`` map ``{traits|rules|skills:
-        {name: "built-in"|"global"|"project"}}`` so ``config status`` can
-        annotate each node with which layer contributed it. The traits
-        list is also surfaced here (it doesn't otherwise appear in the
-        tree — composer flattens traits into rules/skills/injections).
-        """
-        provenance = self._get_overlay_provenance(result.name, result=result)
-        # Trait-level visibility is what `config status` cares about; the
-        # composer already flattened overlay edits out of the composition lists.
-        effective_traits = self._effective_traits(result.name)
-        return {
-            "name": result.name,
-            "priorities": result.priorities,
-            "traits": effective_traits,
-            "rules": [r.name for r in result.rules],
-            "skills": [s.name for s in result.skills],
-            "injections_count": len(result.injections),
-            "provenance": provenance,
-        }
-
-    def _check_health(self, result: CompositionResult) -> dict[str, str]:
+    def _check_health(self, result: Any) -> dict[str, str]:
         """Check artefacts on disk — namely the provider system prompt if the
         configured provider manages one.
 
@@ -1242,13 +1033,11 @@ class Assembler:
         return health
 
     def user_rules(self) -> tuple[Path, ...]:
-        """Project-authored rule files for this project.
-
-        Owned here, not in the compose facade, so ``compose_for_role`` stays
-        free of filesystem work and a mocked Assembler cannot drag path
-        resolution into a unit test.
-        """
-        return discover_user_rules(self.layout)
+        """Project-authored rule files for this project."""
+        user_rules_dir = self.layout.user_rules
+        if not user_rules_dir.is_dir():
+            return ()
+        return tuple(sorted(user_rules_dir.glob("*.md")))
 
     # ----- Canonical layered layer -----
 
@@ -1345,7 +1134,10 @@ class Assembler:
         effective_role = cfg.active_role or cfg.default_role
         if effective_role:
             try:
-                composition = compose_to_heal(self, effective_role)
+                from .composition_seam import _candidate_plan
+
+                _, plan, _ = _candidate_plan(self.project_dir, effective_role)
+                composition = self._plan_as_summary(plan)
                 source_lookup = self._build_v07_tier2_source_lookup(composition)
             except Exception:  # noqa: BLE001 — defensive fallback for compose failure
                 composition = empty_composition()
