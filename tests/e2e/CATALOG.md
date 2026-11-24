@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**376 of 376 files catalogued — 385 flows.**
+**377 of 377 files catalogued — 386 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
