@@ -836,11 +836,24 @@ def _resolved_via_heuristic(venv: Path) -> str:
         if env_path == venv_real:
             return "AI_HATS_VENV env"
 
-    # ai-hats.yaml venv_path (relative to project_dir, expanded by paths.py).
+    # local.yaml venv (schema 5) or ai-hats.yaml venv_path (schema 4).
     try:
         from ._entry import resolve_project
 
-        project_dir = resolve_project().layout.root
+        layout = resolve_project().layout
+        project_dir = layout.root
+        local_yaml = layout.base / "local.yaml"
+        if local_yaml.is_file():
+            for line in local_yaml.read_text().splitlines():
+                if line.startswith("venv:"):
+                    candidate = line.split(":", 1)[1].strip().strip("'\"")
+                    if candidate:
+                        candidate_path = Path(candidate.replace("~", str(Path.home())))
+                        if not candidate_path.is_absolute():
+                            candidate_path = project_dir / candidate_path
+                        if candidate_path.resolve() == venv_real:
+                            return "local.yaml venv"
+                    break
         yaml_path = project_dir / PROJECT_CONFIG
         if yaml_path.is_file():
             # Lightweight grep — matches the launcher's bash-side scan

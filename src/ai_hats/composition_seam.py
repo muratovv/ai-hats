@@ -584,14 +584,25 @@ def _overlay_role(expression: str | None, slots) -> str | None:
     return _first_term(slots.active) or _first_term(slots.default) or _first_term(expression)
 
 
+def _user_home_migrated() -> bool:
+    """True when ``~/.ai-hats`` already carries the flat config or library."""
+    from .paths._dirs import user_home
+
+    home = user_home() / ".ai-hats"
+    return (home / "config.yaml").is_file() or (home / "library" / "overrides").is_dir()
+
+
 def _overlay_delta(asm, role: str) -> tuple[str, tuple[tuple[str, str], ...], tuple[str, ...]]:
     """Global then project: a leading-sign suffix, who added each name, append text."""
     parts: list[str] = []
     added: list[tuple[str, str]] = []
     texts: list[str] = []
     layers = (
-        (asm._get_global_overlay(role), "global"),
-        (asm._get_overlay(role), "project"),
+        (None if _user_home_migrated() else asm._get_global_overlay(role), "global"),
+        (
+            None if asm.project_config.schema_version >= 5 else asm._get_overlay(role),
+            "project",
+        ),
     )
     for layer, label in layers:
         if layer is None:
@@ -694,7 +705,10 @@ def _candidate_plan(
         active=slots.active,
     )
     plan = _append_overlay_text(_attribute_overlay_adds(plan, added), texts)
-    plan = _append_user_rules(plan, asm.layout, asm.user_rules())
+    if asm.project_config.schema_version < 5 and not any(
+        (root.path / "overrides" / "user-rules.yaml").is_file() for root in roots
+    ):
+        plan = _append_user_rules(plan, asm.layout, asm.user_rules())
     return asm, plan, tuple(diagnostics)
 
 

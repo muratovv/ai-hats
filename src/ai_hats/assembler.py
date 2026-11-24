@@ -360,7 +360,12 @@ class Assembler:
                 )
             early_delta["ai_hats_dir"] = ai_hats_dir
         if venv_path is not None:
-            early_delta["venv_path"] = venv_path
+            if self.project_config.schema_version >= 5:
+                from .processing.slots import write_local_venv
+
+                write_local_venv(self.layout.base / "local.yaml", venv_path)
+            else:
+                early_delta["venv_path"] = venv_path
         if manage_gitignore is not None:
             early_delta["manage_gitignore"] = manage_gitignore
 
@@ -473,12 +478,21 @@ class Assembler:
         # role-git-hooks re-installation — regression vs prior behaviour
         # whenever a user wipes ``.githooks/`` and re-runs ``self init``.
         if role:
-            self.save_config(default_role=role)
+            if self.project_config.schema_version >= 5:
+                self.save_library_default(role)
+            else:
+                self.save_config(default_role=role)
         cfg = self.project_config
-        effective_role = role or cfg.active_role or cfg.default_role
-        result: CompositionResult | None = (
-            compose_to_install(self, effective_role) if effective_role else None
+        from .processing.slots import machine_active, read_slots
+
+        slots = read_slots(
+            self.project_dir, cfg, [], active=machine_active(self.layout.base / "local.yaml")
         )
+        effective_role = role or slots.active or slots.default or ""
+        result: CompositionResult | None = None
+        if effective_role and not any(tok in {"+", "-"} for tok in effective_role.split()):
+            if self.resolver.resolve_role_config(effective_role) is not None:
+                result = compose_to_install(self, effective_role)
 
         # Single entry-point for all heal/install work.
         # install_time=True → registry fires (gated by migration_step;
@@ -664,39 +678,111 @@ class Assembler:
             self.save_config(provider=provider.name)
         return provider.name
 
+    def save_library_default(self, expression: str, *, provider: str | None = None) -> None:
+        """Locked update of ``library.default`` (schema 5) in ``ai-hats.yaml``."""
+        from .config.project import locked_update
+
+        def _apply(cfg: ProjectConfig) -> None:
+            raw_lib = cfg._extra.get("library")
+            lib = dict(raw_lib) if isinstance(raw_lib, dict) else {}
+            lib["default"] = expression
+            cfg._extra["library"] = lib
+            if provider is not None:
+                cfg.provider = provider
+
+        merged = locked_update(self.config_path, _apply)
+        for name in type(merged).model_fields:
+            setattr(self.project_config, name, getattr(merged, name))
+        self.project_config._extra = merged._extra
+
     def set_default_role(
         self, role_name: str, provider_name: str | None = None
     ) -> CompositionResult:
-        """CLI-surface: set the project's ``default_role`` in ``ai-hats.yaml``.
+        """CLI-surface: set the project's default role/expression in ``ai-hats.yaml``.
 
-        ``ai-hats config set -r X`` reduces to a yaml field write.
-        Validation is a dry-run compose (so unknown roles / missing components
-        surface before the yaml is touched) but NO canonical materialization,
-        backup, copy, or hook-install side-effects happen here.
-
-        ``active_role`` is intentionally untouched — it is a runtime cache
-        managed by :meth:`set_role` on the session-bootstrap path.
-
-        Idempotent: when both target values already match the current yaml,
-        no write occurs.
-
-        Returns the CompositionResult so the caller (CLI) can display
-        rule/skill counts to the user.
+        On schema 5 (or expressions with ``+`` / ``-``), validates through flat
+        composition and persists to ``library.default`` (schema 5) or
+        ``default_role`` (schema 4). No materialization, backup, or hook-install
+        side-effects happen here.
         """
-        self._validate_role(role_name)
         if provider_name is not None:
             self._validate_provider(provider_name)
+        cfg = self.project_config
+        new_provider = get_surface(provider_name).name if provider_name else cfg.provider
 
+        has_ops = any(tok in {"+", "-"} for tok in role_name.split())
+        if cfg.schema_version >= 5 or has_ops:
+            from .composition_seam import _candidate_plan
+            from .processing import ProcessingError
+
+            try:
+                _asm, plan, _diagnostics = _candidate_plan(
+                    self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
+                )
+            except ProcessingError as exc:
+                raise ValueError(str(exc)) from exc
+            if cfg.schema_version >= 5:
+                current_default = (
+                    (cfg._extra.get("library") or {}).get("default")
+                    if isinstance(cfg._extra.get("library"), dict)
+                    else None
+                )
+                if current_default != role_name or cfg.provider != new_provider:
+                    self.save_library_default(role_name, provider=new_provider)
+            elif cfg.default_role != role_name or cfg.provider != new_provider:
+                self.save_config(default_role=role_name, provider=new_provider)
+            return self._plan_as_summary(plan)
+
+        self._validate_role(role_name)
         # Dry-run compose to surface unknown components before yaml write.
         result = compose_to_install(self, role_name)
 
-        cfg = self.project_config
-        new_provider = get_surface(provider_name).name if provider_name else cfg.provider
         if cfg.default_role == role_name and cfg.provider == new_provider:
             return result  # idempotent no-op
 
         self.save_config(default_role=role_name, provider=new_provider)
         return result
+
+    @staticmethod
+    def _plan_as_summary(plan) -> CompositionResult:
+        """Lightweight CompositionResult view over a flat plan for CLI summaries."""
+        from ai_hats_core import ComponentKind, ResolvedComponent
+
+        rules = [
+            ResolvedComponent(
+                name=m.name.removeprefix("rules::"),
+                component_type=ComponentKind.RULE,
+                source_path=Path("."),
+                injection=m.text or "",
+            )
+            for block in plan.prompt.blocks
+            for m in block.members
+            if m.name and m.name.startswith("rules::")
+        ]
+        skills = [
+            ResolvedComponent(
+                name=s.name.removeprefix("skills::"),
+                component_type=ComponentKind.SKILL,
+                source_path=s.path,
+                injection=s.document or "",
+            )
+            for s in plan.skills
+        ]
+        injections = [
+            m.text
+            for block in plan.prompt.blocks
+            if block.name not in {"RULES", "PRIORITIES"}
+            for m in block.members
+            if m.text
+        ]
+        return CompositionResult(
+            name=plan.identity,
+            priorities=[],
+            rules=rules,
+            skills=skills,
+            injections=injections,
+            errors=[],
+        )
 
     def set_role(
         self,
@@ -746,17 +832,24 @@ class Assembler:
     def status(self) -> dict:
         """Get current status: role, dependency tree, health.
 
-        Surfaces both ``default_role`` (user-intent persisted by
-        the CLI) and ``active_role`` (runtime cache written on session
-        start). The composite ``role`` field resolves the effective role
-        the next session would use, mirroring runtime resolution order.
+        Surfaces both ``default_role`` (``library.default`` on schema 5) and
+        ``active_role`` (``local.yaml:active`` on schema 5). The composite
+        ``role`` field resolves the effective role/expression the next session
+        would use, mirroring runtime resolution order.
         """
+        from .processing.slots import machine_active, read_slots
+
         cfg = self.project_config
-        effective_role = cfg.active_role or cfg.default_role
+        slots = read_slots(
+            self.project_dir, cfg, [], active=machine_active(self.layout.base / "local.yaml")
+        )
+        default_role = slots.default or ""
+        active_role = slots.active or ""
+        effective_role = active_role or default_role
         status = {
             "role": effective_role,
-            "default_role": cfg.default_role,
-            "active_role": cfg.active_role,
+            "default_role": default_role,
+            "active_role": active_role,
             "provider": cfg.provider,
             "project_dir": str(self.project_dir),
             "library_paths": [str(p) for p in self.library_paths],
@@ -765,12 +858,75 @@ class Assembler:
         }
 
         if effective_role:
+            has_ops = any(tok in {"+", "-"} for tok in effective_role.split())
+            if cfg.schema_version >= 5 or has_ops or (not cfg.active_role and not cfg.default_role):
+                from .composition_seam import _candidate_plan
+                from .processing import ProcessingError
+
+                try:
+                    _asm, plan, diagnostics = _candidate_plan(
+                        self.project_dir,
+                        effective_role,
+                        prefer_cwd=self.prefer_cwd,
+                        cwd=self.cwd,
+                    )
+                except ProcessingError as exc:
+                    status["health"] = self._check_health(None)
+                    status["errors"] = [str(exc)]
+                    return status
+                status["tree"] = self._build_tree_from_plan(plan)
+                status["health"] = self._check_health(None)
+                status["errors"] = [d.text for d in diagnostics if d.level.value == "error"]
+                return status
             result = compose_to_report(self, effective_role)
             status["tree"] = self._build_tree(result)
             status["health"] = self._check_health(result)
             status["errors"] = [str(e) for e in result.errors]
 
         return status
+
+    def _build_tree_from_plan(self, plan) -> dict:
+        """Build a dependency tree representation from a flat ``CompositionPlan``."""
+        import re
+
+        priorities: list[str] = []
+        rules: list[str] = []
+        injections_count = 0
+        for block in plan.prompt.blocks:
+            if block.name == "PRIORITIES":
+                for member in block.members:
+                    for line in (member.text or "").splitlines():
+                        cleaned = re.sub(r"^\s*\d+\.\s*", "", line).strip()
+                        if cleaned:
+                            priorities.append(cleaned)
+            elif block.name == "RULES":
+                for member in block.members:
+                    if member.name:
+                        rules.append(member.name.removeprefix("rules::"))
+            else:
+                injections_count += sum(1 for member in block.members if member.text)
+        skills = [skill.name.removeprefix("skills::") for skill in plan.skills]
+        provenance: dict[str, dict[str, str]] = {"traits": {}, "rules": {}, "skills": {}}
+        for skill in plan.skills:
+            provenance["skills"][skill.name.removeprefix("skills::")] = (
+                self._classify_component_layer(skill.path).value
+            )
+        for artifact in plan.library:
+            rel = artifact.relpath
+            if rel.startswith("rules/") and rel.endswith(".md"):
+                rule_name = rel.removeprefix("rules/").removesuffix(".md").replace("/", "::")
+                provenance["rules"][rule_name] = self._classify_component_layer(
+                    artifact.source
+                ).value
+        return {
+            "name": plan.identity,
+            "priorities": priorities,
+            "traits": [],
+            "rules": rules,
+            "skills": skills,
+            "injections_count": injections_count,
+            "provenance": provenance,
+        }
 
     def _refresh(
         self,
@@ -999,6 +1155,19 @@ class Assembler:
 
     def _validate_role(self, role_name: str) -> None:
         """Raise ValueError if `role_name` is not resolvable in library paths."""
+        if self.project_config.schema_version >= 5 or any(
+            tok in {"+", "-"} for tok in role_name.split()
+        ):
+            from .composition_seam import _candidate_plan
+            from .processing import ProcessingError
+
+            try:
+                _candidate_plan(
+                    self.project_dir, role_name, prefer_cwd=self.prefer_cwd, cwd=self.cwd
+                )
+            except ProcessingError as exc:
+                raise ValueError(str(exc)) from exc
+            return
         if self.resolver.resolve_role_config(role_name) is not None:
             return
         available = self.resolver.list_components(ComponentType.ROLE)

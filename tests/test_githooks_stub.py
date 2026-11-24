@@ -162,6 +162,23 @@ def test_the_delegate_exit_code_reaches_git(tmp_path: Path):
     assert _run(project).returncode == 7
 
 
+def test_stub_resolves_venv_from_schema5_local_yaml(tmp_path: Path):
+    """Schema 5 puts venv in <ai_hats_dir>/local.yaml; the git-hook stub finds it."""
+    project = _project(tmp_path)
+    (project / "ai-hats.yaml").write_text(
+        "schema_version: 5\nai_hats_dir: .custom-ah\nprovider: claude\n"
+    )
+    (project / ".custom-ah").mkdir()
+    venv = project / "custom-venv"
+    py = venv / "bin" / "python"
+    py.parent.mkdir(parents=True)
+    py.write_text("#!/usr/bin/env bash\nexit 9\n")
+    py.chmod(0o755)
+    (project / ".custom-ah" / "local.yaml").write_text("venv: custom-venv\n")
+
+    assert _run(project).returncode == 9
+
+
 def test_a_leaked_ai_hats_dir_from_another_project_is_ignored(tmp_path: Path):
     """A session elsewhere exports its pin; honouring it would send the stub
     hunting for an interpreter under a foreign checkout (HATS-897).

@@ -3696,11 +3696,11 @@ as a claim to check, not as evidence.
   ai-hats config show-prompt -r "assistant+ai-hats-framework"    # glued +, refused
   ai-hats agent "assistant + ai-hats-framework" --task hello --dry-run --json
   ai-hats --dry-run-json -r "assistant + ai-hats-framework"
-  ai-hats config set -r "assistant + ai-hats-framework"          # must refuse
+  ai-hats config set -r "assistant + ai-hats-framework"          # persists expression
   ai-hats -r assistant + ai-hats-framework                       # no-resolve: bare +, must refuse
   ```
 
-- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay; a glued `+` is refused because an operator is its own token; a role in second position composes, because a role is a term; an unknown component exits 2 with a named error and no traceback; `config set` refuses to persist and leaves ai-hats.yaml byte-identical
+- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay; a glued `+` is refused because an operator is its own token; a role in second position composes, because a role is a term; an unknown component exits 2 with a named error and no traceback; `config set` persists a valid flat expression into ai-hats.yaml
 - **why** — composition is the surface where a wrong answer is silent — a trait that fails to attach still yields a working prompt, just not the one asked for, so only comparing prompts catches it
 
 ## `test_safe_delete_and_bump_internal.py`

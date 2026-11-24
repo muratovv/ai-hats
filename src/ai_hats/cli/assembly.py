@@ -352,14 +352,6 @@ def init(
     or non-TTY stdin) preserves the original non-interactive behavior
     for CI and scripted invocations.
     """
-    from ..role_spec import has_operators
-
-    if role and has_operators(role):
-        raise click.BadParameter(
-            "runtime composition ('+' / '-') cannot be persisted.\n"
-            "Use: ai-hats config customize <role> --add-trait <name>"
-        )
-
     # init anchors HERE when nothing resolves: a bare directory has no markers,
     # and the silent cwd fallback lives nowhere else any more.
     try:
@@ -493,13 +485,6 @@ def set_role(
 ):
     """Configure project: provider, role, prefix, venv, gitignore, framework dir, channel."""
     from ..models import ProjectConfig
-    from ..role_spec import has_operators
-
-    if role and has_operators(role):
-        raise click.BadParameter(
-            "runtime composition ('+' / '-') cannot be persisted.\n"
-            "Use: ai-hats config customize <role> --add-trait <name>"
-        )
 
     if venv_path is not None and no_venv:
         console.print("[red]Conflict[/]: pass either --venv PATH or --no-venv, not both.")
@@ -558,7 +543,7 @@ def set_role(
         asm.save_config(task_prefix=validated)
         console.print(f"[green]Task prefix set[/]: [bold]{validated}[/]")
 
-    # --venv / --no-venv — pure yaml field, no filesystem state.
+    # --venv / --no-venv — pure yaml field (ai-hats.yaml on schema 4, local.yaml on schema 5).
     if venv_path is not None or no_venv:
         from ..paths import normalize_venv_path
 
@@ -570,7 +555,17 @@ def set_role(
                 console.print(f"[red]Error[/]: {err}")
                 raise SystemExit(1)
         # else: --no-venv → keep new_venv as None
-        if asm.project_config.venv_path == new_venv:
+        if asm.project_config.schema_version >= 5:
+            from ..processing.slots import machine_venv, write_local_venv
+
+            local_path = asm.layout.base / "local.yaml"
+            if machine_venv(local_path) == new_venv:
+                console.print("[dim]venv unchanged[/]")
+            else:
+                write_local_venv(local_path, new_venv)
+                label = new_venv if new_venv is not None else "managed (default)"
+                console.print(f"[green]Updated[/]: venv = [bold]{label}[/] ({local_path})")
+        elif asm.project_config.venv_path == new_venv:
             console.print("[dim]venv_path unchanged[/]")
         else:
             asm.save_config(venv_path=new_venv)
@@ -809,6 +804,27 @@ def customize(
     except ProjectNotFoundError:
         project_path = None
     user_path = UserConfig.default_path()
+
+    if is_global:
+        from ..paths._dirs import user_home
+
+        user_root = user_home() / ".ai-hats"
+        if (user_root / "config.yaml").is_file() or (user_root / "library").is_dir():
+            console.print(
+                "[red]Error[/]: user config is migrated to flat library — "
+                f"manage overrides as files under {user_root / 'library' / 'overrides'} "
+                "instead of 'config customize'."
+            )
+            raise SystemExit(2)
+    elif project_path is not None and project_path.exists():
+        proj_check = ProjectConfig.from_yaml(project_path)
+        if proj_check.schema_version >= 5:
+            console.print(
+                "[red]Error[/]: schema 5 project uses flat override files — "
+                f"manage overrides under {project_path.parent / 'libraries' / 'overrides'} "
+                "instead of 'config customize'."
+            )
+            raise SystemExit(2)
 
     # ----- SHOW mode -----
     if show_only:

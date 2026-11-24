@@ -278,7 +278,13 @@ def run_chain(
     business and propagates untouched, while a gate that could not be DELIVERED
     is ai-hats' own failure and refuses, naming the flag that opens it.
     """
-    scripts = [*gates, *_dropins(githooks_dir, event)]
+    gate_names = {gate.name for gate in gates}
+    dropins = [
+        script
+        for script in _dropins(githooks_dir, event)
+        if f"{event}-{script.name}" not in gate_names
+    ]
+    scripts = [*gates, *dropins]
     chained = _previous_hook(project_dir, githooks_dir, event)
     if chained is not None:
         scripts.append(chained)

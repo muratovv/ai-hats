@@ -9,14 +9,13 @@ cmds:
     ai-hats config show-prompt -r "assistant+ai-hats-framework"    # glued +, refused
     ai-hats agent "assistant + ai-hats-framework" --task hello --dry-run --json
     ai-hats --dry-run-json -r "assistant + ai-hats-framework"
-    ai-hats config set -r "assistant + ai-hats-framework"          # must refuse
+    ai-hats config set -r "assistant + ai-hats-framework"          # persists expression
     ai-hats -r assistant + ai-hats-framework                       # no-resolve: bare +, must refuse
 expect: an added trait's injection appears in the prompt, a removed one
         disappears while its siblings stay; a glued `+` is refused because an
         operator is its own token; a role in second position composes, because a
         role is a term; an unknown component exits 2 with a named error and no
-        traceback; `config set` refuses to persist and leaves ai-hats.yaml
-        byte-identical
+        traceback; `config set` persists a valid flat expression into ai-hats.yaml
 why:    composition is the surface where a wrong answer is silent — a trait that
         fails to attach still yields a working prompt, just not the one asked
         for, so only comparing prompts catches it
@@ -79,15 +78,13 @@ def test_e2e_runtime_composition_role_in_second_position(tmp_project):
     assert "# ROLE: SOFTWARE ARCHITECT" in result.stdout
 
 
-def test_e2e_runtime_composition_persisting_refused(tmp_project):
-    """Scenario 6: attempting to persist runtime composition is refused and leaves config untouched."""
+def test_e2e_runtime_composition_persists_expression(tmp_project):
+    """Scenario 6: config set -r persists a valid flat expression into ai-hats.yaml."""
     cfg_file = tmp_project.path / "ai-hats.yaml"
-    before_content = cfg_file.read_text()
 
     result = tmp_project.run("config", "set", "-r", "assistant + ai-hats-framework", timeout=10.0)
-    assert result.exit_code != 0
-    assert "runtime composition ('+' / '-') cannot be persisted" in result.stdout + result.stderr
-    assert cfg_file.read_text() == before_content
+    assert result.exit_code == 0, f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    assert "assistant + ai-hats-framework" in cfg_file.read_text()
 
 
 def test_e2e_runtime_composition_remove_rule_from_trait(tmp_project):

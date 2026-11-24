@@ -480,3 +480,77 @@ def test_a_named_checkout_reads_its_own_shipped_experimental(tmp_path: Path, mon
     payload = build_preview_payload(proj, role="role", experimental=True, cwd=checkout)
     assert payload.plan is not None
     assert "WORKTREE MARKER" in payload.plan.prompt.text
+
+
+def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
+    tmp_path: Path, monkeypatch
+):
+    """P1 #4: after migrate_home leaves legacy files on disk, flat overrides do not duplicate them."""
+    import sys
+
+    from ai_hats.githooks_run import run_chain
+
+    home = tmp_path / "home"
+    user_root = home / ".ai-hats"
+    user_root.mkdir(parents=True)
+    (user_root / "customizations.yaml").write_text(
+        "customizations:\n  alpha:\n    injection_append: UNIQUE_USER_NOTE\n"
+    )
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
+    monkeypatch.setenv("HOME", str(home))
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "migrate_experimental.py"
+    subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--home",
+            str(user_root),
+            "--out",
+            str(user_root / "library"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    write_root(proj / "libraries")
+    user_rules = proj / ".agent" / "ai-hats" / "user-rules"
+    user_rules.mkdir(parents=True)
+    (user_rules / "no-force.md").write_text("UNIQUE_PROJ_RULE\n")
+    (proj / PROJECT_CONFIG).write_text(
+        "schema_version: 4\nprovider: claude\nai_hats_dir: .agent/ai-hats\ndefault_role: alpha\n"
+    )
+    dropin_log = tmp_path / "dropin.log"
+    dropin = proj / ".githooks" / "pre-commit.d" / "ping.sh"
+    dropin.parent.mkdir(parents=True)
+    dropin.write_text(f"#!/usr/bin/env bash\necho hit >> {dropin_log}\n")
+    dropin.chmod(0o755)
+
+    subprocess.run(
+        [sys.executable, str(script), "--home", str(proj), "--out", str(proj / "libraries")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = build_preview_payload(proj, role="alpha")
+    assert payload.plan is not None
+    text = payload.plan.prompt.text
+    assert text.count("UNIQUE_USER_NOTE") == 1
+    assert text.count("UNIQUE_PROJ_RULE") == 1
+
+    migrated_gate = proj / "libraries" / "hooks" / "dropin" / "pre-commit-ping.sh"
+    assert migrated_gate.is_file()
+    rc = run_chain(
+        event="pre-commit",
+        project_dir=proj,
+        githooks_dir=proj / ".githooks",
+        gates=[migrated_gate],
+        journal=None,
+        argv=[],
+    )
+    assert rc == 0
+    assert dropin_log.read_text().splitlines() == ["hit"]

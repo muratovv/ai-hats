@@ -219,8 +219,16 @@ def _venv(layout: ProjectLayout, config: ProjectConfig, env: Mapping[str, str]) 
             )
         else:
             return Path(raw).expanduser()
-    if config.venv_path:
-        candidate = Path(config.venv_path).expanduser()
+    from ..processing.errors import ProcessingError
+    from ..processing.slots import machine_venv
+
+    try:
+        local_venv = machine_venv(layout.base / "local.yaml")
+    except ProcessingError as exc:
+        raise ProjectConfigError(str(exc)) from exc
+    configured_venv = local_venv or config.venv_path
+    if configured_venv:
+        candidate = Path(configured_venv).expanduser()
         return candidate if candidate.is_absolute() else layout.root / candidate
     sha = read_current_sha(layout.versions)
     if sha is not None:

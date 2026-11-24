@@ -54,10 +54,29 @@ resolve_python() {
     ah_dir="$PROJECT_DIR/.agent/ai-hats"
     if [[ -n "${AI_HATS_DIR:-}" && "${AI_HATS_DIR}" == "$PROJECT_DIR"/* ]]; then
         ah_dir="$AI_HATS_DIR"
+    elif [[ -f "$PROJECT_DIR/ai-hats.yaml" ]]; then
+        val=$(grep -E '^ai_hats_dir:[[:space:]]' "$PROJECT_DIR/ai-hats.yaml" 2>/dev/null \
+            | head -1 \
+            | sed -E 's/^ai_hats_dir:[[:space:]]+//; s/[[:space:]]+#.*//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' \
+            || true)
+        if [[ -n "$val" ]]; then
+            if [[ "${val:0:1}" == "/" ]]; then ah_dir="$val"; else ah_dir="$PROJECT_DIR/$val"; fi
+        fi
     fi
     versions="$ah_dir/versions"
 
-    if [[ -f "$PROJECT_DIR/ai-hats.yaml" ]]; then
+    if [[ -f "$ah_dir/local.yaml" ]]; then
+        val=$(grep -E '^venv:[[:space:]]' "$ah_dir/local.yaml" 2>/dev/null \
+            | head -1 \
+            | sed -E 's/^venv:[[:space:]]+//; s/[[:space:]]+#.*//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' \
+            || true)
+        if [[ -n "$val" ]]; then
+            val="${val/#\~/${HOME:-}}"
+            if [[ "${val:0:1}" == "/" ]]; then venv="$val"; else venv="$PROJECT_DIR/$val"; fi
+        fi
+    fi
+
+    if [[ -z "$venv" && -f "$PROJECT_DIR/ai-hats.yaml" ]]; then
         val=$(grep -E '^venv_path:[[:space:]]' "$PROJECT_DIR/ai-hats.yaml" 2>/dev/null \
             | head -1 \
             | sed -E 's/^venv_path:[[:space:]]+//; s/[[:space:]]+#.*//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' \
