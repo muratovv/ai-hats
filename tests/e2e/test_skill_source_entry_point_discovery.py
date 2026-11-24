@@ -33,7 +33,8 @@ def _write_skill_plugin_dist(root: Path) -> Path:
     skill_dir = pkg / "skills" / "acme-skill"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
-        "---\nname: acme-skill\ndescription: out-of-tree skill\n---\nbody\n"
+        "---\nname: acme-skill\ndescription: out-of-tree skill\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\nbody\n"
     )
     dist_info = root / "acme_hats_skills-0.1.dist-info"
     dist_info.mkdir()

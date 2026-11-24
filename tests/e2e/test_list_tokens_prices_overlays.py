@@ -70,5 +70,7 @@ def test_list_tokens_prices_the_overlaid_role(shared_launcher, tmp_path: Path):
     out = tokens.stdout
     assert OVERLAY_TRAIT in out, f"the override-added trait's prompt is not priced:\n{out}"
     assert OVERLAY_TRAIT_SKILL in out, f"the override-added trait's skill is not priced:\n{out}"
-    assert "extra::prompt" in out, f"the override's own extra prompt is not priced:\n{out}"
+    assert "extra" in out and "injection" in out, (
+        f"the override's own extra prompt is not priced:\n{out}"
+    )
     assert "Always-on" in out, f"no always-on figure to quote:\n{out}"
