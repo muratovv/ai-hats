@@ -475,14 +475,14 @@ as a claim to check, not as evidence.
 
 *pins HATS-2174*
 
-- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in `-re` to compile or transform the cooked session directory before the harness starts
+- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in flat mode to compile or transform the cooked session directory before the harness starts
 - **cmds**
 
   ```console
-  ai-hats --dry-run-json -p grok -re build-demo
-  ai-hats --dry-run-json --materialize -p grok -re build-demo
-  ai-hats --dry-run-json --materialize -p grok -re "maintainer"
-  ai-hats --dry-run-json --materialize -p grok -re "maintainer + clear_session_build"
+  ai-hats --dry-run-json -p grok -r build-demo
+  ai-hats --dry-run-json --materialize -p grok -r build-demo
+  ai-hats --dry-run-json --materialize -p grok -r "maintainer"
+  ai-hats --dry-run-json --materialize -p grok -r "maintainer + clear_session_build"
   ```
 
 - **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
@@ -2915,8 +2915,8 @@ as a claim to check, not as evidence.
   ai-hats -re --dry-run-json "давай возьмем задачку"
   ```
 
-- **expect** — the sentence is the launch prompt and the role stays the project default; under -re the same sentence is refused as a name
-- **why** — default candidate mode claimed every positional as an expression, so a prompt died in the name grammar before the session started
+- **expect** — the sentence is the launch prompt and the role stays the project default; removed -re refuses with its migration message
+- **why** — default flat-library mode keeps the provider prompt separate from the expression passed with -r
 
 ## `test_provider_entry_point_discovery.py`
 
