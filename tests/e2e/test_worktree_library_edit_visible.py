@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 from ai_hats.assembler import Assembler
-from ai_hats.models import OverlayConfig, ProjectConfig
+from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 
 from _helpers.env import checkout_pythonpath
@@ -38,9 +38,9 @@ pytestmark = [pytest.mark.library, pytest.mark.wt]
 # The curator prose folded from its own trait into the role (HATS-1900), so the
 # worktree-only edit now lands in the role's injection.
 ROLE_CONFIG = Path(
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/role-curator/config.yaml"
+    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator/prompt.md"
 )
-ANCHOR = "  # ROLE: ROLE CURATOR\n"
+ANCHOR = "# ROLE: ROLE CURATOR\n"
 SENTINEL = "SENTINEL_HATS_1501_WORKTREE_EDIT"
 PROJECT_SENTINEL = "SENTINEL_HATS_1699_PROJECT_CONFIG"
 
@@ -70,10 +70,14 @@ def test_worktree_library_edit_reaches_show_prompt(repo_root: Path, tmp_path: Pa
     original = role_config.read_text()
     assert ANCHOR in original, "role injection shape changed; update this test"
     role_config.write_text(original.replace(ANCHOR, f"{ANCHOR}\n  {SENTINEL}\n", 1))
-    ProjectConfig(
-        provider="claude",
-        customizations={"role-curator": OverlayConfig(injection_append=PROJECT_SENTINEL)},
-    ).save(wt / PROJECT_CONFIG)
+    (wt / "libraries" / "overrides").mkdir(parents=True, exist_ok=True)
+    (wt / "libraries" / "proj-sentinel.md").write_text(
+        f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{PROJECT_SENTINEL}\n"
+    )
+    (wt / "libraries" / "overrides" / "curator-sentinel.yaml").write_text(
+        'schema_version: 1\ntype: override\napply: "^role-curator$"\nexpr: "+ proj-sentinel"\n'
+    )
+    ProjectConfig(provider="claude").save(wt / PROJECT_CONFIG)
     Assembler(wt).init()
 
     # Asserted directly, not inferred from the sentinels: which root resolved is

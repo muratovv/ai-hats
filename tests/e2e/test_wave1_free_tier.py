@@ -47,5 +47,5 @@ def test_config_show_prompt_reports_no_active_role(tmp_project) -> None:
     """No role set in an initialised project → non-zero exit and a
     stable marker on stdout explaining the gap."""
     tmp_project.run("config", "show-prompt").expect_failure().expect_stdout_contains(
-        "no role to materialize",
+        "needs an expression",
     )

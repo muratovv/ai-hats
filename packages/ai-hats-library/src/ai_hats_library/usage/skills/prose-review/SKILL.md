@@ -6,6 +6,9 @@ description: >-
   report, README section) is ready for review, when asked to improve or
   shorten a text, or before handing any text back to its author.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Prose Review

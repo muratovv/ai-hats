@@ -5,6 +5,9 @@ description: >-
   `.claude/plans`. Use on entering plan mode, on any plan draft including
   ExitPlanMode output, or when a task enters brainstorm→plan.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Plan Discipline

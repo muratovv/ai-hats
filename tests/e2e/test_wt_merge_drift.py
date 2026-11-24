@@ -119,7 +119,7 @@ def test_e2e_wt_merge_drift_guard(shared_launcher, tmp_path):
     # ---- 3. main checkout advances the base branch (the drift) ----
     (project / "drift.txt").write_text("from the other agent\n")
     _git(project, "add", "drift.txt")
-    _git(project, "commit", "-m", "main: advance base after worktree create")
+    _git_no_hooks(project, "commit", "-m", "main: advance base after worktree create")
 
     # ---- 4. worktree branch gets its own commit ----
     _git(wt_path, "config", "user.email", "e2e@test")
@@ -222,7 +222,7 @@ def test_e2e_rebased_branch_merges_without_accept_drift(shared_launcher, tmp_pat
     # Base moves under the worktree (another agent merged first).
     (project / "drift.txt").write_text("from the other agent\n")
     _git(project, "add", "drift.txt")
-    _git(project, "commit", "-m", "main: advance base after worktree create")
+    _git_no_hooks(project, "commit", "-m", "main: advance base after worktree create")
 
     _git(wt_path, "config", "user.email", "e2e@test")
     _git(wt_path, "config", "user.name", "E2E")

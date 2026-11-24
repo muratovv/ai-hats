@@ -127,7 +127,6 @@ _HOMES = {
     "PromptMember": ".plan",
     "Skill": ".plan",
     "TraceEntry": ".plan",
-    "adapt": ".plan_adapter",
     "apply": ".plan",
     "checks_record": ".plan",
     "composition_record": ".plan",

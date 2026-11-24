@@ -12,12 +12,10 @@ from .harness import (  # noqa: F401
     SessionRetroConfig,
     SmartThreshold,
 )
-from .overlay import OverlayConfig  # noqa: F401
 from .project import (  # noqa: F401
     KNOWN_SCHEMA_VERSION,
     ProjectConfig,
     ProjectConfigError,
     _DEPRECATED_PROJECT_FIELDS,
 )
-from .user import UserConfig, UserConfigError  # noqa: F401
 from .worktree import WorktreeConfig  # noqa: F401

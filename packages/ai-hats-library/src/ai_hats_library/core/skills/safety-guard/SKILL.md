@@ -9,20 +9,8 @@ description: >-
   supervisor. Infrastructure — read it to diagnose a block, not to invoke
   it.
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash|run_command|execute
-        script: hooks/safety_gate.py
-      - matcher: Bash
-        script: hooks/pre_bash_shared_state_guard.sh
-      - matcher: Bash
-        script: hooks/pre_bash_task_merge_guard.sh
-      - matcher: Bash
-        script: hooks/ack_prefix_guard.py
-      - matcher: Edit|Write|MultiEdit
-        script: hooks/backlog_write_gate.py
-      - matcher: TaskCreate|TaskUpdate|TaskList|TaskGet|TaskStop|TaskOutput
-        script: hooks/harness_task_gate.py
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

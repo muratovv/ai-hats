@@ -82,19 +82,19 @@ def test_config_feedback_roundtrip(cli_project):
     assert "turns=10" in result.output
 
 
-def test_config_set_runtime_composition_refused(cli_project):
-    """HATS-1456 R5: config set -r refuses expressions with operators."""
+def test_config_set_accepts_flat_expression(cli_project):
+    """Flat expressions with '+' / '-' are valid for config set -r."""
     project, runner = cli_project
-    result = runner.invoke(main, ["config", "set", "-r", "assistant + leader"])
-    assert result.exit_code != 0
-    assert "runtime composition ('+' / '-') cannot be persisted" in result.output
+    result = runner.invoke(main, ["config", "set", "-r", "assistant + dev::python"])
+    assert result.exit_code == 0, result.output
+    assert _load_config(project)["default_role"] == "assistant + dev::python"
 
 
-def test_config_customize_runtime_composition_refused(cli_project):
-    """HATS-1456 R5: config customize refuses role names with operators."""
-    project, runner = cli_project
+def test_config_customize_is_retired(cli_project):
+    """ADR-0034 D5: config customize is removed in favor of flat overrides."""
+    _project, runner = cli_project
     result = runner.invoke(
         main, ["config", "customize", "assistant + leader", "--add-trait", "foo"]
     )
     assert result.exit_code != 0
-    assert "runtime composition ('+' / '-') cannot be persisted" in result.output
+    assert "No such command" in result.output

@@ -189,6 +189,21 @@ def test_a_root_named_twice_is_read_once(root: Path):
     assert len(library.layers) == 1
 
 
+def test_a_library_root_is_its_layers(tmp_path: Path):
+    """Passing the package, not a layer, still reads one name per file."""
+    builtin = tmp_path / "lib"
+    for layer in ("core", "usage", "ai-hats-dev"):
+        (builtin / layer).mkdir(parents=True)
+    (builtin / "experimental" / "core").mkdir(parents=True)
+    roots = candidate_roots([builtin, builtin / "core"], builtin_root=builtin)
+    assert [root.path for root in roots] == [
+        builtin / "experimental" / "core",
+        builtin / "usage",
+        builtin / "ai-hats-dev",
+        builtin / "experimental" / "core",
+    ]
+
+
 def test_candidate_roots_map_the_chain_onto_experimental(tmp_path: Path):
     builtin = tmp_path / "lib"
     for layer in ("core", "usage", "ai-hats-dev"):
@@ -198,14 +213,16 @@ def test_candidate_roots_map_the_chain_onto_experimental(tmp_path: Path):
     user = tmp_path / "user"
     (user / "experimental").mkdir(parents=True)
     project = tmp_path / "proj" / "libraries"
-    project.mkdir(parents=True)  # no experimental/ yet: not a candidate root
+    project.mkdir(parents=True)  # already flat: the directory itself is the root
 
     chain = [builtin / "core", builtin / "usage", builtin / "ai-hats-dev", user, project]
     roots = candidate_roots(chain, builtin_root=builtin)
     assert [r.path for r in roots] == [
         builtin / "experimental" / "core",
+        builtin / "usage",
         builtin / "experimental" / "ai-hats-dev",
         user / "experimental",
+        project,
     ]
 
 

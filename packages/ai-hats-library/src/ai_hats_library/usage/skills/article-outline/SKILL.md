@@ -6,6 +6,9 @@ description: >-
   text (article, doc page, guide, report) is being planned, or when a
   draft is about to start without an agreed type and reader.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Article Outline

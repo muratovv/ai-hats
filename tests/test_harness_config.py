@@ -136,18 +136,13 @@ def test_unknown_field_absent_when_none_present(tmp_path):
 
 
 def test_newer_schema_version_fails_loud(tmp_path):
-    """HATS-792 (b): schema_version newer than KNOWN_SCHEMA_VERSION (4) is
-    refused with a typed error + remediation, not silently treated as v4.
-
-    Fail-under-revert: remove the from_yaml guard → schema_version 5 loads
-    silently and this raise-assertion fails.
-    """
-    p = _write(tmp_path, "schema_version: 5\nai_hats_dir: .agent/ai-hats\nprovider: agy\n")
+    """A schema newer than this binary is refused, not treated as the current one."""
+    p = _write(tmp_path, "schema_version: 6\nai_hats_dir: .agent/ai-hats\nprovider: agy\n")
 
     with pytest.raises(ProjectConfigError) as exc:
         ProjectConfig.from_yaml(p)
     msg = str(exc.value)
-    assert "schema_version 5 is newer" in msg
+    assert "schema_version 6 is newer" in msg
     assert "ai-hats self update" in msg
 
 

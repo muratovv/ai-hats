@@ -6,6 +6,9 @@ description: >-
   enum member added, retyped, renamed or removed — and when reviewing a
   diff that touches one.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Interface Design

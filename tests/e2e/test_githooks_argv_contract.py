@@ -60,20 +60,25 @@ def _project(tmp_path: Path, *, gate_exit: int = 0) -> Path:
     (skill / "git_hooks").mkdir(parents=True)
     (skill / "SKILL.md").write_text(
         "---\nname: argv_skill\ndescription: records the hook argv\n"
-        "ai_hats:\n  git_hooks:\n    commit-msg:\n      - git_hooks/argv.sh\n---\n\n# A\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n\n# A\n"
     )
     gate = skill / "git_hooks" / "argv.sh"
     gate.write_text(GATE.format(exit_code=gate_exit))
     gate.chmod(0o755)
 
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - argv_skill\ninjection: B.\n"
+    hook = lib / "hooks" / "argv_skill" / "commit-msg.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: commit-msg\n"
+        "run: ../../skills/argv_skill/git_hooks/argv.sh\n"
     )
-    (lib / "roles" / "argv-role").mkdir(parents=True)
-    (lib / "roles" / "argv-role" / "config.yaml").write_text(
-        "name: argv-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
+    (lib / "argv-role").mkdir(parents=True)
+    (lib / "argv-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n"
+    )
+    (lib / "argv-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: argv-role::prompt + skills::argv_skill + hooks::argv_skill::commit-msg\n"
     )
     (project / PROJECT_CONFIG).write_text(f"provider: claude\nlibrary_paths:\n  - {lib}\n")
 

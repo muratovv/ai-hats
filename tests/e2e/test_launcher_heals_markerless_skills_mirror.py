@@ -37,18 +37,17 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
     lib = tmp_path / "lib"
     skill = lib / "skills" / "alpha"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("---\nname: alpha\ndescription: library skill\n---\n# alpha\n")
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - alpha\ninjection: B.\n"
+    (skill / "SKILL.md").write_text(
+        "---\nname: alpha\ndescription: library skill\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# alpha\n"
     )
-    role = lib / "roles" / "mirror-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: mirror-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
+    (lib / "mirror-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: mirror-role::prompt + skills::alpha\n"
     )
+    prompt = lib / "mirror-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n")
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\n"
         "ai_hats_dir: .agent/ai-hats\n"

@@ -6,6 +6,8 @@ description: >-
   (rule/skill/code/process/doc) during a session review, or are sweeping
   the open proposal inbox for triage.
 ai_hats:
+  schema_version: 1
+  type: skill
   requires:
     cli:
       - name: ai-hats-rack

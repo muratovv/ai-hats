@@ -374,11 +374,9 @@ packages/ai-hats-library/src/ai_hats_library/hooks/consent_ticket.py | consent
 
 packages/ai-hats-library/src/ai_hats_library/core/ | library
 packages/ai-hats-library/src/ai_hats_library/usage/ | library
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/ | library
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/rules/ | library
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ | library
+packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ | library
 src/ai_hats/assembler.py | library
-src/ai_hats/composer.py | library
+src/ai_hats/processing/ | library
 src/ai_hats/composition_ | library
 src/ai_hats/libraries/ | library
 src/ai_hats/library_ | library

@@ -17,57 +17,60 @@ import os
 
 @pytest.fixture
 def project_with_library(tmp_path):
-    """Create a project directory with a minimal library."""
+    """Create a project directory with a minimal flat library."""
     project = tmp_path / "project"
     project.mkdir()
     lib = tmp_path / "lib"
 
     # Rule
-    rule_dir = lib / "rules" / "test_rule"
-    rule_dir.mkdir(parents=True)
-    (rule_dir / "rule.md").write_text("# Test Rule")
+    (lib / "rules").mkdir(parents=True)
+    (lib / "rules" / "test_rule.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\nheading: test_rule\n---\n# Test Rule\n"
+    )
 
     # Skill
     skill_dir = lib / "skills" / "test_skill"
     skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("# Test Skill")
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: test_skill\ndescription: test\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# Test Skill\n"
+    )
 
     # Trait
-    trait_dir = lib / "traits" / "trait-base"
-    trait_dir.mkdir(parents=True)
-    (trait_dir / "config.yaml").write_text("name: trait-base\ninjection: Base.\n")
+    (lib / "trait-base").mkdir(parents=True)
+    (lib / "trait-base" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nBase.\n"
+    )
+    (lib / "trait-base.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-base::prompt\n"
+    )
 
     # Role A
-    role_dir = lib / "roles" / "test-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text("""
-name: test-role
-priorities:
-  - Quality
-composition:
-  traits:
-    - trait-base
-  rules:
-    - test_rule
-  skills:
-    - test_skill
-injection: Role injection.
-""")
+    (lib / "test-role").mkdir(parents=True)
+    (lib / "test-role" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Quality\n"
+    )
+    (lib / "test-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole injection.\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: test-role::priorities + test-role::prompt + trait-base + rules::test_rule + skills::test_skill\n"
+        "tags: [role]\n"
+    )
 
     # Role B (for override tests)
-    role_b_dir = lib / "roles" / "other-role"
-    role_b_dir.mkdir(parents=True)
-    (role_b_dir / "config.yaml").write_text("""
-name: other-role
-priorities:
-  - Speed
-composition:
-  traits:
-    - trait-base
-  rules: []
-  skills: []
-injection: Other role injection.
-""")
+    (lib / "other-role").mkdir(parents=True)
+    (lib / "other-role" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Speed\n"
+    )
+    (lib / "other-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nOther role injection.\n"
+    )
+    (lib / "other-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: other-role::priorities + other-role::prompt + trait-base\n"
+        "tags: [role]\n"
+    )
 
     # Create project config. HATS-469: seed ``migration_step=latest_step()``
     # so init's ``_refresh`` is silent on stderr (registry no-op). Tests
@@ -144,7 +147,7 @@ def test_set_role_with_claude(project_with_library):
     asm.set_role("test-role", provider_name="claude")
     # HATS-1170: Root CLAUDE.md scaffold is no longer written (native-by-default clean-root invariant).
     assert not (project / "CLAUDE.md").exists()
-    assert "Role injection" in asm.composer.compose("test-role").role_injection
+    assert "Role injection" in _composed_prompt(asm, "test-role")
 
 
 # HATS-407: rollback / _backup / _restore_backup removed — git is the
@@ -213,7 +216,7 @@ def test_reinit_without_role_arg_still_composes_for_default_role(project_with_li
     # Step 2: re-init WITHOUT role kwarg on the same project.
     asm2 = Assembler(project, library_paths=[lib])
     install_calls = []
-    asm2.hooks.install_git_hooks = lambda r, **kw: install_calls.append(r.name)  # type: ignore[assignment]
+    asm2.hooks.install_git_hooks = lambda r, **kw: install_calls.append(r.identity)  # type: ignore[assignment]
     asm2.init()  # no role; default_role=test-role in yaml
 
     assert install_calls == ["test-role"], (
@@ -308,18 +311,16 @@ def test_run_v07_migration_composes_role_once(project_with_library, monkeypatch)
     asm.init()
     asm.set_role("test-role")
 
-    import ai_hats.materialize as materialize_mod
+    import ai_hats.processing as processing_mod
 
-    real_compose = materialize_mod.compose_for_role
-    roles_composed: list[str] = []
+    real_compose = processing_mod.compose
+    roles_composed: list[str | None] = []
 
-    def counting_compose(assembler, role, **kw):
-        roles_composed.append(role)
-        return real_compose(assembler, role, **kw)
+    def counting_compose(expression, *args, **kw):
+        roles_composed.append(expression)
+        return real_compose(expression, *args, **kw)
 
-    # Every caller reaches the funnel through a `compose_to_*`
-    # facade in `materialize`, so this single binding intercepts them all.
-    monkeypatch.setattr(materialize_mod, "compose_for_role", counting_compose)
+    monkeypatch.setattr(processing_mod, "compose", counting_compose)
 
     asm._run_v07_migration(force=False, check_branches=False)
 
@@ -345,6 +346,7 @@ def test_bump_persists_default_role_heal(project_with_library):
         "schema_version: 4\n"
         "provider: claude\n"
         "ai_hats_dir: .agent/ai-hats\n"
+        f"library_paths:\n  - {lib}\n"
         "active_role: test-role\n"
         "default_role: ''\n"
     )
@@ -484,7 +486,7 @@ def test_set_role_then_switch_provider(project_with_library):
     # Now switch to claude — clean-root invariant (HATS-1170)
     asm.set_role("test-role", provider_name="claude")
     assert not (project / "CLAUDE.md").exists()
-    assert "Role injection" in asm.composer.compose("test-role").role_injection
+    assert "Role injection" in _composed_prompt(asm, "test-role")
 
     # Runtime provider selection must not replace the project default.
     from ai_hats.models import ProjectConfig
@@ -512,7 +514,7 @@ def test_runtime_bootstrap_on_provider_mismatch_keeps_default(project_with_libra
         asm.set_role(profile.active_role, provider_name=target_provider)
 
     assert not (project / "CLAUDE.md").exists()
-    assert "Role injection" in asm.composer.compose("test-role").role_injection
+    assert "Role injection" in _composed_prompt(asm, "test-role")
 
     # The runtime bootstrap leaves the project default unchanged.
     profile = ProjectConfig.from_yaml(project / PROJECT_CONFIG)
@@ -545,7 +547,7 @@ def test_wrap_uses_default_role_when_no_active_role(project_with_library):
     # Apply it (as WrapRunner would)
     asm.set_role(effective_role, provider_name="claude")
     assert not (project / "CLAUDE.md").exists()
-    assert "Role injection" in asm.composer.compose("test-role").role_injection
+    assert "Role injection" in _composed_prompt(asm, "test-role")
 
 
 def test_preserve_local_rules(project_with_library):
@@ -574,14 +576,24 @@ def test_preserve_local_rules(project_with_library):
 # test_rollback_returns_false_when_no_backup retired with them.
 
 
+def _composed_plan(asm, role: str):
+    from ai_hats.composition_seam import _candidate_plan
+
+    _, plan, _ = _candidate_plan(asm.project_dir, role)
+    return plan
+
+
+def _composed_prompt(asm, role: str) -> str:
+    return _composed_plan(asm, role).prompt.text
+
+
 def _session_of(asm, surface, role: str, sid: str = "test-sid"):
     """Plan and apply ``role`` on ``surface``; the plan the session ran from."""
-    from tests._plan_helpers import composition_of, materialized
+    from tests._plan_helpers import materialized
 
-    result = asm.composer.compose(role)
     return materialized(
         surface,
-        composition_of(result, layout=asm.layout, resolver=asm.resolver),
+        _composed_plan(asm, role),
         layout=asm.layout,
         root=asm.layout.cache.session(sid),
     )
@@ -1168,38 +1180,45 @@ def test_tool_call_hygiene_inlined_in_prompt(tmp_path):
 
 @pytest.fixture
 def project_with_placeholder_library(tmp_path):
-    """Library where every injectable surface embeds `<ai_hats_dir>`."""
+    """Flat library where every injectable surface embeds `<ai_hats_dir>`."""
     project = tmp_path / "project"
     project.mkdir()
     lib = tmp_path / "lib"
 
-    rule_dir = lib / "rules" / "ph_rule"
-    rule_dir.mkdir(parents=True)
-    (rule_dir / "rule.md").write_text("Rule body refs <ai_hats_dir>/state.\n")
+    (lib / "rules").mkdir(parents=True)
+    (lib / "rules" / "ph_rule.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\nheading: ph_rule\n---\n"
+        "Rule body refs <ai_hats_dir>/state.\n"
+    )
 
     skill_dir = lib / "skills" / "ph_skill"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
-        "---\nname: ph_skill\ndescription: ph\n---\n"
+        "---\nname: ph_skill\ndescription: ph\nai_hats:\n  schema_version: 1\n  type: skill\n---\n"
         "Write reports to <ai_hats_dir>/sessions/retros/.\n"
     )
 
-    trait_dir = lib / "traits" / "trait-ph"
-    trait_dir.mkdir(parents=True)
-    (trait_dir / "config.yaml").write_text(
-        "name: trait-ph\ninjection: 'Trait sees <ai_hats_dir>/tracker.'\n"
+    (lib / "trait-ph").mkdir(parents=True)
+    (lib / "trait-ph" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "Trait sees <ai_hats_dir>/tracker.\n"
+    )
+    (lib / "trait-ph.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-ph::prompt\n"
     )
 
-    role_dir = lib / "roles" / "ph-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: ph-role\n"
-        "priorities: [Quality]\n"
-        "composition:\n"
-        "  traits: [trait-ph]\n"
-        "  rules: [ph_rule]\n"
-        "  skills: [ph_skill]\n"
-        "injection: 'Role writes to <ai_hats_dir>/sessions/audits/.'\n"
+    (lib / "ph-role").mkdir(parents=True)
+    (lib / "ph-role" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Quality\n"
+    )
+    (lib / "ph-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "Role writes to <ai_hats_dir>/sessions/audits/.\n"
+    )
+    (lib / "ph-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: ph-role::priorities + ph-role::prompt + trait-ph + rules::ph_rule + skills::ph_skill\n"
+        "tags: [role]\n"
     )
 
     config = ProjectConfig(provider="claude", library_paths=[str(lib)])
@@ -1279,27 +1298,28 @@ def test_claude_plan_has_no_literal_placeholder(
     assert ".agent/ai-hats/sessions/audits/" in content
 
 
-def _subagent_payload(result):
+def _subagent_payload(plan):
     """Minimal payload for SubAgentRunner helper-method seams (HATS-865)."""
     from ai_hats.composition_payload import CompositionPayload
     from ai_hats.surface_registry import get_surface
 
     return CompositionPayload(
-        result=result,
+        result=None,
         provider=get_surface("claude"),
-        effective_role=result.name,
+        effective_role=plan.identity,
+        plan=plan,
     )
 
 
-def _sdk_audit(provider, project, result, *, task: str) -> str:
+def _sdk_audit(provider, project, plan, *, task: str) -> str:
     """The bytes the real AUTOMATE path renders into ``meta_prompt.txt`` —
     the launch's own prompt, not a test-only builder (HATS-1552)."""
-    from tests._plan_helpers import automate_prompt, composition_of
+    from tests._plan_helpers import automate_prompt
 
     asm = Assembler(project)
     return automate_prompt(
         provider,
-        composition_of(result, layout=asm.layout, resolver=asm.resolver),
+        plan,
         layout=asm.layout,
         root=asm.layout.cache.session("audit-probe"),
         task=task,
@@ -1310,7 +1330,7 @@ def test_subagent_meta_prompt_has_no_literal_placeholder(
     project_with_placeholder_library,
 ):
     """HATS-380 residual gap: the sub-agent meta-prompt must expand
-    `<ai_hats_dir>` in result.merged_injection. Roles like session-reviewer
+    `<ai_hats_dir>` in the composed prompt. Roles like session-reviewer
     (auto-spawned by reflect-session) carry the literal in their injection."""
     from ai_hats.surface_registry import get_surface
 
@@ -1318,9 +1338,9 @@ def test_subagent_meta_prompt_has_no_literal_placeholder(
     asm = Assembler(project, library_paths=[lib])
     asm.init()
     asm.set_role("ph-role", provider_name="claude")
-    result = asm.composer.compose("ph-role")
+    plan = _composed_plan(asm, "ph-role")
 
-    meta_prompt = _sdk_audit(get_surface("claude"), project, result, task="")
+    meta_prompt = _sdk_audit(get_surface("claude"), project, plan, task="")
 
     assert "<ai_hats_dir>" not in meta_prompt
     # Spot-check both trait + role injection landed expanded.
@@ -1340,14 +1360,14 @@ def test_subagent_meta_prompt_omits_project_state(project_with_placeholder_libra
     asm = Assembler(project, library_paths=[lib])
     asm.init()
     asm.set_role("ph-role", provider_name="claude")
-    result = asm.composer.compose("ph-role")
+    plan = _composed_plan(asm, "ph-role")
 
     # STATE.md exists with real backlog content — the thing we must NOT inject.
     ProjectLayout.compute(project, os.environ).state_md.write_text(
         "# Task State\n\n## DONE\n- **HATS-001**: SENTINEL_DONE_TASK\n"
     )
 
-    meta_prompt = _sdk_audit(get_surface("claude"), project, result, task="do the real thing")
+    meta_prompt = _sdk_audit(get_surface("claude"), project, plan, task="do the real thing")
 
     assert "# TASK" in meta_prompt  # the real task still lands
     assert "# PROJECT_STATE" not in meta_prompt
@@ -1364,7 +1384,7 @@ def test_subagent_sdk_first_message_omits_project_state(project_with_placeholder
     asm = Assembler(project, library_paths=[lib])
     asm.init()
     asm.set_role("ph-role", provider_name="claude")
-    result = asm.composer.compose("ph-role")
+    plan = _composed_plan(asm, "ph-role")
 
     ProjectLayout.compute(project, os.environ).state_md.write_text(
         "# Task State\n\n## DONE\n- **HATS-001**: SENTINEL_DONE_TASK\n"
@@ -1374,12 +1394,12 @@ def test_subagent_sdk_first_message_omits_project_state(project_with_placeholder
 
     runner = SubAgentRunner(
         ProjectLayout.at(project),
-        _subagent_payload(result),
+        _subagent_payload(plan),
         session_mgr=SessionManager(
             project, runs_dir=ProjectLayout.compute(project, os.environ).sessions.runs
         ),
     )
-    audit = _sdk_audit(runner.payload.provider, project, result, task="do the real thing")
+    audit = _sdk_audit(runner.payload.provider, project, plan, task="do the real thing")
 
     assert "# TASK" in audit  # the real task still lands
     assert "# PROJECT_STATE" not in audit

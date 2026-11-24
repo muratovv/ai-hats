@@ -6,6 +6,9 @@ description: >-
   handing the card to the reviewer, on a task that failed, or when the
   supervisor asks what happened with a task.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Task Summary

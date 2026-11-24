@@ -446,7 +446,7 @@ def preview(
         )
     cwd = str(layout.root) if mode is RunMode.HITL else "<worktree, assigned at launch>"
     record = session_record(
-        plan, launched, applied, role=payload.effective_role, cwd=cwd, notes=notes
+        plan, launched, applied, role=payload.role_expression, cwd=cwd, notes=notes
     )
     return Preview(record=record, prompt=launched.prompt)
 

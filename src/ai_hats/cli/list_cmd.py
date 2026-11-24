@@ -21,16 +21,24 @@ def list_cmd():
     pass
 
 
+def _flat_roots():
+    from ..composition_seam import _candidate_roots
+
+    project = resolve_project().layout.root
+    asm = _assembler(project, prefer_cwd=True)
+    _, roots = _candidate_roots(asm, project, [])
+    return roots
+
+
 @list_cmd.command("roles")
 def list_roles():
     """List available roles."""
     from rich.table import Table
 
-    from ..models import ComponentType
+    from ..processing.catalog import list_role_entries
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.ROLE)
-    if not names:
+    entries = list_role_entries(_flat_roots())
+    if not entries:
         console.print("[dim]No roles found[/]")
         return
 
@@ -41,22 +49,14 @@ def list_roles():
     table.add_column("Skills", justify="right")
     table.add_column("Priorities", style="dim")
 
-    for name in names:
-        try:
-            cfg = asm.resolver.resolve_config(name, ComponentType.ROLE)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("role %r: failed to load config: %s", name, exc)
-            cfg = None
-        if cfg:
-            table.add_row(
-                name,
-                str(len(cfg.composition.traits)),
-                str(len(cfg.composition.rules)),
-                str(len(cfg.composition.skills)),
-                ", ".join(cfg.priorities) if cfg.priorities else "",
-            )
-        else:
-            table.add_row(name, "?", "?", "?", "")
+    for entry in entries:
+        table.add_row(
+            entry.name,
+            str(entry.traits_count),
+            str(entry.rules_count),
+            str(entry.skills_count),
+            ", ".join(entry.priorities) if entry.priorities else "",
+        )
 
     console.print(table)
 
@@ -76,39 +76,28 @@ def list_providers():
 @list_cmd.command("traits")
 def list_traits():
     """List available traits."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_traits as flat_traits
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.TRAIT)
-    for name in names:
+    for name in flat_traits(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
 
 
 @list_cmd.command("rules")
 def list_rules():
     """List available rules."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_rules as flat_rules
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.RULE)
-    for name in names:
+    for name in flat_rules(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
 
 
 @list_cmd.command("skills")
 def list_skills():
     """List available skills."""
-    from ..models import ComponentType
+    from ..processing.catalog import list_skills as flat_skills
 
-    asm = _assembler(resolve_project().layout.root, prefer_cwd=True)
-    names = asm.resolver.list_components(ComponentType.SKILL)
-    for name in names:
+    for name in flat_skills(_flat_roots()):
         console.print(f"  [cyan]{name}[/]")
-
-
-def _require_re(what: str) -> None:
-    if not click.get_current_context().find_root().params.get("experimental"):
-        raise click.UsageError(f"`list {what}` reads the candidate library and runs under -re")
 
 
 @list_cmd.command("hooks")
@@ -119,9 +108,8 @@ def list_hooks(expr: str) -> None:
     from ..diagnostics import emit_to_stderr
     from ..processing import ProcessingError
 
-    _require_re("hooks")
     try:
-        payload = build_preview_payload(resolve_project().layout.root, role=expr, experimental=True)
+        payload = build_preview_payload(resolve_project().layout.root, role=expr)
     except (RuntimeError, ProcessingError) as exc:
         console.print(f"[red]Error[/]: {exc}")
         raise SystemExit(2) from exc
@@ -137,13 +125,12 @@ def list_hooks(expr: str) -> None:
 
 @list_cmd.command("overrides")
 def list_overrides() -> None:
-    """Print the override entities the candidate library declares."""
+    """Print the override entities the flat library declares."""
     from ..assembler import Assembler
     from ..composition_seam import _candidate_roots
     from ..processing import read_roots
     from ..processing.parse import entity_type
 
-    _require_re("overrides")
     project = resolve_project().layout.root
     asm = Assembler(project, prefer_cwd=True)
     _, roots = _candidate_roots(asm, project, [])
@@ -160,18 +147,15 @@ def list_overrides() -> None:
 
 @list_cmd.command("operations")
 def list_operations() -> None:
-    """Print the operation entities the candidate library declares."""
+    """Print the operation entities the flat library declares."""
     from ..assembler import Assembler
-    from ..paths import builtin_library_root
-    from ..processing import candidate_roots, read_roots
+    from ..composition_seam import _candidate_roots
+    from ..processing import read_roots
     from ..processing.parse import entity_type
 
-    _require_re("operations")
     project = resolve_project().layout.root
     asm = Assembler(project, prefer_cwd=True)
-    roots = candidate_roots(
-        asm.library_paths, builtin_root=builtin_library_root(project, prefer_cwd=True)
-    )
+    _, roots = _candidate_roots(asm, project, [])
     library = read_roots(roots, [])
     names = sorted(
         entity.name.split("::")[-1]
@@ -190,7 +174,7 @@ def list_operations() -> None:
     "as_trait",
     is_flag=True,
     default=False,
-    help="Analyze as trait instead of role",
+    help="Analyze as a trait/composite (accepted for compatibility; any composite works directly)",
 )
 @click.option(
     "--approx",
@@ -199,44 +183,23 @@ def list_operations() -> None:
     help="Use len//4 instead of Anthropic SDK",
 )
 def list_tokens(name: str, as_trait: bool, approx: bool):
-    """Show token cost breakdown for a role or trait.
-
-    A role is priced as the plan a session would render — overlays applied,
-    the same composition ``config show-prompt`` prints. A trait has no
-    overlays, so ``--trait`` prices its declared tree.
-    """
+    """Show token cost breakdown for a role, trait, or expression."""
     from rich.table import Table
 
-    from ..costs import analyze_composition, analyze_plan
+    from ..composition_seam import build_preview_payload
+    from ..costs import analyze_plan
+    from ..diagnostics import emit_to_stderr
+    from ..processing import ProcessingError
 
+    del as_trait  # in the flat library every trait is a composite
     project_dir = resolve_project().layout.root
-    experimental = bool(click.get_current_context().find_root().params.get("experimental"))
-    if experimental and as_trait:
-        console.print("[red]Error[/]: -re list tokens prices an expression, not a trait")
+    try:
+        preview = build_preview_payload(project_dir, role=name)
+    except (RuntimeError, ProcessingError) as exc:
+        console.print(f"[red]Error[/]: {exc}")
         return
-    if as_trait:
-        from ..composer import Composer
-
-        asm = _assembler(project_dir, prefer_cwd=True)
-        breakdown = analyze_composition(
-            Composer(asm.resolver), name, as_trait=True, exact=not approx
-        )
-    else:
-        from ..composition_seam import build_plan_preview, build_preview_payload
-        from ..diagnostics import emit_to_stderr
-        from ..processing import ProcessingError
-
-        try:
-            preview = (
-                build_preview_payload(project_dir, role=name, experimental=True)
-                if experimental
-                else build_plan_preview(project_dir, role=name)
-            )
-        except (RuntimeError, ProcessingError) as exc:
-            console.print(f"[red]Error[/]: {exc}")
-            return
-        emit_to_stderr(preview.diagnostics)
-        breakdown = analyze_plan(preview.plan, exact=not approx)
+    emit_to_stderr(preview.diagnostics)
+    breakdown = analyze_plan(preview.plan, exact=not approx)
 
     if breakdown.errors:
         for e in breakdown.errors:

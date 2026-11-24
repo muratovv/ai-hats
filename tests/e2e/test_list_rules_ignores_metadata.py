@@ -36,14 +36,17 @@ def _run(cmd: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Completed
 def test_e2e_list_rules_ignores_metadata(shared_launcher, tmp_path: Path) -> None:
     launcher_dest, base_env, _venv = shared_launcher
 
-    # 1. A user-layer rule that still ships a sidecar carrying a description.
+    # 1. A user-layer flat rule plus a leftover sidecar carrying a description.
     user_home_dir = tmp_path / "user_home"
     user_home_dir.mkdir()
 
-    rule_dir = user_home_dir / ".ai-hats" / "rules" / "leftover-user-rule"
-    rule_dir.mkdir(parents=True)
-    (rule_dir / "rule.md").write_text("# Leftover user rule\n")
-    (rule_dir / "metadata.yaml").write_text(f"name: leftover-user-rule\ndescription: {SENTINEL}\n")
+    rules_dir = user_home_dir / ".ai-hats" / "rules"
+    rules_dir.mkdir(parents=True)
+    (rules_dir / "leftover-user-rule.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\n"
+        "heading: leftover-user-rule\n---\n# Leftover user rule\n"
+    )
+    (rules_dir / "metadata.yaml").write_text(f"name: leftover-user-rule\ndescription: {SENTINEL}\n")
 
     # 2. Setup project directory
     project = tmp_path / "project"
@@ -53,10 +56,14 @@ def test_e2e_list_rules_ignores_metadata(shared_launcher, tmp_path: Path) -> Non
     env.pop("PYTHONPATH", None)
     env["AI_HATS_USER_HOME"] = str(user_home_dir)
 
-    _run(
+    init_res = _run(
         [str(launcher_dest), "self", "init", "-p", "claude", "-r", "assistant"],
         cwd=project,
         env=env,
+    )
+    assert init_res.returncode == 0, (
+        f"self init failed (rc={init_res.returncode}): "
+        f"stdout={init_res.stdout!r}, stderr={init_res.stderr!r}"
     )
 
     # 3. Run list rules via real launcher

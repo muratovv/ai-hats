@@ -2,13 +2,8 @@
 name: e2e-rthook
 description: E2E fixture skill (HATS-601). Declares provider runtime hooks for both PreToolUse and PostToolUse so the runtime-hook propagation e2e can prove the full materialize → settings.json → live-script chain. Not shipped.
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash
-        script: hooks/probe.sh
-    PostToolUse:
-      - matcher: Edit|Write
-        script: hooks/probe.sh
+  schema_version: 1
+  type: skill
 ---
 
 # e2e-rthook

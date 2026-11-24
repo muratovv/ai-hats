@@ -4,6 +4,9 @@ description: >-
   HITL dialogue + CLI ops contract for role-judge — file-fix tasks instead
   of editing role/skill/rule sources
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Judge Role Protocol

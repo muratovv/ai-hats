@@ -663,23 +663,14 @@ def test_composition_names_reads_what_composition_record_writes(tmp_path: Path):
     """Writer ↔ reader contract: the record the integrator writes at session
     start is the record observe's projection lists — every rule the prompt
     carries, every skill, every trait the trace keeps."""
-    from ai_hats.assembler import Assembler
-    from ai_hats.materialize import compose_to_run
-    from ai_hats.surfaces import adapt
+    from ai_hats.composition_seam import build_preview_payload
     from ai_hats.surfaces.plan import composition_record
     from ai_hats_observe import composition_names
 
     project = tmp_path / "proj"
     project.mkdir()
-    asm = Assembler(project)
-    plan = adapt(
-        compose_to_run(asm, "maintainer"),
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    plan = build_preview_payload(project, role="maintainer").plan
+    assert plan is not None
 
     names = composition_names(composition_record(plan))
 

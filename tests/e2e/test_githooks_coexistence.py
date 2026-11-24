@@ -98,27 +98,34 @@ def _make_coexist_project(tmp_path: Path) -> Path:
         "name: guard_skill\n"
         "description: ships pre-commit and pre-push guards\n"
         "ai_hats:\n"
-        "  git_hooks:\n"
-        "    pre-commit:\n"
-        "      - git_hooks/guard.sh\n"
-        "    pre-push:\n"
-        "      - git_hooks/guard.sh\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n\n# Guard\n"
     )
     guard = skill / "git_hooks" / "guard.sh"
     guard.write_text(GUARD_HOOK)
     guard.chmod(0o755)
 
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - guard_skill\ninjection: B.\n"
+    hooks_dir = lib / "hooks" / "guard_skill"
+    hooks_dir.mkdir(parents=True)
+    for event in ("pre-commit", "pre-push"):
+        (hooks_dir / f"{event}.yaml").write_text(
+            "schema_version: 1\n"
+            "type: hook\n"
+            "kind: git\n"
+            f"at: {event}\n"
+            "run: ../../skills/guard_skill/git_hooks/guard.sh\n"
+        )
+    (lib / "guard-role").mkdir(parents=True)
+    (lib / "guard-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n"
     )
-    role = lib / "roles" / "guard-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: guard-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
+    (lib / "guard-role.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "tags: [role]\n"
+        "expr: guard-role::prompt + skills::guard_skill "
+        "+ hooks::guard_skill::pre-commit + hooks::guard_skill::pre-push\n"
     )
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\nlibrary_paths:\n  - " + str(lib) + "\n"

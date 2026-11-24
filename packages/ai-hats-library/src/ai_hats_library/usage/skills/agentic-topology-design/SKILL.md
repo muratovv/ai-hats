@@ -7,6 +7,9 @@ description: >-
   replacing a monolithic prompt agent showing attention dilution, or
   drafting an ADR for an agentic feature.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Agentic Topology Design
 

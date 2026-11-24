@@ -6,6 +6,8 @@ description: >-
   verdict per active HYP, proposal actions). Use when running as
   reflect-session or session-reviewer over a specific session id.
 ai_hats:
+  schema_version: 1
+  type: skill
   requires:
     cli:
       - name: ai-hats-rack

@@ -1,0 +1,6 @@
+schema_version: 1
+type: hook
+kind: worktree
+at: wt_out
+"on": [merge, discard, cleanup]
+run: ../skills/e2e-wthook/hooks/drain.sh

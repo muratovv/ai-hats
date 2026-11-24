@@ -33,15 +33,13 @@ SKILL_SRC = (
 )
 #: The role the gate's own injection names — read, never edited, by this file.
 MAINTAINER_ROLE = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
 )
 #: The TRAIT that carries the shipped binding since HATS-1955. The rows left the
 #: roles so three of them could share one copy; reading a role here would assert
 #: an empty block and pass for the wrong reason.
 GATES_TRAIT = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-gates/config.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-gates.yaml"
 )
 
 TASKS_SUB = Path(".agent") / "ai-hats" / "tracker" / "backlog" / "tasks"
@@ -82,29 +80,6 @@ task_prefix: SBX
 ai_hats_dir: .agent/ai-hats
 """
 
-#: The augment road: the role's own file is never touched — the project adds the
-#: carrier to it. `ai-hats-gates` reaches `behaviorist` exactly this way.
-_OVERLAY_YAML = """\
-customizations:
-  {role}:
-    add:
-      traits:
-        - carrier
-"""
-
-_UNGATED_ROLE = f"""\
-name: ungated
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {SKILL}
-injection: |
-  # ROLE: UNGATED
-"""
-
 
 def gate_stages(gate: str) -> list[str]:
     """What a gate requires, asked of the gate script itself."""
@@ -127,8 +102,29 @@ def shipped_apps() -> dict:
     test that picked rows apart would be re-implementing a grammar it does not
     own.
     """
-    config = yaml.safe_load(GATES_TRAIT.read_text(encoding="utf-8"))
-    return config["composition"]["apps"]
+    data = yaml.safe_load(GATES_TRAIT.read_text(encoding="utf-8"))
+    apps: dict = {}
+    for token in str(data.get("expr") or "").split():
+        if token in {"+", "-"}:
+            continue
+        hook = next(
+            (path for path in GATES_TRAIT.parent.rglob(f"{token}.yaml") if "hooks" in path.parts),
+            None,
+        )
+        if hook is None:
+            continue
+        row = yaml.safe_load(hook.read_text(encoding="utf-8")) or {}
+        if row.get("kind") != "workflow":
+            continue
+        target = (hook.parent / row["run"]).resolve()
+        run = "/".join(target.parts[target.parts.index("skills") + 1 :])
+        entry = {"run": run, "at": [row["at"]], "on_error": row["on_error"]}
+        bucket = apps.setdefault(row["app"], [] if not row.get("object") else {})
+        if row.get("object"):
+            bucket.setdefault(row["object"], []).append(entry)
+        else:
+            bucket.append(entry)
+    return apps
 
 
 # ---------------------------------------------------------------------------
@@ -136,38 +132,39 @@ def shipped_apps() -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _seed_library(project: Path, *, bind: bool) -> None:
-    """Project-local library: the real skill, plus a gated and an ungated role."""
+def _seed_library(project: Path, *, bind: bool, overlay: bool = False, role: str = "") -> None:
+    """Project-local flat library: the real skill + hooks, gated and ungated roles."""
     lib = project / "libraries"
     shutil.copytree(SKILL_SRC, lib / "skills" / SKILL)
+    shutil.copytree(GATES_TRAIT.parent / "hooks" / SKILL, lib / "hooks" / SKILL)
 
-    gated = {
-        "name": "gated",
-        "priorities": ["Reliability"],
-        "composition": {"traits": [], "rules": [], "skills": [SKILL]},
-        "injection": "# ROLE: GATED\n",
-    }
-    if bind:
-        gated["composition"]["apps"] = shipped_apps()
-    (lib / "roles" / "gated").mkdir(parents=True)
-    (lib / "roles" / "gated" / "config.yaml").write_text(
-        yaml.safe_dump(gated, sort_keys=False), encoding="utf-8"
-    )
+    # The augment road: the same rows on a composite, so a role can be armed by an
+    # override instead of by editing the role. Shape of `ai-hats-gates`.
+    (lib / "carrier.yaml").write_text(GATES_TRAIT.read_text(encoding="utf-8"), encoding="utf-8")
 
-    (lib / "roles" / "ungated").mkdir(parents=True)
-    (lib / "roles" / "ungated" / "config.yaml").write_text(_UNGATED_ROLE, encoding="utf-8")
+    gated_expr = "gated::prompt + carrier" if bind else f"gated::prompt + skills::{SKILL}"
+    for name, expr in (
+        ("gated", gated_expr),
+        ("ungated", f"ungated::prompt + skills::{SKILL}"),
+    ):
+        prompt = lib / name / "prompt.md"
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text(
+            f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: {name.upper()}\n",
+            encoding="utf-8",
+        )
+        (lib / f"{name}.yaml").write_text(
+            f"schema_version: 1\ntype: composite\ntags: [role]\nexpr: {expr}\n",
+            encoding="utf-8",
+        )
 
-    # The augment road: the same rows on a TRAIT, so a role can be armed by an
-    # overlay instead of by editing the role. Shape of `ai-hats-gates`.
-    carrier = {
-        "name": "carrier",
-        "composition": {"skills": [SKILL], "apps": shipped_apps()},
-        "injection": "",
-    }
-    (lib / "traits" / "carrier").mkdir(parents=True)
-    (lib / "traits" / "carrier" / "config.yaml").write_text(
-        yaml.safe_dump(carrier, sort_keys=False), encoding="utf-8"
-    )
+    if overlay:
+        ovr = lib / "overrides" / f"arm-{role}.yaml"
+        ovr.parent.mkdir(parents=True, exist_ok=True)
+        ovr.write_text(
+            f"schema_version: 1\ntype: override\napply: '^{role}$'\nexpr: '+ carrier'\n",
+            encoding="utf-8",
+        )
 
 
 @pytest.fixture
@@ -188,16 +185,13 @@ def gate_project(shared_launcher, tmp_path: Path):
         # A MAIN checkout: `.git` must be a directory, or D9 clause 4 refuses
         # before any check runs.
         init_repo(project, branch="master", harden=True)
-        project_yaml = _PROJECT_YAML.format(role=role)
-        if overlay:
-            project_yaml += _OVERLAY_YAML.format(role=role)
-        (project / "ai-hats.yaml").write_text(project_yaml, encoding="utf-8")
+        (project / "ai-hats.yaml").write_text(_PROJECT_YAML.format(role=role), encoding="utf-8")
         (project / ".gitignore").write_text(".agent/\n", encoding="utf-8")
         (project / TASKS_SUB).mkdir(parents=True)
         (project / "scripts").mkdir()
         for name in PROJECT_SCRIPTS:
             shutil.copy(REPO_ROOT / "scripts" / name, project / "scripts" / name)
-        _seed_library(project, bind=bind)
+        _seed_library(project, bind=bind, overlay=overlay, role=role)
         git(project, "add", "-A")
         git(project, "commit", "-m", "seed")
 
@@ -372,8 +366,8 @@ def test_the_maintainer_role_is_ai_hats_specific_not_generic():
     the role, changing nothing this test is about. `tests/sessions/test_role_split.py`
     owns the composition contract.
     """
-    text = MAINTAINER_ROLE.read_text(encoding="utf-8")
-    assert "/ai-hats-dev/roles/" in MAINTAINER_ROLE.as_posix(), (
+    text = (MAINTAINER_ROLE.with_suffix("") / "prompt.md").read_text(encoding="utf-8")
+    assert "/ai-hats-dev/" in MAINTAINER_ROLE.as_posix(), (
         "ai-hats-dev/ is the layer for what only this repository composes"
     )
     assert "ai-hats codebase" in text
@@ -658,8 +652,8 @@ def test_removing_the_checks_row_lets_the_red_card_through(gate_project, rack_bi
     project, env = gate_project("gated", bind=False)
     task_id, _ = _to_review(rack_bin, project, env, worktree=True)
 
-    role = project / "libraries" / "roles" / "gated" / "config.yaml"
-    assert "apps:" not in role.read_text(encoding="utf-8"), "the rows must really be gone"
+    role = project / "libraries" / "gated.yaml"
+    assert "carrier" not in role.read_text(encoding="utf-8"), "the rows must really be gone"
 
     taken = _rack(rack_bin, "transition", task_id, "done", "--json", cwd=project, env=env)
 

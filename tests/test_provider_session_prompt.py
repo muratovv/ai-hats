@@ -33,30 +33,39 @@ from tests._plan_helpers import composition_of, materialized, planned
 
 @pytest.fixture
 def project_with_library(tmp_path):
-    """Minimal library + role for prompt composition."""
+    """Minimal flat library + role for prompt composition."""
     project = tmp_path / "project"
     project.mkdir()
     lib = tmp_path / "lib"
 
-    rule_dir = lib / "rules" / "r"
-    rule_dir.mkdir(parents=True)
-    (rule_dir / "rule.md").write_text("# Rule body")
+    (lib / "rules").mkdir(parents=True)
+    (lib / "rules" / "r.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\nheading: r\n---\n# Rule body\n"
+    )
 
     skill_dir = lib / "skills" / "s"
     skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("---\nname: s\ndescription: x\n---\n# body\n")
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: s\ndescription: x\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# body\n"
+    )
 
-    trait_dir = lib / "traits" / "t"
-    trait_dir.mkdir(parents=True)
-    (trait_dir / "config.yaml").write_text("name: t\ninjection: Trait body.\n")
+    (lib / "t").mkdir(parents=True)
+    (lib / "t" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nTrait body.\n"
+    )
+    (lib / "t.yaml").write_text("schema_version: 1\ntype: composite\nexpr: t::prompt\n")
 
-    role_dir = lib / "roles" / "test-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Quality\n"
-        "composition:\n  traits: [t]\n  rules: [r]\n  skills: [s]\n"
-        "injection: Role body.\n"
+    (lib / "test-role").mkdir(parents=True)
+    (lib / "test-role" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Quality\n"
+    )
+    (lib / "test-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole body.\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: test-role::priorities + test-role::prompt + t + rules::r + skills::s\n"
+        "tags: [role]\n"
     )
 
     ProjectConfig(provider="claude", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
@@ -64,11 +73,19 @@ def project_with_library(tmp_path):
 
 
 def _composed(project: Path, lib: Path):
+    from ai_hats.processing import Root, compose
+    from ai_hats.provenance import ComponentLayer
+
     asm = Assembler(project, library_paths=[lib])
     asm.init()
     asm.set_role("test-role", provider_name="claude")
-    result = asm.composer.compose("test-role")
-    return asm, composition_of(result, layout=asm.layout, resolver=asm.resolver)
+    plan = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
+        layout=asm.layout,
+        diagnostics=[],
+    )
+    return asm, plan
 
 
 # --------------------------------------------------------------------- #
@@ -131,12 +148,17 @@ def test_composed_default_role_covers_canonical_baseline_content(tmp_path):
     ``# Priorities`` in canonical priorities.md), but the *signal* the
     agent picks up must survive the refactor.
     """
+    from ai_hats.paths.constants import LIBRARY_LAYERS
+    from ai_hats.processing import Root, compose
+    from ai_hats.provenance import ComponentLayer
+
     # Use the real project's library (this very repo) for a realistic test.
     repo_root = Path(__file__).parent.parent
-    # Compose the project's default-role-equivalent (assistant).
-    asm = Assembler(repo_root)
-    result = asm.composer.compose("assistant", overlay=asm._get_overlay("assistant"))
-    composed = ClaudeSurface().build_system_prompt(result)
+    lib_root = repo_root / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
+    roots = [Root(lib_root / layer, ComponentLayer.BUILT_IN) for layer in LIBRARY_LAYERS]
+    composed = compose(
+        "assistant", roots, layout=ProjectLayout.at(repo_root), diagnostics=[]
+    ).prompt.text
 
     # Signals from the v0.6 baseline that must survive.
     baseline = _BASELINE_FIXTURE.read_text()

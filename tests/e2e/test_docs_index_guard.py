@@ -37,9 +37,7 @@ HOOK = (
     REPO_ROOT
     / "packages/ai-hats-library/src/ai_hats_library/core/skills/git-mastery/git_hooks/pre-commit-docs-index.sh"
 )
-WIZARD_CONFIG = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-)
+WIZARD_CONFIG = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/initial-wizard.yaml"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -206,7 +204,7 @@ def test_hook_allows_adr_subdir_add(repo_with_docs: Path):
 def test_wizard_injection_references_index():
     """The initial-wizard role injection must point at docs/INDEX.md and
     no longer hardcode the per-step bullet-list of how-to files."""
-    content = WIZARD_CONFIG.read_text()
+    content = (WIZARD_CONFIG.with_suffix("") / "prompt.md").read_text()
     assert "docs/INDEX.md" in content, (
         "wizard config must reference docs/INDEX.md as the source of truth"
     )

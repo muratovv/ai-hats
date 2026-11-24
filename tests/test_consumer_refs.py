@@ -225,3 +225,36 @@ def test_the_script_refuses_from_the_command_line(repo: Path):
     )
     assert out.returncode == 1, out.stderr
     assert "FAIL" in out.stderr and "pilot" in out.stderr
+
+
+def test_flat_composites_and_rules_build_a_real_carrier_graph(tmp_path: Path, capsys):
+    """Flat `<layer>/<name>.yaml`, `prompt.md`, and `rules/<name>.md` are scanned, not skipped."""
+    root = tmp_path / "flat-repo"
+    _write(
+        root,
+        "core/pilot.yaml",
+        "schema_version: 1\ntype: composite\ntags: [role, hitl]\nexpr: gear\n",
+    )
+    _write(
+        root,
+        "core/gear.yaml",
+        "schema_version: 1\ntype: composite\n# pilot needs this\nexpr: gear::prompt + wrench + rules::bolt\n",
+    )
+    _write(
+        root,
+        "core/gear/prompt.md",
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nCarried by `pilot`.\n",
+    )
+    _write(
+        root,
+        "core/rules/bolt.md",
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\n---\nUsed by `pilot`.\n",
+    )
+    _write(root, "core/skills/wrench/SKILL.md", "# wrench\n\nBundled by `gear`.\n")
+
+    assert _run(root) == 1
+    fails = _fails(capsys)
+    assert any("gear.yaml" in f and "pilot" in f for f in fails), fails
+    assert any("gear/prompt.md" in f and "pilot" in f for f in fails), fails
+    assert any("rules/bolt.md" in f and "pilot" in f for f in fails), fails
+    assert any("SKILL.md" in f and "gear" in f for f in fails), fails

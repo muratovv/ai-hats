@@ -158,3 +158,41 @@ def test_combined_flags(cli_project):
     data = _load(project)
     assert data["venv_path"] == "~/.venvs/proj"
     assert data["manage_gitignore"] is False
+
+
+def test_schema5_config_set_status_and_customize(cli_project):
+    """Schema 5 persists --venv to local.yaml, -r to library.default, renders status, and retires customize."""
+    project, runner = cli_project
+    (project / PROJECT_CONFIG).write_text(
+        "schema_version: 5\nprovider: claude\nai_hats_dir: .agent/ai-hats\n"
+        "library:\n  default: assistant\n"
+    )
+
+    # --venv writes to local.yaml (not silently dropped from ai-hats.yaml)
+    res = runner.invoke(main, ["config", "set", "--venv", ".venv"])
+    assert res.exit_code == 0, res.output
+    local_yaml = project / ".agent" / "ai-hats" / "local.yaml"
+    assert yaml.safe_load(local_yaml.read_text()) == {"venv": ".venv"}
+    assert "venv_path" not in _load(project)
+
+    # -r updates library.default and allows expressions
+    res = runner.invoke(main, ["config", "set", "-r", "assistant + dev::python"])
+    assert res.exit_code == 0, res.output
+    assert _load(project)["library"]["default"] == "assistant + dev::python"
+    assert "default_role" not in _load(project)
+
+    # config status shows the schema-5 role/expression (not "No role active")
+    res = runner.invoke(main, ["config", "status"])
+    assert res.exit_code == 0, res.output
+    assert "No role active" not in res.output
+    assert "assistant + dev::python" in res.output
+
+    # config customize is retired (ADR-0034 D5)
+    res = runner.invoke(main, ["config", "customize", "assistant", "--add-trait", "dev::python"])
+    assert res.exit_code != 0
+    assert "No such command" in res.output
+
+    # --no-venv clears local.yaml
+    res = runner.invoke(main, ["config", "set", "--no-venv"])
+    assert res.exit_code == 0, res.output
+    assert not local_yaml.exists()

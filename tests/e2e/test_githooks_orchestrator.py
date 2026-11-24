@@ -75,20 +75,25 @@ def _project(tmp_path: Path) -> tuple[Path, Path]:
     (skill / "git_hooks").mkdir(parents=True)
     (skill / "SKILL.md").write_text(
         "---\nname: guard_skill\ndescription: a pre-commit guard\n"
-        "ai_hats:\n  git_hooks:\n    pre-commit:\n      - git_hooks/guard.sh\n---\n\n# G\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n\n# G\n"
     )
     guard = skill / "git_hooks" / "guard.sh"
     guard.write_text(GUARD)
     guard.chmod(0o755)
 
-    (lib / "traits" / "trait-base").mkdir(parents=True)
-    (lib / "traits" / "trait-base" / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - guard_skill\ninjection: B.\n"
+    hook = lib / "hooks" / "guard_skill" / "pre-commit.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-commit\n"
+        "run: ../../skills/guard_skill/git_hooks/guard.sh\n"
     )
-    (lib / "roles" / "guard-role").mkdir(parents=True)
-    (lib / "roles" / "guard-role" / "config.yaml").write_text(
-        "name: guard-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
+    (lib / "guard-role").mkdir(parents=True)
+    (lib / "guard-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n"
+    )
+    (lib / "guard-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: guard-role::prompt + skills::guard_skill + hooks::guard_skill::pre-commit\n"
     )
     (project / PROJECT_CONFIG).write_text(f"provider: claude\nlibrary_paths:\n  - {lib}\n")
     return project, lib
@@ -327,9 +332,8 @@ def test_a_broken_role_does_not_disarm_the_committed_gates(tmp_path: Path):
     assert _commit(project, "before").returncode == 0, "control: a clean role commits"
     assert (project / ".marker-guard").exists(), "control: the gate actually ran"
 
-    (lib / "roles" / "guard-role" / "config.yaml").write_text(
-        "name: guard-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-typo\ninjection: R.\n"
+    (lib / "guard-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\nexpr: guard-role::prompt + trait-typo\n"
     )
 
     cp = _commit(project, "after")

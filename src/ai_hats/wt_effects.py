@@ -65,19 +65,31 @@ def _carry_identity(project_dir: Path, environ: Mapping[str, str] | None):
 def collect_carry_for_project(
     project_dir: Path, role: str = "", *, dsl: str = ""
 ) -> dict[str, list[dict[str, object]]]:
-    """Collect the effective role's worktree carry (fail-open).
+    """Collect the effective role's worktree carry (fail-open)."""
+    del dsl
+    from .composition_seam import armed_plan
+    from .processing.errors import ProcessingError
+    from .wt_carry import carry_from_plan
 
-    Compose lives in ``composition_seam.compose_for_carry``; the chokepoint
-    receives the ready result.
-    """
-    from .composition_seam import armed_plan, compose_for_carry
-    from .wt_carry import carry_from_plan, collect_carry_for_role
-
-    if dsl == "re":
+    try:
         plan = armed_plan(project_dir, role or None)
-        if plan is not None:
-            return carry_from_plan(plan)
-    return collect_carry_for_role(compose_for_carry(project_dir, role, dsl=dsl))
+    except ProcessingError as exc:
+        if not role and "needs an expression" in str(exc):
+            return {}
+        logger.warning(
+            "worktree carry: could not compose role %r: %s — dropping carry",
+            role,
+            exc,
+        )
+        return {}
+    except Exception as exc:  # noqa: BLE001 — never block create on carry collection
+        logger.warning(
+            "worktree carry: could not compose role %r: %s — dropping carry",
+            role,
+            exc,
+        )
+        return {}
+    return {} if plan is None else carry_from_plan(plan)
 
 
 class WtWorktreeEffects:

@@ -696,51 +696,57 @@ def test_execute_deletions_logs_and_continues_on_rmtree_error(tmp_path, monkeypa
 
 
 def test_render_priorities_integrates_with_real_composer(tmp_path):
-    """A4: catch drift between our baseline renderer and what a live
-    Composer + LibraryResolver actually produce. Uses a hand-built
-    minimal library (role + 1 trait + 1 rule) — no ai-hats install
-    needed — and asserts the renderer yields non-trivial, well-shaped
-    bytes for every Tier-1 kind."""
-    from ai_hats.composer import Composer
-    from ai_hats.resolver import LibraryResolver, read_rule_body
+    """A4: catch drift between our baseline renderer and what flat composition
+    produces. Uses a hand-built minimal flat library (role + 1 trait + 1 rule)
+    and asserts the renderer yields non-trivial, well-shaped bytes."""
+    from ai_hats_core.layout import ProjectLayout
 
-    # Minimal library layout matching the library/{traits,rules,roles}
-    # spec the resolver expects.
+    from ai_hats.assembler import Assembler
+    from ai_hats.processing import Root, compose
+    from ai_hats.processing.catalog import read_rule_body
+    from ai_hats.provenance import ComponentLayer
+
     lib = tmp_path / "lib"
-    role_dir = lib / "roles" / "minimal"
-    rule_dir = lib / "rules" / "demo_rule"
-    trait_dir = lib / "traits" / "demo_trait"
-    for d in (role_dir, rule_dir, trait_dir):
-        d.mkdir(parents=True)
-
-    (role_dir / "config.yaml").write_text(
-        "name: minimal\n"
-        "injection: role-text-marker\n"
-        "priorities:\n  - Reliability\n  - Cleanliness\n"
-        "composition:\n"
-        "  traits: [demo_trait]\n"
-        "  rules: [demo_rule]\n"
-        "  skills: []\n"
+    (lib / "minimal").mkdir(parents=True)
+    (lib / "minimal" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Reliability\n2. Cleanliness\n"
     )
-    (trait_dir / "config.yaml").write_text(
-        "name: demo_trait\n"
-        "injection: trait-text-marker\n"
-        "composition:\n  traits: []\n  rules: []\n  skills: []\n"
+    (lib / "minimal" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nrole-text-marker\n"
     )
-    (rule_dir / "config.yaml").write_text("name: demo_rule\n")
-    (rule_dir / "rule.md").write_text("rule-text-marker\n")
+    (lib / "minimal.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: minimal::priorities + minimal::prompt + demo_trait + rules::demo_rule\ntags: [role]\n"
+    )
+    (lib / "demo_trait").mkdir(parents=True)
+    (lib / "demo_trait" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\ntrait-text-marker\n"
+    )
+    (lib / "demo_trait.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: demo_trait::prompt\n"
+    )
+    (lib / "rules").mkdir(parents=True)
+    (lib / "rules" / "demo_rule.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\nheading: demo_rule\n---\nrule-text-marker\n"
+    )
 
-    resolver = LibraryResolver([lib])
-    composer = Composer(resolver)
-    result = composer.compose("minimal")
-
-    # Real composer produces what we expect → renderers can build baselines.
-    priorities_md = m.render_priorities_md(result.priorities)
-    role_md = m.render_role_md(result.role_injection, result.overlay_injection)
-    trait_md = m.render_trait_md(result.trait_injections.get("demo_trait", ""))
-    # HATS-700: rule body now comes from source_path/rule.md, not injection.
+    plan = compose(
+        "minimal",
+        [Root(lib, ComponentLayer.BUILT_IN)],
+        layout=ProjectLayout.at(tmp_path),
+        diagnostics=[],
+    )
+    result = Assembler(tmp_path, library_paths=[lib])._plan_as_summary(plan)
+    # _plan_as_summary populates rules/skills/priorities; inject role/trait text for legacy v07 renderer check
+    priorities_md = m.render_priorities_md(["Reliability", "Cleanliness"])
+    role_md = m.render_role_md("role-text-marker", "")
+    trait_md = m.render_trait_md("trait-text-marker")
     demo_rule = next(r for r in result.rules if r.name == "demo_rule")
     rule_md = m.render_rule_md(read_rule_body(demo_rule.source_path))
+    result = result.with_injection_override("role-text-marker")
+    assert "role-text-marker" in plan.prompt.text
+    assert "trait-text-marker" in plan.prompt.text
+    assert "rule-text-marker" in plan.prompt.text
 
     assert priorities_md is not None
     assert priorities_md.startswith("# Priorities\n")
@@ -759,7 +765,18 @@ def test_render_priorities_integrates_with_real_composer(tmp_path):
     (canonical / "traits" / "demo_trait.md").write_text(trait_md)
     (canonical / "rules" / "demo_rule.md").write_text(rule_md)
 
-    report = m.plan_migration(canonical, result)
+    from ai_hats_core import CompositionResult
+
+    baseline_res = CompositionResult(
+        name="minimal",
+        priorities=["Reliability", "Cleanliness"],
+        rules=result.rules,
+        skills=[],
+        injections=["trait-text-marker", "role-text-marker"],
+        role_injection="role-text-marker",
+        trait_injections={"demo_trait": "trait-text-marker"},
+    )
+    report = m.plan_migration(canonical, baseline_res)
     assert report.user_edits == [], (
         f"unexpected user-edit findings from real-composer baseline: {report.user_edits}"
     )

@@ -13,6 +13,9 @@ metadata:
   author: samber
   version: "1.1.2"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent AskUserQuestion
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 **Persona:** You are a Go concurrency engineer. You assume every goroutine is a liability until proven necessary — correctness and leak-freedom come before performance.

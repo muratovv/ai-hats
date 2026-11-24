@@ -8,22 +8,10 @@ cmds:
 expect: a one-line typed refusal naming the binding, and no `Traceback` anywhere
 why:    without it the composition path dumps 63 lines of stack, and the reader
         cannot tell a mistyped binding from a crash in ai-hats itself
-"""
+"""  # comment-length: allow — the e2e catalog header format
 
-# Measured before the fix (HATS-1541, 2026-08-09 repro): `ai-hats --dry-run` on a
-# role whose binding cannot be installed printed 63 lines of stack and exited 1.
-# CheckBindingError was the one composition-path error missing from
-# cli/_helpers._friendly_error_handlers(), so the single opt-out-proof rendering
-# point (HATS-1228) never saw it.
-#
-# The binding used here names a skill the role does not compose — the
-# _report_missing_skill arm of check_points. Deliberately NOT a bad point name:
-# that arm is what ADR-0019 D11 moves out of ai-hats, and this test must keep
-# proving the renderer after it is gone.
-#
-# Fail-under-revert: drop the CheckBindingError row from
-# _friendly_error_handlers() and the `Traceback` assertion fails.
-# comment-length: allow — the measured baseline is the point of the test
+# Missing `run` refuses at read (ProcessingError). Fail-under-revert: drop
+# that row from _friendly_error_handlers() and `Traceback` comes back.
 
 from __future__ import annotations
 
@@ -33,34 +21,37 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.gates]
 
-_ROLE_YAML = """\
-name: broken
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills: []
-  apps:
-    wt:
-      - run: nowhere-skill/gate.sh
-        at: [create]
-        on_error: refuse
-injection: |
-  # ROLE: broken
-"""
-
 
 @pytest.fixture
 def broken_binding_project(tmp_project):
-    """``tmp_project`` plus a project-local library whose role binds a
-    skill it does not compose — the cheapest unusable binding there is."""
+    """``tmp_project`` plus a flat role whose workflow hook names a script
+    that is not on disk — the refusal the launch path still raises."""
     from ai_hats.models import ProjectConfig
 
     lib = tmp_project.path / "libraries"
-    role_dir = lib / "roles" / "broken"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(_ROLE_YAML, encoding="utf-8")
+    lib.mkdir(parents=True)
+    (lib / "broken.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: broken::prompt + hooks::broken\n",
+        encoding="utf-8",
+    )
+    prompt = lib / "broken" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n",
+        encoding="utf-8",
+    )
+    hook = lib / "hooks" / "broken.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: wt\n"
+        "at: create\n"
+        "run: ../nowhere-skill/gate.sh\n"
+        "on_error: refuse\n",
+        encoding="utf-8",
+    )
 
     config = ProjectConfig.from_yaml(tmp_project.yaml)
     config.library_paths = [str(Path("libraries"))]
@@ -74,9 +65,9 @@ def test_broken_binding_is_a_typed_refusal_not_a_traceback(broken_binding_projec
 
     combined = result.stdout + result.stderr
     assert "Traceback" not in combined, (
-        f"CheckBindingError leaked a traceback ({combined.count(chr(10))} lines):\n{combined}"
+        f"the refusal leaked a traceback ({combined.count(chr(10))} lines):\n{combined}"
     )
     assert result.exit_code != 0, f"a binding that cannot install must not pass:\n{combined}"
-    # The message keeps the facts the composer had: who declared it, what it bound.
-    for marker in ("checks:", "'broken'", "nowhere-skill"):
+    # The hook file is who declared it; the run path is what it bound.
+    for marker in ("hooks/broken.yaml", "nowhere-skill", "does not exist"):
         assert marker in combined, f"missing {marker!r} in:\n{combined}"

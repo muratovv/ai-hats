@@ -29,6 +29,7 @@ _RELOCATE_ENTRIES: tuple[str, ...] = (
     "traces",
     "pipeline_steps",
     "STATE.md",
+    "local.yaml",
     ".last_backup",
 )
 
@@ -197,8 +198,10 @@ def relocate(a: "Assembler", new_dir: str) -> "RelocationResult":
         shutil.move(str(src), str(dst))
         moved.append(name)
 
+    from .processing.slots import machine_venv
+
     venv_removed = False
-    if a.project_config.venv_path is None:
+    if a.project_config.venv_path is None and machine_venv(new_abs / "local.yaml") is None:
         old_venv = old_abs / ".venv"
         if old_venv.exists():
             _safe_discard(

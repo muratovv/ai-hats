@@ -82,21 +82,13 @@ def maintainer(tmp_path: Path):
     """Function-scoped: a module-scoped assembler would be built before the
     per-test user-home isolation and read the developer's roots."""
     from ai_hats.assembler import Assembler
-    from ai_hats.materialize import compose_to_run
-    from ai_hats.surfaces import adapt
+    from ai_hats.composition_seam import build_preview_payload
 
     project = tmp_path / "proj"
     project.mkdir()
     asm = Assembler(project)
-    result = compose_to_run(asm, "maintainer")
-    composition = adapt(
-        result,
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    composition = build_preview_payload(project, role="maintainer").plan
+    assert composition is not None
     return asm, composition
 
 
@@ -326,10 +318,19 @@ def test_a_consent_row_of_the_plan_carries_the_ends_the_guard_keys_on():
     }
 
 
-def test_the_record_names_what_application_did_only_when_it_did(maintainer, tmp_path: Path):
+def test_the_record_names_what_application_did_only_when_it_did(tmp_path: Path):
+    from ai_hats.assembler import Assembler
+    from ai_hats.composition_seam import build_preview_payload
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import PROJECT_CONFIG
     from ai_hats.session_plan import launch, session_record
 
-    asm, composition = maintainer
+    project = tmp_path / "proj"
+    project.mkdir()
+    ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
+    composition = build_preview_payload(project, role="maintainer").plan
+    assert composition is not None
+    asm = Assembler(project)
     root = tmp_path / "sessions" / "s"
     plan = _claude(asm, composition, root, RunMode.HITL)
     launched = launch(plan, _flags(root), layout=asm.layout)

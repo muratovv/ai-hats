@@ -51,16 +51,18 @@ def _write_role_library(root: Path) -> Path:
         skill = library / "skills" / name
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: Test native Codex discovery.\n---\n"
+            f"---\nname: {name}\ndescription: Test native Codex discovery.\n"
+            f"ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
             f"# {name}\n\nWhen invoked, reply exactly `{marker}` and nothing else.\n"
         )
     for role, skill in (("native-role", "hatrack"), ("foreign-role", "foreign-only")):
-        role_dir = library / "roles" / role
-        role_dir.mkdir(parents=True)
-        (role_dir / "config.yaml").write_text(
-            f"name: {role}\npriorities: [Reliability]\n"
-            f"composition:\n  skills: [{skill}]\ninjection: Test role.\n"
+        (library / f"{role}.yaml").write_text(
+            f"schema_version: 1\ntype: composite\ntags: [role]\n"
+            f"expr: {role}::prompt + skills::{skill}\n"
         )
+        prompt = library / role / "prompt.md"
+        prompt.parent.mkdir(parents=True)
+        prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nTest role.\n")
     return library
 
 

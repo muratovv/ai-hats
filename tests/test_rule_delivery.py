@@ -15,24 +15,21 @@ from pathlib import Path
 import pytest
 
 from ai_hats_core import ComponentKind, CompositionResult, ResolvedComponent
-from ai_hats.composer import Composer
-from ai_hats.surfaces.claude.provider import ClaudeSurface
-from ai_hats.surfaces.agy.provider import AgySurface
-from ai_hats.resolver import LibraryResolver
+from ai_hats_core.layout import ProjectLayout
+from ai_hats.paths.constants import LIBRARY_LAYERS
+from ai_hats.processing import Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.rule_delivery import find_dangling_rule_pointers
-
-from ai_hats.paths.constants import LIBRARY_LAYERS  # noqa: E402
+from ai_hats.surfaces.agy.provider import AgySurface
+from ai_hats.surfaces.claude.provider import ClaudeSurface
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _LIB_ROOT = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
 # Every shipped layer, in engine order — a hand-kept subset here silently
 # resolves a role to "not found" the day a layer is added.
 LIB_LAYERS = [_LIB_ROOT / layer for layer in LIBRARY_LAYERS]
+ROOTS = [Root(layer, ComponentLayer.BUILT_IN) for layer in LIB_LAYERS]
 PROVIDERS = [ClaudeSurface, AgySurface]
-
-
-def _resolver() -> LibraryResolver:
-    return LibraryResolver(LIB_LAYERS)
 
 
 def _lib_text(*parts: str) -> str:
@@ -48,10 +45,11 @@ def _lib_text(*parts: str) -> str:
 
 @pytest.mark.parametrize("trait", ["trait-base", "trait-analyst-base"])
 def test_harness_reminder_left_both_base_traits(trait):
-    cfg = _lib_text("core", "traits", trait, "config.yaml")
-    assert "Harness Reminders" not in cfg
-    assert "rule_harness_reminder_hygiene" not in cfg
-    assert "Least Astonishment" in cfg, f"{trait} render is empty — absence is not evidence"
+    plan = compose(trait, ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
+    text = plan.prompt.text
+    assert "Harness Reminders" not in text
+    assert "rule_harness_reminder_hygiene" not in text
+    assert "Least Astonishment" in text, f"{trait} render is empty — absence is not evidence"
 
 
 def test_edit_efficiency_folded_into_skill_and_rule_removed():
@@ -65,53 +63,35 @@ def test_edit_efficiency_folded_into_skill_and_rule_removed():
         / "rules"
         / "dev_rule_edit_efficiency"
     ).exists(), "dev_rule_edit_efficiency rule dir should be deleted"
-    assert "dev_rule_edit_efficiency" not in _lib_text(
-        "core", "traits", "trait-agent", "config.yaml"
-    )
+    assert "dev_rule_edit_efficiency" not in _lib_text("core", "trait-agent.yaml")
     skill = _lib_text("core", "skills", "tool-call-hygiene", "SKILL.md")
     assert "Edit efficiency" in skill
     assert "3+ Edits" in skill
 
 
 def test_maintainer_prompt_drops_the_harness_copy_and_keeps_backlog_discipline():
-    result = Composer(_resolver()).compose("maintainer")
-    assert result.errors == []
-    prompt = ClaudeSurface().build_system_prompt(result)
+    plan = compose("maintainer", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
+    prompt = plan.prompt.text
+    member_names = {m.name for b in plan.prompt.blocks for m in b.members}
     assert "Harness Reminders" not in prompt
     assert "rule_harness_reminder_hygiene" not in prompt
-    assert "rule_harness_reminder_hygiene" not in {r.name for r in result.rules}
+    assert "rules::rule_harness_reminder_hygiene" not in member_names
     assert "### rule_backlog_discipline" in prompt
-    assert "dev_rule_edit_efficiency" not in {r.name for r in result.rules}
+    assert "rules::dev_rule_edit_efficiency" not in member_names
 
 
 # --------------------------------------------------------------------------- #
-# G1 — every composed rule's body reaches the prompt for BOTH providers.
+# G1 — every composed rule's body reaches the prompt.
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("provider_cls", PROVIDERS)
 @pytest.mark.parametrize(
     "rule_name",
     ["global_rule_destructive_actions", "dev_rule_secure_coding", "rule_backlog_discipline"],
 )
-def test_composed_rule_body_reaches_prompt(rule_name, provider_cls):
-    resolver = _resolver()
-    rule_dir = resolver.resolve_rule_dir(rule_name)
-    assert rule_dir is not None, f"rule {rule_name} absent from library"
-
-    rule = ResolvedComponent(
-        name=rule_name,
-        component_type=ComponentKind.RULE,
-        source_path=rule_dir,
-    )
-    result = CompositionResult(
-        name="g1",
-        priorities=[],
-        rules=[rule],
-        skills=[],
-        injections=[],
-    )
-    prompt = provider_cls().build_system_prompt(result)
+def test_composed_rule_body_reaches_prompt(rule_name):
+    plan = compose(f"rules::{rule_name}", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
+    prompt = plan.prompt.text
 
     assert "## RULES" in prompt
     assert f"### {rule_name}" in prompt
@@ -330,3 +310,18 @@ def test_find_dangling_pointers_default_scans_user_global_library_paths(tmp_path
     violations = find_dangling_rule_pointers(None, project_dir=tmp_path)
     rules = [v.rule for v in violations]
     assert "custom-dangling" in rules
+
+
+def test_flat_composite_name_is_recognized_as_trait_not_dangling_rule(tmp_path):
+    """A flat `<name>.yaml` (`type: composite`) satisfies `see `name`` without a `traits/` dir."""
+    lib = tmp_path / "lib"
+    (lib / "core" / "demo").mkdir(parents=True)
+    (lib / "core" / "other-trait.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: other-trait::prompt\n"
+    )
+    (lib / "core" / "demo" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "See `other-trait` and see rule `missing-flat-rule`.\n"
+    )
+    violations = find_dangling_rule_pointers(lib)
+    assert [v.rule for v in violations] == ["missing-flat-rule"]

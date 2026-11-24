@@ -262,7 +262,7 @@ class PrepareExecuteSessionStep(Step):
         if ai_hats_dir:
             out.append(f"  ai-hats dir: [bold]{cfg.ai_hats_dir}[/]")
         if venv_path:
-            out.append(f"  Venv path: [bold]{cfg.venv_path}[/]")
+            out.append(f"  Venv path: [bold]{cfg.venv_path or venv_path}[/]")
         if no_manage_gitignore:
             out.append("  manage_gitignore: [bold]disabled[/]")
 

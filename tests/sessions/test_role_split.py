@@ -14,21 +14,55 @@ rule.md bodies. No subprocess, no real bump. The E2E gate does not apply
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+import yaml
 
-from ai_hats.models import ComponentConfig
+from ai_hats.paths.constants import LIBRARY_LAYERS
+from ai_hats.processing.expr import parse_expr
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
+
+
+@dataclass
+class _FlatComp:
+    traits: list[str] = field(default_factory=list)
+    rules: list[str] = field(default_factory=list)
+    skills: list[str] = field(default_factory=list)
+    apps: dict = field(default_factory=dict)
+
+
+@dataclass
+class _FlatComponent:
+    name: str
+    composition: _FlatComp
+    injection: str
+
+
+def _term_kind(term: str) -> str:
+    rel = term.replace("::", "/")
+    for layer in LIBRARY_LAYERS:
+        base = LIBRARY / layer
+        if (base / "skills" / rel / "SKILL.md").is_file() or (base / rel / "SKILL.md").is_file():
+            return "skill"
+        if (base / "rules" / f"{rel}.md").is_file() or (base / f"{rel}.md").is_file():
+            return "rule"
+        if (base / f"{rel}.yaml").is_file():
+            data = yaml.safe_load((base / f"{rel}.yaml").read_text(encoding="utf-8")) or {}
+            if data.get("type") == "composite":
+                return "trait"
+    return "other"
+
 
 #: The two roles that edit this repo and drive cards to `done`. Named once: two
 #: tests below ask the same pair a different question, and a third copy is how
 #: they would start disagreeing about who "both roles" are.
 _GATED_ROLES = (
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml",
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/role-curator/config.yaml",
+    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml",
+    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml",
 )
 
 
@@ -36,24 +70,35 @@ def _read(rel: str) -> str:
     return (REPO_ROOT / rel).read_text()
 
 
-def _load(rel: str) -> ComponentConfig:
-    return ComponentConfig.from_yaml(REPO_ROOT / rel)
+def _load(rel: str) -> _FlatComponent:
+    path = REPO_ROOT / rel
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    comp = _FlatComp()
+    for term in parse_expr(str(data.get("expr") or "")).terms:
+        if term.sign <= 0 or term.name.endswith(("::prompt", "::priorities")):
+            continue
+        kind = _term_kind(term.name)
+        if kind == "trait":
+            comp.traits.append(term.name)
+        elif kind == "rule":
+            comp.rules.append(term.name.removeprefix("rules::"))
+        elif kind == "skill":
+            comp.skills.append(term.name.removeprefix("skills::"))
+    prompt_file = path.with_suffix("") / "prompt.md"
+    injection = prompt_file.read_text(encoding="utf-8") if prompt_file.is_file() else ""
+    return _FlatComponent(name=path.stem, composition=comp, injection=injection)
 
 
 # --- New components exist ---------------------------------------------------
 
 
 def test_maintainer_role_exists() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     assert role.name == "maintainer"
 
 
 def test_ai_hats_framework_trait_exists() -> None:
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/traits/ai-hats-framework/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/core/ai-hats-framework.yaml")
     assert trait.name == "ai-hats-framework"
 
 
@@ -95,9 +140,7 @@ def test_new_skill_exists_with_frontmatter(skill_rel: str) -> None:
 
 
 def test_maintainer_composition_has_expected_traits() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     # HATS-433: personal-workflow dropped — now layered via user-scope `--global`.
     expected = {
         "trait-base",
@@ -115,9 +158,7 @@ def test_maintainer_composition_has_expected_traits() -> None:
 
 
 def test_maintainer_injection_has_role_header() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     assert "AI-HATS MAINTAINER" in role.injection
 
 
@@ -145,18 +186,14 @@ def test_maintainer_injection_has_role_header() -> None:
 )
 def test_ai_hats_dev_injection_contains(needle: str) -> None:
     """Repo discipline every role editing this checkout needs."""
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-dev/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
     assert needle in trait.injection, f"missing in ai-hats-dev injection: {needle!r}"
 
 
 def test_maintainer_role_injection_contains() -> None:
     """Release flow stays on the role. Diagrams moved to the skill a single
     role takes, which is not a trait."""
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     assert "Release flow" in role.injection
     assert "Diagrams (d2)" not in role.injection
     assert "d2-diagrams" in role.composition.skills
@@ -183,7 +220,7 @@ def test_moved_discipline_still_has_a_home() -> None:
     """The injection copies left. The homes they pointed at still say the thing."""
     doc = (LIBRARY / "ai-hats-dev/skills/doc-protocol/SKILL.md").read_text()
     assert "Numbered-refs" in doc
-    rule = (LIBRARY / "core/rules/rule_backlog_discipline/rule.md").read_text()
+    rule = (LIBRARY / "core/rules/rule_backlog_discipline.md").read_text()
     assert "agent-behaviour hypotheses" in rule
     gate = (LIBRARY / "ai-hats-dev/skills/quality-gate/SKILL.md").read_text()
     assert "outside" in gate and "Python process" in gate
@@ -200,10 +237,10 @@ def test_repo_discipline_is_not_duplicated() -> None:
     """Moved, not copied: a section present in the shared trait AND in the
     maintainer injection would reach that role twice."""
     shared = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-dev/config.yaml"
+        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml"
     ).injection
     specialties = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
+        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
     ).injection
     for heading in ("### Branches and commits", "### Anti-patterns to refuse"):
         assert heading in shared and heading not in specialties, heading
@@ -218,9 +255,7 @@ def test_single_consumer_trait_was_folded_into_its_role() -> None:
     """`ai-hats-maintainer` had exactly one composer, so its content belongs in
     that role. A trait no second role would take only adds an indirection."""
     assert not (LIBRARY / "ai-hats-dev/traits/ai-hats-maintainer").exists()
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/maintainer/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     assert "ai-hats-maintainer" not in role.composition.traits
 
 
@@ -240,33 +275,29 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
             f"{path} kept its own apps block; the carrier trait is the one copy"
         )
 
-    apps = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-gates/config.yaml"
-    ).composition.apps
-    rows = apps["rack"]["tasks"] + apps["wt"]
-    assert sorted(r["run"] for r in rows) == sorted(
-        [
-            "quality-gate/hooks/review-gate.sh",
-            "quality-gate/hooks/done-gate.sh",
-            "quality-gate/hooks/merge-gate.sh",
-        ]
+    hook_dir = LIBRARY / "ai-hats-dev/hooks/quality-gate"
+    rows = []
+    for path in sorted(hook_dir.glob("*.yaml")):
+        import yaml
+
+        data = yaml.safe_load(path.read_text()) or {}
+        if data.get("kind") == "workflow":
+            rows.append(data)
+    assert sorted(Path(r["run"]).name for r in rows) == sorted(
+        ["review-gate.sh", "done-gate.sh", "merge-gate.sh"]
     )
     assert all(r["on_error"] == "refuse" for r in rows)
 
 
 def test_ai_hats_dev_attaches_doc_protocol() -> None:
     """It followed its section: `### Documentation discipline` points at it."""
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-dev/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
     assert "doc-protocol" in trait.composition.skills
 
 
 def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     """HATS-1834: the rule was absorbed by the skill that enforces it."""
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/traits/ai-hats-dev/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
     assert "dev_rule_e2e_gate" not in trait.composition.rules
     assert not (LIBRARY / "core/rules/dev_rule_e2e_gate").exists()
 
@@ -286,24 +317,18 @@ def test_the_layer_split_is_carried_by_no_component() -> None:
     framework-awareness *injection* and carries no formal constraint. Neither
     does anything else — the criterion is four lines of always-on injection, so
     a rule or a skill behind it would only be a second copy."""
-    framework = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/traits/ai-hats-framework/config.yaml"
-    )
+    framework = _load("packages/ai-hats-library/src/ai_hats_library/core/ai-hats-framework.yaml")
     assert framework.composition.rules == []
     assert framework.composition.skills == []
 
-    curator = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/role-curator/config.yaml"
-    )
+    curator = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml")
     for carrier in ("rule_core_vs_usage_split", "library-layer-split"):
         assert carrier not in curator.composition.rules
         assert carrier not in curator.composition.skills
 
 
 def test_ai_hats_framework_injection_mentions_layered_library() -> None:
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/traits/ai-hats-framework/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/core/ai-hats-framework.yaml")
     inj = trait.injection
     # HATS-1629: assert the layering, not a path spelling — pinning the literal
     # is what let a retired path survive here. HATS-1834: and no source path at
@@ -327,16 +352,12 @@ def test_ai_hats_framework_injection_mentions_layered_library() -> None:
 
 
 def test_trait_agent_attaches_design_minimalism() -> None:
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/traits/trait-agent/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/core/trait-agent.yaml")
     assert "design-minimalism" in trait.composition.skills
 
 
 def test_trait_se_mindset_attaches_predictive_accounting() -> None:
-    trait = _load(
-        "packages/ai-hats-library/src/ai_hats_library/usage/traits/trait-se-mindset/config.yaml"
-    )
+    trait = _load("packages/ai-hats-library/src/ai_hats_library/usage/trait-se-mindset.yaml")
     assert "predictive-accounting" in trait.composition.skills
 
 
@@ -344,9 +365,7 @@ def test_trait_se_mindset_attaches_predictive_accounting() -> None:
 
 
 def test_initial_wizard_includes_ai_hats_framework_trait() -> None:
-    role = _load(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-    )
+    role = _load("packages/ai-hats-library/src/ai_hats_library/core/initial-wizard.yaml")
     assert "ai-hats-framework" in role.composition.traits
 
 
@@ -355,7 +374,7 @@ def test_initial_wizard_includes_ai_hats_framework_trait() -> None:
 
 def test_rule_backlog_discipline_has_hyp_vs_technical_risk() -> None:
     body = _read(
-        "packages/ai-hats-library/src/ai_hats_library/core/rules/rule_backlog_discipline/rule.md"
+        "packages/ai-hats-library/src/ai_hats_library/core/rules/rule_backlog_discipline.md"
     )
     assert "HYP vs technical risk" in body
     assert "agent-behaviour" in body or "agent-behavior" in body
@@ -392,7 +411,7 @@ def test_contributing_has_maintainer_pointer() -> None:
 def test_assistant_has_expected_traits() -> None:
     """HATS-433: personal-workflow removed. HATS-510 (5a): integration::google
     dropped (opinionated default did not fit non-Google users) → 6 traits."""
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/assistant/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml")
     expected = {
         "trait-base",
         "trait-agent",
@@ -405,18 +424,18 @@ def test_assistant_has_expected_traits() -> None:
 
 
 def test_assistant_drops_repo_specific_traits() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/assistant/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml")
     forbidden = {"skill-engineer", "ai-hats-maintainer"}
     assert not (forbidden & set(role.composition.traits))
 
 
 def test_dev_python_role_exists() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/dev-python/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/dev-python.yaml")
     assert role.name == "dev-python"
 
 
 def test_dev_python_composition() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/dev-python/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/dev-python.yaml")
     expected = {
         "trait-base",
         "trait-agent",
@@ -432,19 +451,17 @@ def test_dev_python_is_clean_no_google_integration() -> None:
     """HATS-433: personal-workflow removed from library entirely — this
     test now only guards against integration::google leaking into the
     clean Python baseline (assistant has it; dev-python must not)."""
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/dev-python/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/dev-python.yaml")
     assert "integration::google" not in role.composition.traits
 
 
 def test_dev_python_injection_has_role_header() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/roles/dev-python/config.yaml")
+    role = _load("packages/ai-hats-library/src/ai_hats_library/usage/dev-python.yaml")
     assert "PYTHON DEVELOPMENT ASSISTANT" in role.injection
 
 
 def test_initial_wizard_recommends_dev_python_for_pyproject() -> None:
-    body = _read(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-    )
+    body = _read("packages/ai-hats-library/src/ai_hats_library/core/initial-wizard/prompt.md")
     # Step 3 stack-detection mapping must route pyproject.toml to dev-python.
     assert "pyproject.toml" in body
     # The exact bullet that defines the mapping after HATS-392.
@@ -457,18 +474,14 @@ def test_initial_wizard_uses_live_role_catalog_placeholder() -> None:
     # now injects the LIVE catalog via the <available_roles> placeholder,
     # expanded at prompt-build time. The "dev-python is surfaced" runtime
     # guarantee moved to tests/test_role_catalog.py.
-    body = _read(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-    )
+    body = _read("packages/ai-hats-library/src/ai_hats_library/core/initial-wizard/prompt.md")
     assert "<available_roles>" in body, "wizard must inject the live role catalog"
     assert "## Available base roles" not in body, "the baked role list must be gone"
 
 
 def test_initial_wizard_recommends_dev_python_for_setup_py() -> None:
     # Step 3 mapping must cover both pyproject.toml AND setup.py.
-    body = _read(
-        "packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml"
-    )
+    body = _read("packages/ai-hats-library/src/ai_hats_library/core/initial-wizard/prompt.md")
     # Find the line that maps setup.py — must point to dev-python.
     lines = [ln for ln in body.splitlines() if "setup.py" in ln and "→" in ln]
     assert lines, "no setup.py mapping line found in initial-wizard"
@@ -495,13 +508,9 @@ def test_doc_catalog_mentions_dev_python(doc_rel: str) -> None:
 # --- HATS-1909: the authoring craft is portable, and behaviorist can reach
 # --- the top of the mechanism ladder it is told to prefer -------------------
 
-BEHAVIORIST = "packages/ai-hats-library/src/ai_hats_library/usage/roles/behaviorist/config.yaml"
-SKILL_ENGINEER = (
-    "packages/ai-hats-library/src/ai_hats_library/usage/traits/skill-engineer/config.yaml"
-)
-ROLE_CURATOR = (
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/roles/role-curator/config.yaml"
-)
+BEHAVIORIST = "packages/ai-hats-library/src/ai_hats_library/usage/behaviorist.yaml"
+SKILL_ENGINEER = "packages/ai-hats-library/src/ai_hats_library/usage/skill-engineer.yaml"
+ROLE_CURATOR = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml"
 HYP_PROTOCOL = (
     "packages/ai-hats-library/src/ai_hats_library/usage/skills/"
     "library-change-hypothesis-protocol/SKILL.md"

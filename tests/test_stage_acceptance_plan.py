@@ -49,8 +49,7 @@ def maintainer(tmp_path: Path, monkeypatch):
     """Function-scoped: a module-scoped assembler would be built before the
     per-test user-home isolation and read the developer's roots."""
     from ai_hats.assembler import Assembler
-    from ai_hats.materialize import compose_to_run
-    from ai_hats.surfaces import adapt
+    from ai_hats.composition_seam import build_preview_payload
 
     codex_home = tmp_path / "codex-home"
     codex_home.mkdir()
@@ -70,15 +69,8 @@ def maintainer(tmp_path: Path, monkeypatch):
     project = tmp_path / "proj"
     project.mkdir()
     asm = Assembler(project)
-    result = compose_to_run(asm, "maintainer")
-    composition = adapt(
-        result,
-        identity="maintainer",
-        layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
-        diagnostics=[],
-    )
+    composition = build_preview_payload(project, role="maintainer").plan
+    assert composition is not None
     return asm, composition
 
 
@@ -110,10 +102,13 @@ def test_agy_plans_a_consent_role_in_hitl_and_automate(maintainer, tmp_path: Pat
     that close rack.transition, wt.merge and wt.discard; Automate plans without them."""
     import os
 
+    from ai_hats.composition_seam import build_preview_payload
     from ai_hats.consent_wrapper import CONFIG_ENV, REFUSED, load_config
     from ai_hats.consent_wrapper import main as wrapper_main
 
-    asm, composition = maintainer
+    asm, _reference = maintainer
+    composition = build_preview_payload(asm.project_dir, role="maintainer").plan
+    assert composition is not None
     root = tmp_path / "sessions" / "s1"
     surface = get_surface("agy")
     assert surface.supports_session_command_wrappers()
@@ -160,6 +155,7 @@ def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
 ):
     """A surface without session command wrappers is still refused before
     anything is written (ADR-0036 D2); Automate carries no wrapper and plans."""
+    from ai_hats.composition_seam import build_preview_payload
     from ai_hats.surfaces.agy.provider import AgySurface
 
     class _NoWrapperSurface(AgySurface):
@@ -170,7 +166,9 @@ def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
         def supports_session_command_wrappers(self) -> bool:
             return False
 
-    asm, composition = maintainer
+    asm, _reference = maintainer
+    composition = build_preview_payload(asm.project_dir, role="maintainer").plan
+    assert composition is not None
     assert get_surface("agy").supports_session_command_wrappers()
     root = tmp_path / "sessions" / "s1"
     surface = _NoWrapperSurface()

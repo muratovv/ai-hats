@@ -69,12 +69,17 @@ def project(tmp_path: Path, monkeypatch) -> Path:
     lib = tmp_path / "lib"
     skill = lib / "skills" / "s"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("---\nname: s\ndescription: x\n---\n# body\n")
-    role = lib / "roles" / "test-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: test-role\npriorities:\n  - Quality\n"
-        "composition:\n  skills: [s]\ninjection: Role body.\n"
+    (skill / "SKILL.md").write_text(
+        "---\nname: s\ndescription: x\nai_hats:\n  schema_version: 1\n  type: skill\n---\n# body\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: test-role::prompt + test-role::priorities + s\ntags: [role]\n"
+    )
+    prompt = lib / "test-role" / "prompt.md"
+    prompt.parent.mkdir()
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole body.\n")
+    (lib / "test-role" / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: PRIORITIES\n---\n1. Quality\n"
     )
 
     proj = tmp_path / "proj"

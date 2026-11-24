@@ -2,24 +2,24 @@
 
 # comment-length: allow — the e2e header is the test's contract
 
-flow:   a maintainer regenerates the candidate copy of the whole shipped library,
-        twice, and feeds the script a root it must refuse
+flow:   a maintainer runs cutover on a copy of the shipped library, migrates a
+        standalone library.paths root and user home (~/.ai-hats) and launches
+        through the real CLI, and feeds the script a root it must refuse
 cmds:
-    python scripts/migrate_experimental.py --root <copy>
-    python scripts/migrate_experimental.py --root <copy>
+    python scripts/migrate_experimental.py --root <copy> --cutover
+    python scripts/migrate_experimental.py --root <standalone> --cutover
+    python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+    ai-hats -r maintainer --dry-run-json
     python scripts/migrate_experimental.py --root <synthetic> --only oddball
-expect: the copy's experimental/ is byte-equal to the committed one, including
-        hook files and the shared hooks payload; a symlink that stays inside the
-        library root is kept; the second run changes nothing; a config.yaml key
-        outside the ADR-0034 D6 table refuses naming the file; an apps row becomes
-        a hook file the composite names
-why:    experimental/ is a derived artifact: what is committed must be what the
-        script produces, or the candidate reads a hand-edited library (ADR-0034 D6)
+expect: an already-flat library is left byte-identical and grows no experimental/;
+        the second run changes nothing; migrated standalone library.paths and
+        ~/.ai-hats/library roots compose cleanly through the real CLI; a
+        config.yaml key outside the ADR-0034 D6 table refuses naming the file
+why:    the shipped tree is the flat form. Cutover on it must not invent a shadow.
 """
 
 from __future__ import annotations
 
-import filecmp
 import shutil
 import subprocess
 import sys
@@ -69,45 +69,15 @@ def library_copy(tmp_path: Path) -> Path:
     return copy
 
 
-def test_the_committed_copy_is_what_the_script_produces(library_copy: Path) -> None:
-    first = _run("--root", str(library_copy))
+def test_cutover_of_a_flat_library_changes_nothing(library_copy: Path) -> None:
+    before = _tree(library_copy)
+    first = _run("--root", str(library_copy), "--cutover")
     assert first.returncode == 0, first.stderr
-    produced = _tree(library_copy / "experimental")
-    assert (library_copy / "experimental" / "hooks").is_dir()
-    assert (
-        library_copy
-        / "experimental"
-        / "core"
-        / "hooks"
-        / "consent"
-        / "fs.remove"
-        / "critical-path.yaml"
-    ).is_file()
-    kept = (
-        library_copy
-        / "experimental"
-        / "core"
-        / "skills"
-        / "safety-guard"
-        / "hooks"
-        / "consent_gate"
-    )
-    assert kept.is_symlink(), "a symlink into the shared hooks payload stays"
-    assert (library_copy / "experimental" / "core" / "pipelines" / "reflect-session.yaml").is_file()
-    assert (
-        library_copy / "experimental" / "core" / "initial_injections" / "reflect-role.md"
-    ).is_file()
-    committed = _tree(LIBRARY / "experimental")
-    assert produced == committed, sorted(set(produced) ^ set(committed))
-    assert filecmp.cmp(
-        library_copy / "experimental" / "core" / "hypothesis-intake.yaml",
-        LIBRARY / "experimental" / "core" / "hypothesis-intake.yaml",
-        shallow=False,
-    )
-
-    second = _run("--root", str(library_copy))
+    assert not (library_copy / "experimental").exists()
+    assert _tree(library_copy) == before
+    second = _run("--root", str(library_copy), "--cutover")
     assert second.returncode == 0, second.stderr
-    assert _tree(library_copy / "experimental") == produced, "the second run changes nothing"
+    assert _tree(library_copy) == before
 
 
 def test_a_construct_outside_the_table_refuses_naming_the_file(tmp_path: Path) -> None:
@@ -166,3 +136,75 @@ def test_an_apps_row_becomes_a_hook_the_composite_names(tmp_path: Path) -> None:
     expr = (root / "experimental" / "usage" / "gated.yaml").read_text()
     assert "check\n" in expr or " + check" in expr
     assert "check-pre-merge" in expr
+
+
+def test_migrated_user_home_and_standalone_library_path_launch_with_real_cli(
+    tmp_project, tmp_path: Path
+) -> None:
+    """User home + standalone library.paths root migrate and launch through the real CLI."""
+    import json
+
+    standalone = tmp_path / "ext-lib"
+    (standalone / "traits" / "ext-trait").mkdir(parents=True)
+    (standalone / "traits" / "ext-trait" / "config.yaml").write_text(
+        "name: ext-trait\ninjection: |\n  EXT TRAIT BODY\ncomposition:\n  rules: [ext-rule]\n"
+    )
+    (standalone / "rules" / "ext-rule").mkdir(parents=True)
+    (standalone / "rules" / "ext-rule" / "rule.md").write_text("External rule text.\n")
+    (standalone / "roles" / "ext-role").mkdir(parents=True)
+    (standalone / "roles" / "ext-role" / "config.yaml").write_text(
+        "name: ext-role\n"
+        "injection: |\n  EXT ROLE BODY\n"
+        "composition:\n"
+        "  traits: [trait-base, ext-trait]\n"
+    )
+
+    user_home = tmp_path / "user-home"
+    ai_hats_home = user_home / ".ai-hats"
+    (ai_hats_home / "traits" / "personal-workflow").mkdir(parents=True)
+    (ai_hats_home / "traits" / "personal-workflow" / "config.yaml").write_text(
+        "name: personal-workflow\n"
+        "injection: |\n  PERSONAL WORKFLOW BODY\n"
+        "composition:\n"
+        "  traits: [ext-trait]\n"
+        "  rules: [personal-rule]\n"
+    )
+    (ai_hats_home / "rules" / "personal-rule").mkdir(parents=True)
+    (ai_hats_home / "rules" / "personal-rule" / "rule.md").write_text("Personal rule text.\n")
+    (ai_hats_home / "customizations.yaml").write_text(
+        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+    )
+    (ai_hats_home / "library_paths.yaml").write_text(f"paths:\n  - {standalone}\n")
+
+    cut = _run("--root", str(standalone), "--cutover")
+    assert cut.returncode == 0, cut.stderr
+    migrated = _run("--home", str(ai_hats_home), "--out", str(ai_hats_home / "library"))
+    assert migrated.returncode == 0, migrated.stderr
+
+    # Drop the old user-home files so launch proves ~/.ai-hats/library + config.yaml stand alone.
+    (ai_hats_home / "customizations.yaml").unlink()
+    (ai_hats_home / "library_paths.yaml").unlink()
+    shutil.rmtree(ai_hats_home / "traits")
+    shutil.rmtree(ai_hats_home / "rules")
+
+    env = {"AI_HATS_USER_HOME": str(user_home)}
+    maint = tmp_project.run("-r", "maintainer", "--dry-run-json", extra_env=env).expect_ok()
+    maint_record = json.loads(maint.stdout)
+    maint_members = [
+        m["name"] for b in maint_record["composition"]["prompt"]["blocks"] for m in b["members"]
+    ]
+    assert "personal-workflow::prompt" in maint_members
+    assert "rules::personal-rule" in maint_members
+    assert "ext-trait::prompt" in maint_members
+    assert "rules::ext-rule" in maint_members
+    assert maint_record["notes"] == []
+
+    ext = tmp_project.run("-r", "ext-role", "--dry-run-json", extra_env=env).expect_ok()
+    ext_record = json.loads(ext.stdout)
+    ext_members = [
+        m["name"] for b in ext_record["composition"]["prompt"]["blocks"] for m in b["members"]
+    ]
+    assert "ext-role::prompt" in ext_members
+    assert "ext-trait::prompt" in ext_members
+    assert "rules::ext-rule" in ext_members
+    assert ext_record["notes"] == []

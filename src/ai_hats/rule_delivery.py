@@ -51,22 +51,38 @@ def _get_search_roots(roots: list[Path], project_dir: Path | None = None) -> lis
     return all_roots
 
 
+def _is_composite_file(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 # silent-ok: malformed yaml is not a composite
+        return False
+    return isinstance(data, dict) and data.get("type") == "composite"
+
+
 def _is_trait_or_skill(name: str, roots: list[Path], project_dir: Path | None = None) -> bool:
     all_roots = _get_search_roots(roots, project_dir)
+    flat_rel = f"{name.replace('::', '/')}.yaml"
     for root in all_roots:
         if (root / "traits" / name).is_dir() or (root / "skills" / name).is_dir():
             return True
+        if _is_composite_file(root / flat_rel):
+            return True
         if list(root.rglob(f"traits/{name}")) or list(root.rglob(f"skills/{name}")):
+            return True
+        if any(_is_composite_file(candidate) for candidate in root.rglob(flat_rel)):
             return True
     return False
 
 
 def _rule_exists(rule_name: str, roots: list[Path], project_dir: Path | None = None) -> bool:
     all_roots = _get_search_roots(roots, project_dir)
+    flat = f"{rule_name.replace('::', '/')}.md"
     for root in all_roots:
-        if (root / "rules" / rule_name).is_dir():
+        if (root / "rules" / rule_name).is_dir() or (root / "rules" / flat).is_file():
             return True
-        if list(root.rglob(f"rules/{rule_name}")):
+        if list(root.rglob(f"rules/{rule_name}")) or list(root.rglob(f"rules/{flat}")):
             return True
     return False
 
@@ -91,7 +107,8 @@ def find_dangling_rule_pointers(
     for root in roots:
         if not root.exists():
             continue
-        for cfg in sorted(root.rglob("config.yaml")):
+        configs = sorted([*root.rglob("*.yaml"), *root.rglob("prompt.md")])
+        for cfg in configs:
             try:
                 rel = str(cfg.relative_to(root))
             except ValueError:

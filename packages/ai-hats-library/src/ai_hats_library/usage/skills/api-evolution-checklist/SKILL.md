@@ -7,6 +7,9 @@ description: >-
   by two or more callers, drafting an interface ADR, or reviewing a PR
   touching api/, proto/, or OpenAPI specs.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # API Evolution Checklist
 

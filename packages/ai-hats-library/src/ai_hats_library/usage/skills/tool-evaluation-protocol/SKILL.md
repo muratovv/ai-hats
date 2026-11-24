@@ -7,6 +7,9 @@ description: >-
   frameworks, testing approaches), or following up on a hype-driven
   recommendation.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Tool Evaluation Protocol
 

@@ -7,6 +7,9 @@ description: >-
   during a pre-merge audit when the diff exceeds the task description, or
   after a sub-agent reports completion.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Drift Detection

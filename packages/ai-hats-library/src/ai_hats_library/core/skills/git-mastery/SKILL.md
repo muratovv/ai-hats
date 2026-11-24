@@ -6,33 +6,10 @@ description: >-
   add/commit/push, for branch management, rebasing, and conflict
   resolution, or when setting up commit conventions for a project.
 ai_hats:
+  schema_version: 1
+  type: skill
   # Skill-contributed git hooks. The assembler installs
   # these into the project's .githooks/<event>.d/ at composition time.
-  git_hooks:
-    pre-commit:
-      - git_hooks/pre-commit-privacy.sh
-      - git_hooks/pre-commit-smoke.sh
-      # enforce docs/INDEX.md freshness — block commits that
-      # add/delete/rename docs/*.md without staging INDEX.md alongside.
-      - git_hooks/pre-commit-docs-index.sh
-      # forbid raw path.unlink / shutil.rmtree / .rmdir outside
-      # ai_hats_core/safe_delete.py without an inline
-      # `# safe-delete: ok <reason>` marker. No-op on non-ai-hats projects.
-      - git_hooks/pre-commit-no-raw-destructive.sh
-    # provider-agnostic safety net for `git push --force`. Claude
-    # gets a stronger PreToolUse-level block via ClaudeProvider auto-wiring;
-    # this pre-push hook protects Gemini sessions and direct-terminal pushes.
-    pre-push:
-      - git_hooks/pre-push-shared-state.sh
-      # a journal with no reader is a sensor with no consumer.
-      - git_hooks/pre-push-bypass-report.sh
-    # pre-commit records a bypass before the commit exists, so the
-    # SHA is stamped on afterwards — that join is what names the ungated commit.
-    post-commit:
-      - git_hooks/post-commit-bypass-stamp.sh
-    # No post-merge/post-checkout self-heal: .githooks/ drift is re-healed by the
-    # session-start managed-hook net (WrapRunner._resync_managed_hooks), not
-    # a git-event hook.
 license: MIT
 ---
 

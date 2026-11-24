@@ -6,17 +6,8 @@ description: >-
   work on multiple tasks, making risky changes you might want to discard,
   or delegating to a sub-agent (automatic via ai-hats agent --isolation).
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Edit|Write|MultiEdit
-        script: hooks/wt_gate.py
-      - matcher: Bash
-        script: hooks/wt_interpreter_gate.py
-      - matcher: Bash
-        script: hooks/wt_git_gate.py
-      # Claude-surface tool; inert where it does not exist.
-      - matcher: EnterWorktree
-        script: hooks/wt_entry_gate.py
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

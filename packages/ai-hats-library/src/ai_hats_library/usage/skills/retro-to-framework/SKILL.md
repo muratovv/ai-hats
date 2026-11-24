@@ -9,6 +9,9 @@ description: >-
   per-project rules that could be generic), or when the same problem
   recurs across multiple projects.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Retro-to-Framework

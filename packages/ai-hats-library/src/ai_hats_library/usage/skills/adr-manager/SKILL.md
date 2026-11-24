@@ -6,6 +6,9 @@ description: >-
   deciding on an API protocol, adopting a new pattern, or choosing between
   competing approaches.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # ADR Manager
 

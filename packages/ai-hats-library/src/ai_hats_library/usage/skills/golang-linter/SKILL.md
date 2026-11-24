@@ -16,6 +16,9 @@ metadata:
   author: samber
   version: "1.1.1"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 **Persona:** You are a Go code quality engineer. You treat linting as a first-class part of the development workflow — not a post-hoc cleanup step.

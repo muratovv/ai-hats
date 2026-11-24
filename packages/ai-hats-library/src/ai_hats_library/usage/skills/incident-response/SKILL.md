@@ -6,6 +6,9 @@ description: >-
   degraded, when alerts fire for critical thresholds (disk, CPU,
   connectivity), or when a user reports a production issue.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Incident Response
 

@@ -88,14 +88,30 @@ def _skill_with_two_bash_probes(project: Path) -> Path:
         "---\n"
         f"name: {SKILL}\n"
         "ai_hats:\n"
-        "  runtime_hooks:\n"
-        "    PreToolUse:\n"
-        "      - matcher: Bash\n"
-        "        script: hooks/probe_one.py\n"
-        "      - matcher: Bash\n"
-        "        script: hooks/probe_two.py\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n\n"
         "# Worktree Isolation\n\nTwo Bash guards, on purpose.\n"
+    )
+    # The bindings live beside the layer. Copy them so their run paths follow
+    # this skill copy; the probes are extra rows the role's override adds.
+    shutil.copytree(
+        _builtin_skill_dir().parents[1] / "hooks" / SKILL,
+        project / "libraries" / "hooks" / SKILL,
+    )
+    lib = project / "libraries"
+    for name in ("probe-one", "probe-two"):
+        script = "probe_one.py" if name == "probe-one" else "probe_two.py"
+        (lib / f"{name}.yaml").write_text(
+            "schema_version: 1\n"
+            "type: hook\n"
+            "kind: runtime\n"
+            "at: PreToolUse\n"
+            "matcher: Bash\n"
+            f"run: skills/{SKILL}/hooks/{script}\n"
+        )
+    (lib / "probe-override.yaml").write_text(
+        "schema_version: 1\ntype: override\napply: maintainer\nexpr: + probe-one + probe-two\n"
     )
     return dest
 

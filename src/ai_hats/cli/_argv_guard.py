@@ -127,7 +127,7 @@ def classify(
         )
 
     # A lone bare word is a missing command only under explicit -r. Without -r
-    # the CLI keeps it as the prompt; -re is what claims it as the expression.
+    # the CLI keeps it as the prompt; expressions are named by the -r option.
     reference_role = any(
         arg in ("-r", "--role")
         or arg.startswith("--role=")

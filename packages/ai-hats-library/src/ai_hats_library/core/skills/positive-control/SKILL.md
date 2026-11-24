@@ -5,6 +5,9 @@ description: >-
   relying on search or grep output, logs, composed prompts, stored
   artifacts, or before/after measurements to support a verdict.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Positive Control

@@ -11,8 +11,6 @@ from click.testing import CliRunner
 
 from ai_hats.cli import main
 from ai_hats_rack.cli import main as rack_main
-from ai_hats.resolver import LibraryResolver
-from ai_hats.models import ComponentType
 from ai_hats.paths import PROJECT_CONFIG
 import os
 
@@ -37,17 +35,19 @@ def _uv_on_path(monkeypatch):
 
 
 def _all_roles() -> list[str]:
-    """Discover all roles from the built-in library (core + usage) of THIS checkout.
-
-    HATS-1429: the root is passed explicitly, not left to ambient resolution — this
-    matrix defines what "every built-in role" means, so it must not ride on cwd.
-    """
+    """Discover all roles from the built-in flat library of THIS checkout."""
     from pathlib import Path
-    from ai_hats.paths import builtin_library_layers
+
+    from ai_hats.paths import builtin_library_layers, builtin_library_root
+    from ai_hats.processing import candidate_roots
+    from ai_hats.processing.catalog import list_roles
 
     checkout_root = Path(__file__).resolve().parents[1]
-    resolver = LibraryResolver(builtin_library_layers(checkout_root))
-    return sorted(resolver.list_components(ComponentType.ROLE))
+    roots = candidate_roots(
+        builtin_library_layers(checkout_root),
+        builtin_root=builtin_library_root(checkout_root),
+    )
+    return list_roles(roots)
 
 
 ALL_ROLES = _all_roles()
@@ -316,15 +316,39 @@ def test_passthrough_no_args_still_launches_session(cli_project, monkeypatch):
     assert calls[0]["experimental"] is True
 
 
-def test_explicit_role_still_launches_reference_processing(cli_project, monkeypatch):
+def test_explicit_role_launches_the_flat_plan(cli_project, monkeypatch):
+    """``-r`` reads the flat library: the payload carries a plan and no composer result."""
+    from pathlib import Path
+
+    from ai_hats.models import ProjectConfig
+    from ai_hats.pipeline.contract import PipelineResult
+
     project, runner = cli_project
-    calls = _capture_launch(monkeypatch)
+    library = (
+        Path(__file__).resolve().parents[1]
+        / "packages"
+        / "ai-hats-library"
+        / "src"
+        / "ai_hats_library"
+    )
+    ProjectConfig(provider="claude", library_paths=[str(library)]).save(project / PROJECT_CONFIG)
+    captured: list = []
 
-    runner.invoke(main, ["-r", "maintainer"])
+    def _capture(_pipeline, params):
+        captured.append(params)
+        return PipelineResult(produced={"exit_code": 0})
 
-    assert len(calls) == 1
-    assert calls[0]["role"] == "maintainer"
-    assert calls[0]["experimental"] is False
+    monkeypatch.setattr("ai_hats.pipeline.run_pipeline", _capture)
+
+    result = runner.invoke(main, ["-r", "maintainer"])
+
+    assert result.exit_code == 0, result.output
+    assert len(captured) == 1
+    payload = captured[0].role.composition
+    assert payload.plan is not None
+    assert payload.result is None
+    assert payload.plan.identity == "maintainer"
+    assert captured[0].role.name == "maintainer"
 
 
 def test_passthrough_known_subcommand_still_dispatches(cli_project, monkeypatch):
@@ -356,12 +380,14 @@ def test_subcommands_work_with_passthrough_context(cli_project):
 
 def _session_context(asm, surface, role: str, sid: str):
     """Plan and apply ``role`` on ``surface`` for ``sid``; the plan it ran from."""
-    from tests._plan_helpers import composition_of, materialized
+    from ai_hats.composition_seam import build_preview_payload
+    from tests._plan_helpers import materialized
 
-    result = asm.composer.compose(role)
+    plan = build_preview_payload(asm.project_dir, role=role).plan
+    assert plan is not None
     return materialized(
         surface,
-        composition_of(result, layout=asm.layout, resolver=asm.resolver),
+        plan,
         layout=asm.layout,
         root=asm.layout.cache.session(sid),
         middleware=False,

@@ -192,6 +192,21 @@ def test_project_venv_yaml_absolute(tmp_path):
     assert project_at(tmp_path, os.environ).venv == abs_target
 
 
+def test_project_venv_schema5_local_yaml(tmp_path):
+    """Schema 5 resolves venv from <ai_hats_dir>/local.yaml (relative & absolute)."""
+    base = tmp_path / ".agent" / "ai-hats"
+    base.mkdir(parents=True)
+    (tmp_path / PROJECT_CONFIG).write_text(
+        "schema_version: 5\nai_hats_dir: .agent/ai-hats\nprovider: claude\n"
+    )
+    (base / "local.yaml").write_text("venv: .venv\n")
+    assert project_at(tmp_path, os.environ).venv == tmp_path / ".venv"
+
+    abs_target = tmp_path / "shared-venv"
+    (base / "local.yaml").write_text(f"venv: {abs_target}\n")
+    assert project_at(tmp_path, os.environ).venv == abs_target
+
+
 def test_project_venv_env_overrides_yaml(tmp_path, monkeypatch):
     """AI_HATS_VENV env beats yaml.venv_path."""
     (tmp_path / PROJECT_CONFIG).write_text(

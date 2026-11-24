@@ -17,7 +17,6 @@ import pytest
 
 from ai_hats.assembler import Assembler
 from ai_hats.config.project import ProjectConfig, locked_update
-from ai_hats.models import OverlayConfig
 from ai_hats.paths import PROJECT_CONFIG
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "ai_hats"
@@ -96,18 +95,16 @@ def test_provider_writes_stay_behind_explicit_intent_apis() -> None:
 
 
 def _write_marker(config_path: Path) -> None:
-    """Simulated concurrent session: adds a customization directly on disk."""
+    """Simulated concurrent session: updates venv_path directly on disk."""
     cfg = ProjectConfig.from_yaml(config_path)
-    cfg.customizations["marker-role"] = OverlayConfig.from_dict(
-        {"add": {"traits": ["marker-trait"]}}
-    )
+    cfg.venv_path = "/concurrent/marker/venv"
     cfg.save(config_path)
 
 
 def _assert_marker_alive(config_path: Path) -> None:
     on_disk = ProjectConfig.from_yaml(config_path)
-    assert on_disk.customizations["marker-role"].add_traits == ["marker-trait"], (
-        f"concurrent customization lost by a stale whole-object save:\n{config_path.read_text()}"
+    assert on_disk.venv_path == "/concurrent/marker/venv", (
+        f"concurrent edit lost by a stale whole-object save:\n{config_path.read_text()}"
     )
 
 
@@ -138,7 +135,7 @@ def test_save_config_refreshes_in_memory_and_keeps_marker(project: Path) -> None
 
     _assert_marker_alive(asm.config_path)
     assert asm.project_config.task_prefix == "ACME"
-    assert asm.project_config.customizations["marker-role"].add_traits == ["marker-trait"]
+    assert asm.project_config.venv_path == "/concurrent/marker/venv"
 
 
 def test_init_preserves_concurrent_customization(project: Path) -> None:

@@ -6,6 +6,9 @@ description: >-
   change landed, and when a rule or skill looks absent from a role that
   should carry it.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Composition Verification

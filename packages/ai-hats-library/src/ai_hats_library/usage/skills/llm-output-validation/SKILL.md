@@ -6,7 +6,11 @@ description: >-
   model, reviewing code that consumes structured LLM output, or debugging
   cases where an LLM returned valid but wrong data.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
+
 # LLM Output Validation
 
 When an LLM produces structured data, schema validation (Pydantic, JSON Schema,
@@ -16,6 +20,7 @@ impossible values. Treat structured LLM output the same way you treat untrusted
 user input — validate **meaning**, not just shape.
 
 ## When to Use
+
 The boundary here is *after the bytes parse*: schema/Pydantic validation already
 passed, now validate **meaning** (hallucinated ids, out-of-scope picks,
 impossible values). Not prompt design or model choice — for the Anthropic API
@@ -28,6 +33,7 @@ Apply these checks **in code, immediately after `model_validate()` / schema
 parse**. Raise on failure (loud, not a warning).
 
 ### 1. Input Round-Trip
+
 Every identifier in the output must exist in the input. No invented IDs.
 
 - If you passed `bundle_id="001"`, the output must reference `"001"`, not `"002"`.
@@ -36,6 +42,7 @@ Every identifier in the output must exist in the input. No invented IDs.
 - Implementation: set/dict membership check on every ID field.
 
 ### 2. Scope Subset
+
 When the output selects from the input (e.g., "pick the top 3"), verify
 `selection ⊆ input`.
 
@@ -44,6 +51,7 @@ When the output selects from the input (e.g., "pick the top 3"), verify
 - Implementation: `assert set(output.selected) <= set(input.candidates)`.
 
 ### 3. Value Bounds
+
 Numeric fields must be within the declared range.
 
 - Scores, ratings, confidence levels: check `0 <= v <= max`.
@@ -51,6 +59,7 @@ Numeric fields must be within the declared range.
 - Implementation: simple range assertions or Pydantic `Field(ge=0, le=10)`.
 
 ### 4. Reference Integrity
+
 String references to entities (filenames, function names, URLs, paths) must
 resolve in the current context.
 
@@ -59,6 +68,7 @@ resolve in the current context.
 - Implementation: `Path(ref).exists()` or equivalent lookup.
 
 ### 5. Semantic Plausibility
+
 Catch generic garbage the LLM emits when confused.
 
 - Non-empty fields where content is required.
@@ -91,6 +101,7 @@ expected_bundle_id`. Trivial code, but it caught a class of bug that no amount
 of prompt engineering could reliably prevent.
 
 ## Anti-Patterns
+
 - **Trusting Pydantic schema as a semantic guarantee** — schema validates shape,
   not meaning.
 - **Logging a warning instead of raising** — downstream code will still consume

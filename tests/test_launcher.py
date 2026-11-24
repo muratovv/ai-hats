@@ -177,6 +177,21 @@ def test_resolve_yaml_relative_venv_path(tmp_path):
     assert "rel-stub: whoami" in res.stdout
 
 
+def test_resolve_schema5_local_yaml_venv(tmp_path):
+    """Schema 5 <ai_hats_dir>/local.yaml venv: is honoured by the launcher."""
+    venv = tmp_path / "schema5-venv"
+    _fake_venv(venv, ai_hats_echo="s5-stub")
+    base = tmp_path / ".custom-ah"
+    base.mkdir(parents=True)
+    (tmp_path / PROJECT_CONFIG).write_text(
+        "schema_version: 5\nai_hats_dir: .custom-ah\nprovider: claude\n"
+    )
+    (base / "local.yaml").write_text("active: assistant\nvenv: schema5-venv\n")
+    res = _run(["whoami"], cwd=tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert "s5-stub: whoami" in res.stdout
+
+
 def test_resolve_yaml_absolute_venv_path(tmp_path):
     """yaml.venv_path absolute → used as-is."""
     venv = tmp_path / "abs-venv"

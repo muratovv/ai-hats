@@ -7,6 +7,9 @@ description: >-
   role-judge, or sibling) whose first user message contains the target
   role's composed text plus the project context to audit against it.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Role Coherence Protocol

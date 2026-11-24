@@ -6,6 +6,9 @@ description: >-
   context-reset), when explicitly asked to save current context, or before
   delegating work to a sub-agent that needs background.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Context Handoff

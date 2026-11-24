@@ -17,28 +17,33 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ai_hats.assembler import Assembler
-from ai_hats.paths import claude_plugin_skills_dir
-from ai_hats.surfaces.mirror import manifest_rows
-from tests._plan_helpers import composition_of
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
 GUARD_BASENAME = "pre_bash_shared_state_guard.sh"
 
 
 def _builtin_roles() -> list[str]:
-    return sorted(p.parent.name for p in LIBRARY.glob("*/roles/*/config.yaml"))
+    import yaml
+
+    names = []
+    for path in LIBRARY.glob("*/*.yaml"):
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if (
+            isinstance(data, dict)
+            and data.get("type") == "composite"
+            and "role" in (data.get("tags") or [])
+        ):
+            names.append(path.stem)
+    return sorted(names)
 
 
 def _guard_wired(role: str) -> bool:
-    asm = Assembler(REPO_ROOT)
-    composition = composition_of(
-        asm.composer.compose(role), layout=asm.layout, resolver=asm.resolver
-    )
-    rows = manifest_rows(composition, claude_plugin_skills_dir(Path("/probe/plugin")))
+    from ai_hats.composition_seam import build_preview_payload
+
+    payload = build_preview_payload(REPO_ROOT, role=role)
     return any(
-        GUARD_BASENAME in row["command"] for event_rows in rows.values() for row in event_rows
+        hook.run is not None and hook.run.path.name == GUARD_BASENAME
+        for hook in payload.plan.hooks.runtime
     )
 
 

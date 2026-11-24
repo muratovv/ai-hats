@@ -5,9 +5,9 @@ cmds:
     ai-hats -p grok --dry-run-json "давай возьмем задачку"
     ai-hats -re --dry-run-json "давай возьмем задачку"
 expect: the sentence is the launch prompt and the role stays the project default;
-        under -re the same sentence is refused as a name
-why:    default candidate mode claimed every positional as an expression, so a
-        prompt died in the name grammar before the session started
+        removed -re refuses with its migration message
+why:    default flat-library mode keeps the provider prompt separate from the
+        expression passed with -r
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ def _isolated_home(tmp_project) -> dict[str, str]:
     return {"AI_HATS_USER_HOME": str(home)}
 
 
-def test_a_sentence_is_the_prompt_and_re_still_rejects_it(tmp_project) -> None:
-    # HATS-2158: the sentence stays on argv; -re still refuses it as a name.
+def test_a_sentence_is_the_prompt_and_re_was_removed(tmp_project) -> None:
+    """HATS-2158: the sentence stays on argv; removed -re names its replacement."""
     config = tmp_project.path / "ai-hats.yaml"
     config.write_text(config.read_text() + "default_role: maintainer\n")
     isolated = _isolated_home(tmp_project)
@@ -42,5 +42,5 @@ def test_a_sentence_is_the_prompt_and_re_still_rejects_it(tmp_project) -> None:
     assert _PROMPT in record["launch"]
 
     refused = tmp_project.run("-re", "--dry-run-json", _PROMPT, extra_env=isolated).expect_exit(2)
-    assert "is not a name" in refused.stdout + refused.stderr
+    assert "-re was removed" in refused.stdout + refused.stderr
     assert "Traceback" not in refused.stdout + refused.stderr

@@ -4,6 +4,9 @@ description: >-
   For shrink/refactor/optimize/cleanup tasks — present baseline +
   predicted delta + dependency cost BEFORE implementation, not after
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Predictive Accounting

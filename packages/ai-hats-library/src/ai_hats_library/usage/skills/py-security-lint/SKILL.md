@@ -5,10 +5,8 @@ description: >-
   findings on every `.py` you Edit/Write, non-blockingly; fail-open, no
   manual invocation.
 ai_hats:
-  runtime_hooks:
-    PostToolUse:
-      - matcher: Edit|Write|MultiEdit
-        script: hooks/py_security_lint.py
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

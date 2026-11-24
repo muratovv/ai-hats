@@ -6,6 +6,9 @@ description: >-
   concrete current-epic use case; speculative additions go to Out of
   scope. Reached through plan-gate, not as an independent trigger.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Design Minimalism

@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .composer import Composer
 from .frontmatter import FrontmatterError, parse_frontmatter
 
 if TYPE_CHECKING:
@@ -82,73 +81,6 @@ def _skill_always_on_text(skill_name: str, skill_md_text: str) -> str:
     except FrontmatterError:
         desc = ""
     return f"{skill_name}: {desc}" if desc else skill_name
-
-
-def analyze_composition(
-    composer: Composer,
-    name: str,
-    as_trait: bool = False,
-    exact: bool = True,
-) -> CostBreakdown:
-    """Analyze token costs for a role or trait.
-
-    Walks the config tree to produce per-component breakdown.
-    Uses Anthropic SDK for exact counts, falls back to len//4.
-    """
-    # (category, name, full_text, always_on_text)
-    components: list[tuple[str, str, str, str]] = []
-    errors: list[str] = []
-
-    if as_trait:
-        _collect_trait(
-            composer, name, components, errors, visited_rules=set(), visited_skills=set()
-        )
-    else:
-        config = composer.resolver.resolve_role_config(name)
-        if config is None:
-            return CostBreakdown(
-                components=[],
-                total_tokens=0,
-                exact=False,
-                errors=[f"Role '{name}' not found"],
-            )
-
-        visited_rules: set[str] = set()
-        visited_skills: set[str] = set()
-
-        # Traits
-        for trait_name in config.composition.traits:
-            _collect_trait(composer, trait_name, components, errors, visited_rules, visited_skills)
-
-        # Role's own rules
-        for rule_name in config.composition.rules:
-            if rule_name in visited_rules:
-                continue
-            visited_rules.add(rule_name)
-            content = composer.resolver.rule_content(rule_name)
-            if content:
-                components.append(("rule", rule_name, content, content))
-
-        # Role's own skills
-        for skill_name in config.composition.skills:
-            if skill_name in visited_skills:
-                continue
-            visited_skills.add(skill_name)
-            skill_dir = composer.resolver.resolve_skill_dir(skill_name)
-            if skill_dir:
-                skill_md = skill_dir / "SKILL.md"
-                if skill_md.exists():
-                    text = skill_md.read_text()
-                    components.append(
-                        ("skill", skill_name, text, _skill_always_on_text(skill_name, text))
-                    )
-
-        # Role injection
-        if config.injection.strip():
-            inj = config.injection.strip()
-            components.append(("injection", name, inj, inj))
-
-    return _build_breakdown(components, errors, exact)
 
 
 # A block's name says what its members are; the nameless block is the injections.
@@ -235,49 +167,3 @@ def _build_breakdown(
         exact=used_sdk,
         errors=errors,
     )
-
-
-def _collect_trait(
-    composer: Composer,
-    trait_name: str,
-    components: list[tuple[str, str, str, str]],
-    errors: list[str],
-    visited_rules: set[str],
-    visited_skills: set[str],
-) -> None:
-    """Collect components from a single trait.
-
-    Each entry is ``(category, name, full_text, always_on_text)`` — see
-    :func:`_build_breakdown` for the always-on vs on-demand split."""
-    config = composer.resolver.resolve_trait_config(trait_name)
-    if config is None:
-        errors.append(f"Trait '{trait_name}' not found")
-        return
-
-    # Trait's rules
-    for rule_name in config.composition.rules:
-        if rule_name in visited_rules:
-            continue
-        visited_rules.add(rule_name)
-        content = composer.resolver.rule_content(rule_name)
-        if content:
-            components.append(("rule", rule_name, content, content))
-
-    # Trait's skills
-    for skill_name in config.composition.skills:
-        if skill_name in visited_skills:
-            continue
-        visited_skills.add(skill_name)
-        skill_dir = composer.resolver.resolve_skill_dir(skill_name)
-        if skill_dir:
-            skill_md = skill_dir / "SKILL.md"
-            if skill_md.exists():
-                text = skill_md.read_text()
-                components.append(
-                    ("skill", skill_name, text, _skill_always_on_text(skill_name, text))
-                )
-
-    # Trait injection
-    if config.injection.strip():
-        inj = config.injection.strip()
-        components.append(("injection", trait_name, inj, inj))

@@ -6,6 +6,9 @@ description: >-
   backtracks, or when wrapping up a multi-task session. Not the automated
   audit that runs after a session closes.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Self-Retrospective

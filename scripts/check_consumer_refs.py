@@ -92,51 +92,120 @@ class Component:
     path: Path
 
 
+_NON_COMPOSITE_DIRS = frozenset(
+    {
+        "roles",
+        "traits",
+        "rules",
+        "skills",
+        "hooks",
+        "operations",
+        "overrides",
+        "pipelines",
+        "initial_injections",
+        "__pycache__",
+    }
+)
+
+
+def _positive_expr_terms(expr: str) -> set[str]:
+    terms: set[str] = set()
+    sign = 1
+    for word in expr.split():
+        if word == "+":
+            sign = 1
+            continue
+        if word == "-":
+            sign = -1
+            continue
+        if sign > 0:
+            terms.add(word.split("::")[-1])
+        sign = 1
+    return terms
+
+
 def components(lib: Path) -> list[Component]:
-    """Every component file in the library, layer by layer."""
+    """Every component file in the library, layer by layer (flat and legacy)."""
     out: list[Component] = []
-    for layer in sorted(p for p in lib.iterdir() if p.is_dir()):
+    seen_paths: set[Path] = set()
+    for layer in sorted(
+        p for p in lib.iterdir() if p.is_dir() and p.name not in {"hooks", "__pycache__"}
+    ):
         for kind, fname in KIND_FILE.items():
             directory = layer / kind
             if not directory.is_dir():
                 continue
-            out.extend(
-                Component(kind, path.parent.name, path) for path in sorted(directory.rglob(fname))
-            )
+            for path in sorted(directory.rglob(fname)):
+                if path not in seen_paths:
+                    seen_paths.add(path)
+                    out.append(Component(kind, path.parent.name, path))
+        rules_dir = layer / "rules"
+        if rules_dir.is_dir():
+            for path in sorted(rules_dir.rglob("*.md")):
+                if path.name == "rule.md" or path in seen_paths:
+                    continue
+                seen_paths.add(path)
+                out.append(Component("rules", path.stem, path))
+        for path in sorted(layer.rglob("*.yaml")):
+            if path in seen_paths:
+                continue
+            rel_parts = path.relative_to(layer).parts
+            if rel_parts and rel_parts[0] in _NON_COMPOSITE_DIRS:
+                continue
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except yaml.YAMLError:
+                data = {}
+            if not isinstance(data, dict) or data.get("type") != "composite":
+                continue
+            tags = data.get("tags") or []
+            kind = "roles" if isinstance(tags, list) and "role" in tags else "traits"
+            seen_paths.add(path)
+            out.append(Component(kind, path.stem, path))
+            prompt_md = path.with_suffix("") / "prompt.md"
+            if prompt_md.is_file() and prompt_md not in seen_paths:
+                seen_paths.add(prompt_md)
+                out.append(Component(kind, path.stem, prompt_md))
     return sorted(out, key=lambda c: c.path)
 
 
 def carrier_map(found: list[Component]) -> tuple[dict[str, set[str]], list[str]]:
-    """Component name -> every role/trait that reaches it, and any parse errors.
-
-    The graph is two deep — a role composes a trait, a trait composes rules and
-    skills, and traits do not nest — so one lift covers the closure.
-    """
+    """Component name -> every role/trait that reaches it, and any parse errors."""
     direct: dict[str, set[str]] = {}
     errors: list[str] = []
     for component in found:
-        if component.kind not in AUTHORING_KINDS:
+        if component.kind not in AUTHORING_KINDS or component.path.suffix != ".yaml":
             continue
         try:
             data = yaml.safe_load(component.path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError as exc:
             errors.append(f"{component.path}: {exc}")
             continue
-        composition = (data.get("composition") or {}) if isinstance(data, dict) else {}
-        refs = {
-            ref.split("::")[-1]
-            for key in ("traits", "rules", "skills")
-            for ref in (composition.get(key) or [])
-            if isinstance(ref, str)
-        }
+        if not isinstance(data, dict):
+            continue
+        if data.get("type") == "composite" and isinstance(data.get("expr"), str):
+            refs = _positive_expr_terms(data["expr"])
+        else:
+            composition = data.get("composition") or {}
+            refs = {
+                ref.split("::")[-1]
+                for key in ("traits", "rules", "skills")
+                for ref in (composition.get(key) or [])
+                if isinstance(ref, str)
+            }
         direct.setdefault(component.name, set()).update(refs)
 
     carriers: dict[str, set[str]] = {}
-    for consumer, composed in direct.items():
-        for item in composed:
+    for consumer in direct:
+        visited: set[str] = set()
+        stack = list(direct[consumer])
+        while stack:
+            item = stack.pop()
+            if item in visited or item == consumer:
+                continue
+            visited.add(item)
             carriers.setdefault(item, set()).add(consumer)
-            for deeper in direct.get(item, ()):
-                carriers.setdefault(deeper, set()).add(consumer)
+            stack.extend(direct.get(item, ()))
     return carriers, errors
 
 
@@ -259,6 +328,8 @@ def main(argv: list[str] | None = None, *, control: Callable[[], int] = control_
 
     found = components(lib)
     carriers, errors = carrier_map(found)
+    if found and not carriers and not errors:
+        errors.append(f"{lib}: found {len(found)} component files but built an empty carrier graph")
     for error in errors:
         print(f"[{CHECK}] BROKEN: cannot read composition — {error}", file=sys.stderr)
 
@@ -268,7 +339,11 @@ def main(argv: list[str] | None = None, *, control: Callable[[], int] = control_
         mine = carriers.get(component.name, set())
         if not mine:
             continue
-        scan = scan_authoring if component.kind in AUTHORING_KINDS else scan_prose
+        scan = (
+            scan_authoring
+            if component.kind in AUTHORING_KINDS and component.path.suffix == ".yaml"
+            else scan_prose
+        )
         text = component.path.read_text(encoding="utf-8", errors="ignore")
         rel = component.path.relative_to(root).as_posix()
         for lineno, name, reason in scan(text, mine):

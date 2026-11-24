@@ -6,6 +6,9 @@ description: >-
   bug reports from users or monitoring, or diagnosing test failures with
   non-obvious causes.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Systematic Debugging
 

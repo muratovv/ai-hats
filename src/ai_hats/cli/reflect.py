@@ -26,7 +26,6 @@ Subcommands:
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -74,7 +73,6 @@ from ._helpers import console
 
 if TYPE_CHECKING:
     from ..composition_payload import CompositionPayload
-    from ..surfaces import TraceEntry
 
 
 @click.group("reflect")
@@ -183,9 +181,9 @@ def reflect_all_cmd(dry_run: bool):
     if dry_run:
         return
 
-    preamble_path = Assembler(project_dir).resolver.resolve_injection(
-        "reflect-all",
-    )
+    from ..processing.catalog import resolve_initial_injection
+
+    preamble_path = resolve_initial_injection(Assembler(project_dir).library_paths, "reflect-all")
     if preamble_path is None:
         raise click.ClickException(
             "built-in initial_injection 'reflect-all' not found in any "
@@ -255,10 +253,12 @@ def reflect_hypothesis_cmd(headless: bool, dry_run: bool):
     if dry_run:
         return
 
-    resolver = Assembler(project_dir).resolver
+    from ..processing.catalog import resolve_initial_injection
+
+    lib_paths = Assembler(project_dir).library_paths
 
     # ── Phase 1 — judge-auditor (read-only audit) ─────────────────
-    preamble1_path = resolver.resolve_injection("reflect-hypothesis")
+    preamble1_path = resolve_initial_injection(lib_paths, "reflect-hypothesis")
     if preamble1_path is None:
         raise click.ClickException(
             "built-in initial_injection 'reflect-hypothesis' not found in any "
@@ -315,7 +315,7 @@ def reflect_hypothesis_cmd(headless: bool, dry_run: bool):
     # ── Phase 2 — judge (HITL session with draft inlined) ─────────
     # Empty draft (only "(none)" sections) is fine — supervisor
     # decides nothing-to-do in 1 turn. No auto-skip on success.
-    preamble2_path = resolver.resolve_injection("reflect-hypothesis-interactive")
+    preamble2_path = resolve_initial_injection(lib_paths, "reflect-hypothesis-interactive")
     if preamble2_path is None:
         raise click.ClickException(
             "built-in initial_injection 'reflect-hypothesis-interactive' not found"
@@ -360,12 +360,14 @@ def reflect_role_cmd(name: str):
 def reflect_roles_cmd():
     """Audit every role available to this project, one session per role."""
     from ..assembler import Assembler
-    from ..models import ComponentType
+    from ..composition_seam import _candidate_roots
+    from ..processing.catalog import list_roles
 
     layout = resolve_project().layout
     project_dir = layout.root
-    resolver = Assembler(project_dir).resolver
-    names = resolver.list_components(ComponentType.ROLE)
+    asm = Assembler(project_dir)
+    _, roots = _candidate_roots(asm, project_dir, [])
+    names = list_roles(roots)
     if not names:
         console.print("[yellow]No roles found in library.[/yellow]")
         sys.exit(1)
@@ -391,11 +393,13 @@ def _run_role_audit(layout: ProjectLayout, target_role: str) -> SessionOutcome:
     from ai_hats_observe import SidecarTracer
     from ..composition_seam import build_composition_payload, make_session_manager
 
+    from ..processing.catalog import resolve_initial_injection
+
     project_dir = layout.root
     assembler = Assembler(project_dir)
     target = _audit_target(project_dir, target_role)
 
-    preamble_path = assembler.resolver.resolve_injection("reflect-role")
+    preamble_path = resolve_initial_injection(assembler.library_paths, "reflect-role")
     if preamble_path is None:
         raise click.ClickException(
             "built-in initial_injection 'reflect-role' not found in any "
@@ -425,12 +429,8 @@ def _run_role_audit(layout: ProjectLayout, target_role: str) -> SessionOutcome:
             harness=Hitl(),
             audit=RoleAudit(
                 target=target_role,
-                materialize=lambda scratch: _materialize_target_composition(
-                    scratch / "composed",
-                    target.result,
-                    target_role,
-                    identity=target.plan.identity,
-                    trace=target.plan.trace,
+                materialize=lambda scratch: _materialize_audited_role(
+                    scratch / "composed", target, target_role
                 ),
                 message_template=preamble_template,
             ),
@@ -450,90 +450,73 @@ def _audit_target(project_dir: Path, target_role: str) -> CompositionPayload:
     from ..composition_seam import build_preview_payload
 
     payload = build_preview_payload(project_dir, role=target_role)
-    if payload.result.errors:
+    if payload.result is not None and payload.result.errors:
         reported = "; ".join(str(e) for e in payload.result.errors)
         raise click.ClickException(f"Cannot compose role {target_role!r}: {reported}")
     return payload
 
 
-def _materialize_target_composition(
-    base_dir: Path,
-    composition,
-    target_role: str,
-    *,
-    identity: str | None = None,
-    trace: Sequence[TraceEntry] = (),
-) -> Path:
-    """Write the composition's layered breakdown to ``base_dir/<role>/``.
+def _materialize_audited_role(base_dir: Path, target, target_role: str) -> Path:
+    """The audited role's breakdown from its flat plan."""
+    if target.plan is None:
+        raise click.ClickException(f"Cannot compose role {target_role!r}")
+    return _materialize_plan(base_dir, target.plan, target_role)
 
-    Layout (everything the reviewer needs to trace findings to source):
 
-        manifest.yaml          # name, identity, priorities, traits/rules/skills, trace
-        role-injection.md      # role's own injection (if non-empty)
-        overlay-injection.md   # each overlay layer's injection_append (if any)
-        traits/<name>.md       # per-trait injection texts
-        rules/<name>.md        # bundled rule bodies
-        skills/<name>.md       # bundled skill bodies
-
-    Returns the role-specific directory path.
-    """
+def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
+    """Write the plan's rules, skills and trace. The auditor reads these files."""
+    import re
     import shutil
 
     import yaml
 
-    from ..resolver import read_rule_body
     from ..surfaces import trace_record
 
     target_dir = base_dir / target_role
     if target_dir.exists():
-        # Role-mirror is a publish artefact regenerated from the live
-        # composition on every `ai-hats reflect` — recovery is `ai-hats
-        # reflect` itself. Whitelist.
         shutil.rmtree(target_dir)  # safe-delete: ok reflect-republish
     target_dir.mkdir(parents=True)
-
+    priorities: list[str] = []
+    for block in plan.prompt.blocks:
+        if block.name != "PRIORITIES":
+            continue
+        for member in block.members:
+            for line in (member.text or "").splitlines():
+                cleaned = re.sub(r"^\s*\d+\.\s*", "", line).strip()
+                if cleaned:
+                    priorities.append(cleaned)
+    rules = [
+        member
+        for block in plan.prompt.blocks
+        for member in block.members
+        if member.name and member.name.startswith("rules::")
+    ]
     manifest = {
-        "name": composition.name,
-        "identity": identity or composition.name,
-        "priorities": list(composition.priorities),
+        "name": target_role,
+        "identity": plan.identity,
+        "priorities": priorities,
         "composition": {
-            "traits": list(composition.trait_injections.keys()),
-            "rules": [r.name for r in composition.rules],
-            "skills": [s.name for s in composition.skills],
+            "traits": [],
+            "rules": [member.name.removeprefix("rules::") for member in rules],
+            "skills": [skill.name for skill in plan.skills],
         },
-        "trace": trace_record(trace),
+        "trace": trace_record(plan.trace),
     }
     (target_dir / "manifest.yaml").write_text(
         yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True)
     )
-
-    if composition.role_injection:
-        (target_dir / "role-injection.md").write_text(composition.role_injection)
-    if composition.overlay_injection:
-        (target_dir / "overlay-injection.md").write_text(composition.overlay_injection)
-
-    if composition.trait_injections:
-        traits_dir = target_dir / "traits"
-        traits_dir.mkdir()
-        for name, text in composition.trait_injections.items():
-            (traits_dir / f"{name}.md").write_text(text)
-
-    # Bodies are read from source_path: the composer does not eager-load them
-    # into ``injection``, so that field is empty for every rule and skill here.
-    if composition.rules:
+    if rules:
         rules_dir = target_dir / "rules"
         rules_dir.mkdir()
-        for r in composition.rules:
-            (rules_dir / f"{r.name}.md").write_text(read_rule_body(r.source_path))
-
-    if composition.skills:
+        for member in rules:
+            stem = member.name.removeprefix("rules::").replace("::", "__")
+            (rules_dir / f"{stem}.md").write_text(member.text or "")
+    if plan.skills:
         skills_dir = target_dir / "skills"
         skills_dir.mkdir()
-        for s in composition.skills:
-            skill_md = s.source_path / "SKILL.md"
-            body = skill_md.read_text() if skill_md.exists() else ""
-            (skills_dir / f"{s.name}.md").write_text(body)
-
+        for skill in plan.skills:
+            stem = skill.name.removeprefix("skills::").replace("::", "__")
+            (skills_dir / f"{stem}.md").write_text(skill.document or "")
     return target_dir
 
 

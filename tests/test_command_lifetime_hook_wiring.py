@@ -1,29 +1,36 @@
-"""HATS-1873 — the command-lifetime skill declares its PreToolUse Bash guard.
+"""HATS-1873 — the command-lifetime PreToolUse Bash guard is a hook file.
 
-Fail-under-revert wiring proof: remove the ``runtime_hooks`` block from SKILL.md
-and ``from_skill_dir`` yields no PreToolUse hook, turning this test red. The
-materialization + settings.json wiring itself is covered generically by
-``test_assembler_runtime_hooks.py``; here we pin the real skill's declaration.
+Fail-under-revert wiring proof: drop the hook yaml, or the ``pre_bash_lifetime_guard``
+term from trait-agent, and this goes red. Materialization itself is covered by
+``test_assembler_runtime_hooks.py``; here we pin the shipped declaration.
 """
 
 from pathlib import Path
 
-from ai_hats.constants import HOOK_PRE_TOOL_USE
-from ai_hats.models import RuntimeHook, SkillMetadata
-
 import yaml
+
+from ai_hats.constants import HOOK_PRE_TOOL_USE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
 SKILL_DIR = LIB / "core/skills/command-lifetime"
+HOOK_YAML = LIB / "core/hooks/command-lifetime/pre_bash_lifetime_guard.yaml"
+TRAIT = LIB / "core/trait-agent.yaml"
+
+
+def _terms(path: Path) -> list[str]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [word for word in str(data.get("expr") or "").split() if word not in {"+", "-"}]
 
 
 def test_declares_pretooluse_bash_guard():
-    meta = SkillMetadata.from_skill_dir(SKILL_DIR)
-    pre = meta.runtime_hooks.get(HOOK_PRE_TOOL_USE, [])
-    assert RuntimeHook(matcher="Bash", script="hooks/pre_bash_lifetime_guard.sh") in pre, (
-        f"command-lifetime must declare its PreToolUse Bash guard; got {pre!r}"
-    )
+    data = yaml.safe_load(HOOK_YAML.read_text(encoding="utf-8"))
+    assert data["type"] == "hook"
+    assert data["kind"] == "runtime"
+    assert data["at"] == HOOK_PRE_TOOL_USE
+    assert data["matcher"] == "Bash"
+    run = (HOOK_YAML.parent / data["run"]).resolve()
+    assert run == (SKILL_DIR / "hooks/pre_bash_lifetime_guard.sh").resolve(), data["run"]
 
 
 def test_guard_script_present_and_executable():
@@ -33,9 +40,7 @@ def test_guard_script_present_and_executable():
 
 
 def test_attached_to_a_universal_trait():
-    """A skill nothing composes is a hook nothing materializes."""
-    cfg = yaml.safe_load((LIB / "core/traits/trait-agent/config.yaml").read_text())
-    skills = (cfg.get("composition") or {}).get("skills") or []
-    assert "command-lifetime" in skills, (
-        f"trait-agent must compose command-lifetime; got {skills!r}"
-    )
+    """A hook no expression names is a hook nothing materializes."""
+    terms = _terms(TRAIT)
+    assert "command-lifetime" in terms, f"trait-agent must compose command-lifetime; got {terms!r}"
+    assert "pre_bash_lifetime_guard" in terms

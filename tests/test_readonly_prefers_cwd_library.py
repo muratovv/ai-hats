@@ -122,7 +122,8 @@ def test_preview_does_not_invert_project_over_user_global(tmp_path, monkeypatch)
     ``show-prompt``/``--dry-run`` preview a composition the session would not
     produce.
     """
-    from ai_hats.composition_seam import _project_context
+    from ai_hats.assembler import Assembler
+    from ai_hats.composition_seam import _candidate_roots
 
     project = tmp_path / "proj"
     _make_lib(project)
@@ -134,7 +135,9 @@ def test_preview_does_not_invert_project_over_user_global(tmp_path, monkeypatch)
     monkeypatch.setenv("AI_HATS_USER_HOME", str(user_home))
     monkeypatch.delenv("AI_HATS_LIBRARY_ROOT", raising=False)
 
-    paths = _project_context(project, None, prefer_cwd=True, cwd=project)[0].library_paths
+    asm = Assembler(project, prefer_cwd=True, cwd=project)
+    _, roots = _candidate_roots(asm, project, [])
+    paths = [r.path for r in roots]
 
     assert len(paths) == len(set(paths)), f"duplicated layers: {paths}"
     assert paths.index(configured) > paths.index(user_home / ".ai-hats"), (

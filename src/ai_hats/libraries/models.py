@@ -399,7 +399,7 @@ def _reject_non_string_keys(
 
 
 class ComponentConfig(_YamlModel):
-    """Parsed config.yaml for a trait or role."""
+    """Parsed config.yaml for a legacy trait or role."""
 
     name: str = ""
     composition: Composition = Field(default_factory=Composition)

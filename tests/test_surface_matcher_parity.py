@@ -26,24 +26,22 @@ _LIBRARY = Path(__file__).resolve().parents[1] / "packages/ai-hats-library/src/a
 
 
 def _shipped_matchers() -> dict[str, list[str]]:
-    """``{skill: [matcher]}`` read from the shipped skills, not restated here.
+    """``{skill: [matcher]}`` read from the shipped hook files, not restated here.
 
-    Restating them would let a skill change its matcher while this test kept
+    Restating them would let a hook change its matcher while this test kept
     asserting the old one — green, and measuring nothing.
     """
     import yaml
 
     found: dict[str, list[str]] = {}
-    for skill_md in sorted(_LIBRARY.glob("*/skills/*/SKILL.md")):
-        text = skill_md.read_text(encoding="utf-8")
-        if not text.startswith("---"):
+    for hook_yaml in sorted(_LIBRARY.glob("*/hooks/**/*.yaml")):
+        data = yaml.safe_load(hook_yaml.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict) or data.get("kind") != "runtime":
             continue
-        front = yaml.safe_load(text.split("---", 2)[1]) or {}
-        hooks = ((front.get("ai_hats") or {}).get("runtime_hooks")) or {}
-        rows = [row for entries in hooks.values() for row in entries or []]
-        matchers = [str(r["matcher"]) for r in rows if isinstance(r, dict) and r.get("matcher")]
-        if matchers:
-            found[skill_md.parent.name] = matchers
+        matcher = data.get("matcher")
+        if not matcher:
+            continue
+        found.setdefault(hook_yaml.parent.name, []).append(str(matcher))
     return found
 
 

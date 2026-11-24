@@ -11,12 +11,12 @@ from pathlib import Path
 import pytest
 
 from ai_hats.assembler import Assembler
-from ai_hats.materialize import compose_to_run
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.processing import Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
-from ai_hats.surfaces import adapt
 from ai_hats.surfaces.hook_channel import surface_timeout
 from ai_hats.surfaces.kimi import KimiSurface
 
@@ -25,10 +25,8 @@ _HOOKED_SKILL_MD = (
     "name: guard\n"
     "description: test guard\n"
     "ai_hats:\n"
-    "  runtime_hooks:\n"
-    "    PreToolUse:\n"
-    "      - matcher: Bash\n"
-    "        script: hooks/safety_gate.py\n"
+    "  schema_version: 1\n"
+    "  type: skill\n"
     "---\n"
     "guard\n"
 )
@@ -42,28 +40,47 @@ def _hooked_library(root: Path) -> Path:
     script = skill_dir / "hooks" / "safety_gate.py"
     script.write_text("#!/usr/bin/env bash\nexit 0\n")
     script.chmod(0o755)
-    role_dir = lib / "roles" / "test-role"
+    (lib / "hooks" / "guard").mkdir(parents=True)
+    (lib / "hooks" / "guard" / "pre.yaml").write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: runtime\n"
+        "at: PreToolUse\n"
+        "matcher: Bash\n"
+        "run: ../../skills/guard/hooks/safety_gate.py\n"
+    )
+    ops_dir = lib / "operations"
+    ops_dir.mkdir(parents=True)
+    consent_terms: list[str] = []
+    for op_name, slug, at in (
+        ("rack.transition", "plan-execute", "plan->execute"),
+        ("wt.merge", "pre-merge", "pre-merge"),
+        ("wt.discard", "pre-discard", "pre-discard"),
+        ("fs.remove", "critical-path", "critical-path"),
+    ):
+        (ops_dir / f"{op_name}.yaml").write_text(
+            "schema_version: 1\ntype: operation\nsurface: cli\nreader: test\nbinds_ticket: false\n"
+        )
+        cdir = lib / "hooks" / "consent" / op_name
+        cdir.mkdir(parents=True)
+        (cdir / f"{slug}.yaml").write_text(
+            f"schema_version: 1\ntype: hook\nkind: consent\noperation: {op_name}\nat: '{at}'\n"
+        )
+        consent_terms.append(f"hooks::consent::{op_name}::{slug}")
+    role_dir = lib / "test-role"
     role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Reliability\n"
-        "composition:\n"
-        "  skills: [guard]\n"
-        "  apps:\n"
-        "    consent_gate:\n"
-        "      rack.transition:\n"
-        "        - at: ['plan->execute']\n"
-        "          consent: true\n"
-        "      wt.merge:\n"
-        "        - at: [pre-merge]\n"
-        "          consent: true\n"
-        "      wt.discard:\n"
-        "        - at: [pre-discard]\n"
-        "          consent: true\n"
-        "      fs.remove:\n"
-        "        - at: [critical-path]\n"
-        "          consent: true\n"
-        "injection: '## ROLE\nbody'\n"
+    (role_dir / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: priorities\n---\n1. Reliability\n"
+    )
+    (role_dir / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n## ROLE\nbody\n"
+    )
+    expr = " + ".join(
+        ["test-role::priorities", "test-role::prompt", "skills::guard", "hooks::guard::pre"]
+        + consent_terms
+    )
+    (lib / "test-role.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {expr}\ntags: [role]\n"
     )
     return lib
 
@@ -87,13 +104,10 @@ def hooked_plan(tmp_path, monkeypatch):
     ProjectConfig(provider="kimi", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    result = compose_to_run(asm, "test-role")
-    composition = adapt(
-        result,
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
 

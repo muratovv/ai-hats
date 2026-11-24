@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.processing import Root, compose
@@ -171,7 +173,8 @@ def test_a_project_customization_and_its_user_rules_are_translated(tmp_path: Pat
     assert result.returncode == 0, result.stderr
     assert "personal-workflow" in (out / "overrides" / "customize-maintainer.yaml").read_text()
     assert "no-force-push" in (out / "rules" / "no-force-push.md").read_text()
-    assert "default: assistant" in (out / "ai-hats.yaml").read_text()
+    assert "default: assistant" in (home / "ai-hats.yaml").read_text()
+    assert not (out / "ai-hats.yaml").exists()
 
 
 def test_an_empty_rule_directory_and_customization_are_printed(tmp_path: Path):
@@ -273,9 +276,12 @@ def test_customizations_become_overrides_and_an_unknown_role_is_named(tmp_path: 
     assert "personal-workflow" in text
     assert "no-force-push" in (out / "rules" / "no-force-push.md").read_text()
     assert 'apply: ".*"' in (out / "overrides" / "user-rules.yaml").read_text()
-    assert "~/dev/ai-hats-custom" in (out / "config.yaml").read_text()
-    assert "default: assistant" in (out / "ai-hats.yaml").read_text()
-    assert "active: maintainer" in (out / "local.yaml").read_text()
+    assert "~/dev/ai-hats-custom" in (home / "config.yaml").read_text()
+    assert not (out / "config.yaml").exists()
+    assert "default: assistant" in (home / "ai-hats.yaml").read_text()
+    assert "active: maintainer" in (home / ".agent" / "ai-hats" / "local.yaml").read_text()
+    assert not (out / "ai-hats.yaml").exists()
+    assert not (out / "local.yaml").exists()
     assert "at: pre-commit" in (out / "hooks" / "dropin" / "pre-commit-check.yaml").read_text()
     first = {
         path.relative_to(out).as_posix(): path.read_bytes()
@@ -290,3 +296,166 @@ def test_customizations_become_overrides_and_an_unknown_role_is_named(tmp_path: 
         if path.is_file()
     }
     assert first == second
+
+
+def test_home_cutover_rewrites_the_project_config_to_schema_5(tmp_path: Path) -> None:
+    """``--home <dir> --out <dir>/libraries`` migrates the config, not a copy under libraries/."""
+    import yaml
+
+    from ai_hats.models import ProjectConfig
+    from ai_hats.paths import ProjectConfigError
+
+    home = tmp_path / "proj"
+    (home / ".agent" / "ai-hats").mkdir(parents=True)
+    source = home / "ai-hats.yaml"
+    source.write_text(
+        "schema_version: 4\n"
+        "provider: grok\n"
+        "ai_hats_dir: .agent/ai-hats\n"
+        "default_role: assistant\n"
+        "active_role: maintainer\n"
+        "library_paths: []\n"
+        "venv_path: .venv\n"
+        "task_prefix: HATS\n"
+        "migration_step: 10\n"
+        "library:\n"
+        "  default: assistant\n"
+        "customizations:\n"
+        "  behaviorist:\n"
+        "    add:\n"
+        "      traits: [ai-hats-gates]\n"
+        "feedback:\n"
+        "  session_retro:\n"
+        "    background: true\n"
+        "    policy: smart\n"
+        "harness:\n"
+        "  channel: local\n"
+        "  path: .\n"
+    )
+    untouched = tmp_path / "still-4.yaml"
+    untouched.write_text(source.read_text())
+    before = untouched.read_bytes()
+    ProjectConfig.from_yaml(untouched)
+    assert untouched.read_bytes() == before
+
+    out = home / "libraries"
+    result = _run("--home", str(home), "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert not (out / "ai-hats.yaml").exists()
+    assert not (out / "local.yaml").exists()
+    assert "ai-hats-gates" in (out / "overrides" / "customize-behaviorist.yaml").read_text()
+
+    loaded = yaml.safe_load(source.read_text())
+    assert loaded["schema_version"] == 5
+    assert loaded["provider"] == "grok"
+    assert loaded["task_prefix"] == "HATS"
+    assert loaded["migration_step"] == 10
+    assert loaded["harness"]["channel"] == "local"
+    assert loaded["harness"]["path"] == "."
+    assert loaded["feedback"]["session_retro"]["policy"] == "smart"
+    assert loaded["library"]["default"] == "assistant"
+    for key in ("default_role", "active_role", "library_paths", "customizations", "venv_path"):
+        assert key not in loaded
+
+    local = yaml.safe_load((home / ".agent" / "ai-hats" / "local.yaml").read_text())
+    assert local["active"] == "maintainer"
+    assert local["venv"] == ".venv"
+
+    cfg = ProjectConfig.from_yaml(source)
+    assert cfg.schema_version == 5
+    assert cfg.provider == "grok"
+    assert cfg.harness.channel.value == "local" or cfg.harness.channel == "local"
+
+    again = _run("--home", str(home), "--out", str(out))
+    assert again.returncode == 0, again.stderr
+    assert yaml.safe_load(source.read_text())["schema_version"] == 5
+
+    stale = tmp_path / "stale.yaml"
+    stale.write_text(
+        "schema_version: 5\nai_hats_dir: .agent/ai-hats\nprovider: grok\ndefault_role: assistant\n"
+    )
+    with pytest.raises(ProjectConfigError, match="migrate_experimental.py"):
+        ProjectConfig.from_yaml(stale)
+
+
+def test_home_refuses_a_different_file_before_the_first_write(tmp_path: Path) -> None:
+    """A hand-written output stops the run, and nothing else is written."""
+    home = tmp_path / "home"
+    (home / "user-rules").mkdir(parents=True)
+    (home / "user-rules" / "no-force-push.md").write_text("Do not force-push.\n")
+    (home / "customizations.yaml").write_text(
+        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+    )
+    out = tmp_path / "out"
+    target = out / "overrides" / "customize-maintainer.yaml"
+    target.parent.mkdir(parents=True)
+    target.write_text("HAND-WRITTEN\n")
+
+    result = _run("--home", str(home), "--out", str(out))
+
+    assert result.returncode == 1
+    assert str(target) in result.stderr
+    assert target.read_text() == "HAND-WRITTEN\n"
+    assert not (out / "rules").exists()
+
+
+def test_home_migrates_user_catalogs_alongside_customizations(tmp_path: Path) -> None:
+    """``--home ~/.ai-hats --out ~/.ai-hats/library`` translates traits/rules/skills too."""
+    home = tmp_path / ".ai-hats"
+    (home / "traits" / "personal-workflow").mkdir(parents=True)
+    (home / "traits" / "personal-workflow" / "config.yaml").write_text(
+        "name: personal-workflow\n"
+        "injection: |\n  PERSONAL WORKFLOW\n"
+        "composition:\n"
+        "  rules: [personal-rule]\n"
+        "  skills: [personal-skill]\n"
+    )
+    (home / "rules" / "personal-rule").mkdir(parents=True)
+    (home / "rules" / "personal-rule" / "rule.md").write_text("Check twice.\n")
+    (home / "skills" / "personal-skill").mkdir(parents=True)
+    (home / "skills" / "personal-skill" / "SKILL.md").write_text(
+        "---\nname: personal-skill\ndescription: d\n---\n# Personal Skill\n"
+    )
+    (home / "customizations.yaml").write_text(
+        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+    )
+    (home / "library_paths.yaml").write_text("paths:\n  - /tmp/custom-lib\n")
+
+    out = home / "library"
+    first = _run("--home", str(home), "--out", str(out))
+    assert first.returncode == 0, first.stderr
+    assert "personal-workflow" in (out / "overrides" / "customize-maintainer.yaml").read_text()
+    assert "personal-rule" in (out / "personal-workflow.yaml").read_text()
+    assert "PERSONAL WORKFLOW" in (out / "personal-workflow" / "prompt.md").read_text()
+    assert "Check twice." in (out / "rules" / "personal-rule.md").read_text()
+    assert "type: skill" in (out / "skills" / "personal-skill" / "SKILL.md").read_text()
+    assert "/tmp/custom-lib" in (home / "config.yaml").read_text()
+    assert not (out / "config.yaml").exists()
+    assert not (out / "core").exists()
+
+    snap = {
+        path.relative_to(out).as_posix(): path.read_bytes()
+        for path in out.rglob("*")
+        if path.is_file()
+    }
+    second = _run("--home", str(home), "--out", str(out))
+    assert second.returncode == 0, second.stderr
+    assert {
+        path.relative_to(out).as_posix(): path.read_bytes()
+        for path in out.rglob("*")
+        if path.is_file()
+    } == snap
+
+
+def test_customization_escapes_regex_metacharacters_in_role_name(tmp_path: Path) -> None:
+    """P2 #7: role names containing regex metacharacters like '.' must be escaped in apply."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "customizations.yaml").write_text(
+        "customizations:\n  dev.py:\n    add:\n      traits: [focus]\n"
+    )
+    out = tmp_path / "out"
+    res = _run("--home", str(home), "--out", str(out))
+    assert res.returncode == 0, res.stderr
+    text = (out / "overrides" / "customize-dev.py.yaml").read_text()
+    assert r'apply: "^dev\.py$"' in text

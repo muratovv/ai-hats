@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**377 of 377 files catalogued — 386 flows.**
+**375 of 375 files catalogued — 384 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -475,14 +475,14 @@ as a claim to check, not as evidence.
 
 *pins HATS-2174*
 
-- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in `-re` to compile or transform the cooked session directory before the harness starts
+- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in flat mode to compile or transform the cooked session directory before the harness starts
 - **cmds**
 
   ```console
-  ai-hats --dry-run-json -p grok -re build-demo
-  ai-hats --dry-run-json --materialize -p grok -re build-demo
-  ai-hats --dry-run-json --materialize -p grok -re "maintainer"
-  ai-hats --dry-run-json --materialize -p grok -re "maintainer + clear_session_build"
+  ai-hats --dry-run-json -p grok -r build-demo
+  ai-hats --dry-run-json --materialize -p grok -r build-demo
+  ai-hats --dry-run-json --materialize -p grok -r "maintainer"
+  ai-hats --dry-run-json --materialize -p grok -r "maintainer + clear_session_build"
   ```
 
 - **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
@@ -1111,21 +1111,6 @@ as a claim to check, not as evidence.
 - **expect** — Version, Interpreter, Venv, Source, Library, and Resolved via lines appear in output for both fresh and role-active projects, with no task_complete branch
 - **why** — installation health diagnostics must remain accessible when no active role is set so users can verify tool setup before initializing
 
-## `test_config_status_provenance_layers.py`
-
-*pins HATS-525*
-
-- **flow** — a user configures global traits for a role and inspects rule provenance in status output
-- **cmds**
-
-  ```console
-  ai-hats config customize assistant --add-trait hats525-global-trait --global
-  ai-hats config status
-  ```
-
-- **expect** — both the trait name and its bundled rules display the (global) tag in status output rather than (built-in)
-- **why** — labeling global or custom rules as built-in misinforms users about which layer provides active prompt guidance
-
 ## `test_config_status_stable_source.py`
 
 *pins HATS-779*
@@ -1200,20 +1185,6 @@ as a claim to check, not as evidence.
 
 - **expect** — the composed chain asks, with no ticket rewrite; a grant, the consent ack and an unparsable line never turn the question into silence; the verb refuses fs.remove by name; an ordinary removal is not asked about; a role without trait-agent asks the same question with no command wrapper armed
 - **why** — Claude Code's own prompt for a critical-path rm times out into a refusal, so the launch switches that timer off and the gate becomes the only question; a gate that goes quiet here hands the removal to the harness's classifier (ADR-0039)
-
-## `test_customize_parallel_writes.py`
-
-*pins HATS-526*
-
-- **flow** — multiple developer processes concurrently customizing role configurations
-- **cmds**
-
-  ```console
-  ai-hats config customize role-1 --add-trait trait-1
-  ```
-
-- **expect** — file lock serializes configuration updates so no concurrent customizations are lost
-- **why** — without file locking during config customize, concurrent processes overwrite each other's additions
 
 ## `test_dead_cwd_fail_loud.py`
 
@@ -2524,7 +2495,7 @@ as a claim to check, not as evidence.
 
 *pins HATS-2004*
 
-- **flow** — a project shapes a shipped role through `customizations:` in ai-hats.yaml and asks what that role costs
+- **flow** — a project shapes a shipped role through a flat library override under `libraries/overrides/` and asks what that role costs
 - **cmds**
 
   ```console
@@ -2532,8 +2503,8 @@ as a claim to check, not as evidence.
   ai-hats list tokens assistant --approx
   ```
 
-- **expect** — the table carries the trait the overlay added (its injection and its skill) and the overlay's own injection_append, with an Always-on footer
-- **why** — `list tokens` walked the role's declared tree, so everything a project or a user-global customizations.yaml added was missing from the figure the skill-engineer injection tells the agent to quote; show-prompt composed with overlays and list tokens without, two answers to one question
+- **expect** — the table carries the trait the override added (its prompt and its skill) and the override's own extra prompt, with an Always-on footer
+- **why** — `list tokens` used to walk only the role's declared tree, missing project overrides while show-prompt composed them
 
 ## `test_master_ci_gate.py`
 
@@ -2571,17 +2542,19 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer regenerates the candidate copy of the whole shipped library, twice, and feeds the script a root it must refuse
+- **flow** — a maintainer runs cutover on a copy of the shipped library, migrates a standalone library.paths root and user home (~/.ai-hats) and launches through the real CLI, and feeds the script a root it must refuse
 - **cmds**
 
   ```console
-  python scripts/migrate_experimental.py --root <copy>
-  python scripts/migrate_experimental.py --root <copy>
+  python scripts/migrate_experimental.py --root <copy> --cutover
+  python scripts/migrate_experimental.py --root <standalone> --cutover
+  python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+  ai-hats -r maintainer --dry-run-json
   python scripts/migrate_experimental.py --root <synthetic> --only oddball
   ```
 
-- **expect** — the copy's experimental/ is byte-equal to the committed one, including hook files and the shared hooks payload; a symlink that stays inside the library root is kept; the second run changes nothing; a config.yaml key outside the ADR-0034 D6 table refuses naming the file; an apps row becomes a hook file the composite names
-- **why** — experimental/ is a derived artifact: what is committed must be what the script produces, or the candidate reads a hand-edited library (ADR-0034 D6)
+- **expect** — an already-flat library is left byte-identical and grows no experimental/; the second run changes nothing; migrated standalone library.paths and ~/.ai-hats/library roots compose cleanly through the real CLI; a config.yaml key outside the ADR-0034 D6 table refuses naming the file
+- **why** — the shipped tree is the flat form. Cutover on it must not invent a shadow.
 
 ## `test_migration_no_replay_without_config.py`
 
@@ -2913,8 +2886,8 @@ as a claim to check, not as evidence.
   ai-hats -re --dry-run-json "давай возьмем задачку"
   ```
 
-- **expect** — the sentence is the launch prompt and the role stays the project default; under -re the same sentence is refused as a name
-- **why** — default candidate mode claimed every positional as an expression, so a prompt died in the name grammar before the session started
+- **expect** — the sentence is the launch prompt and the role stays the project default; removed -re refuses with its migration message
+- **why** — default flat-library mode keeps the provider prompt separate from the expression passed with -r
 
 ## `test_provider_entry_point_discovery.py`
 
@@ -3240,20 +3213,21 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer projects the plan of an expression over the candidate library and reads the prompt of a bare trait, which the reference path refuses
+- **flow** — a maintainer keeps a positional prompt on the project role, projects an expression with -r, and reads the prompt of a bare trait
 - **cmds**
 
   ```console
   ai-hats --dry-run-json "hypothesis-intake + worker"
-  ai-hats -re --dry-run-json "hypothesis-intake + worker"
-  ai-hats -re dry-run "hypothesis-intake + worker" --json
+  ai-hats -r "hypothesis-intake + worker" --dry-run-json
+  ai-hats dry-run "hypothesis-intake + worker" --json
   ai-hats -r maintainer --dry-run-json
-  ai-hats -re show-prompt worker
+  ai-hats show-prompt worker
   ai-hats config show-prompt --role worker
+  ai-hats --dry-run-json
   ```
 
-- **expect** — without -re the quoted string is the prompt and the role stays the project default; under -re the composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
-- **why** — the two projections are the only readers of the candidate plan until a session runs from it; the trait that could not be shown is the measured baseline the flat model exists to remove
+- **expect** — without -r the quoted string is the prompt and the role stays the project default; under -r the composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 on both flat projections; a no-role dry-run exits 2 with the `ai-hats -r "<expr>"` recovery hint
+- **why** — the two projections read the same flat plan while the launch keeps the provider prompt separate from its role expression
 
 ## `test_re_dry_run_hooks.py`
 
@@ -3280,21 +3254,20 @@ as a claim to check, not as evidence.
 
 *pins HATS-2134*
 
-- **flow** — a person passes a word to a launch, and names an expression with -re
+- **flow** — a person passes a positional prompt, and names an expression with -r
 - **cmds**
 
   ```console
   ai-hats --dry-run-json maintainer
-  ai-hats -re --dry-run-json maintainer
-  ai-hats -re --dry-run-json -- maintainer
-  ai-hats -re --dry-run-json maintainer+worker
-  ai-hats -re --dry-run-json "maintainer + worker"
+  ai-hats -r maintainer --dry-run-json
+  ai-hats -r maintainer+worker --dry-run-json
+  ai-hats -r "maintainer + worker" --dry-run-json
   ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
   ai-hats -r maintainer --dry-run
   ```
 
-- **expect** — without -re the word is the prompt on the project role; -re and -re -- name the expression; a plus without spaces reaches the parser; a quoted sum stays an expression; a provider word under -r is still refused
-- **why** — -re is the only switch that takes a positional expression, and -r still refuses a missing command
+- **expect** — without -r the word is the prompt on the project role; -r names the expression; a plus without spaces reaches its parser; a quoted sum stays an expression; a provider word after the expression is still refused
+- **why** — flat launch keeps provider input separate from the expression grammar
 
 ## `test_re_overrides.py`
 
@@ -3546,7 +3519,7 @@ as a claim to check, not as evidence.
   ai-hats session retro <sid>
   ```
 
-- **expect** — the right role is composed into the child claude process, and entries from BOTH ~/.ai-hats/customizations.yaml and <project>/ai-hats.yaml reach the materialized prompt tagged with the correct provenance; the child echoes the magic word, proving the composed prompt actually arrived rather than merely being written to disk; the reviewer then runs under the correct role and emits draft HYP verdicts and PROP actions into the tracker; the two turns stay under the $0.20 cap
+- **expect** — the right role is composed into the child claude process, and entries from BOTH ~/.ai-hats/overrides/ and <project>/libraries/overrides/ reach the materialized prompt; the child echoes the magic word, proving the composed prompt actually arrived rather than merely being written to disk; the reviewer then runs under the correct role and emits draft HYP verdicts and PROP actions into the tracker; the two turns stay under the $0.20 cap
 - **why** — composition can be correct on disk and still never reach the child — HATS-452 and HATS-501 were exactly that, so only an echo from the model proves delivery. The true user-facing flow here is bare `ai-hats` HITL; this drives `execute --batch` as a standing workaround because HITL audit.md does not capture assistant responses (HATS-529) and auto-retro spawn lives only in WrapRunner finalize (HATS-530). Swap back when both land — the catalog row is the reminder that this one is not yet the flow it means to pin.
 
 ## `test_root_residue_swept.py`
@@ -3656,15 +3629,15 @@ as a claim to check, not as evidence.
 
 *pins HATS-1862*
 
-- **flow** — a developer launching a session whose role composes a skill that declares a runtime hook, but the skill no longer ships the script
+- **flow** — a developer launching a session whose role composes a runtime hook whose script is not executable
 - **cmds**
 
   ```console
   ai-hats -r hook-role
   ```
 
-- **expect** — the session starts, and the pre-launch banner says which gate will not run and which file the skill is missing
-- **why** — the manifest writers used to drop such a row in silence, so the session ran with the gate off and nothing but a harness stderr line said so
+- **expect** — the session starts, and the pre-launch banner says which gate will not run and which file is not executable
+- **why** — the manifest writers used to drop broken hook rows in silence, so the session ran with the gate off and nothing surfaced to the developer
 
 ## `test_runtime_hooks_execute_from_session_tree.py`
 
@@ -3691,14 +3664,14 @@ as a claim to check, not as evidence.
   ai-hats self init -r assistant -p claude --no-update   # the precondition
   ai-hats config show-prompt -r "assistant + ai-hats-framework"
   ai-hats config show-prompt -r "assistant - trait-se-mindset"
-  ai-hats config show-prompt -r "assistant+ai-hats-framework"    # compact form
+  ai-hats config show-prompt -r "assistant+ai-hats-framework"    # glued +, refused
   ai-hats agent "assistant + ai-hats-framework" --task hello --dry-run --json
   ai-hats --dry-run-json -r "assistant + ai-hats-framework"
-  ai-hats config set -r "assistant + ai-hats-framework"          # must refuse
+  ai-hats config set -r "assistant + ai-hats-framework"          # persists expression
   ai-hats -r assistant + ai-hats-framework                       # no-resolve: bare +, must refuse
   ```
 
-- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay, and compact and spaced spellings are byte-identical; the composed prompt is measurably larger than the base through both `agent --dry-run --json` and `--dry-run-json`; an unknown component, a role in second position, and a bare unquoted `+` each exit 2 with a named error and no traceback; `config set` refuses to persist and leaves ai-hats.yaml byte-identical
+- **expect** — an added trait's injection appears in the prompt, a removed one disappears while its siblings stay; a glued `+` is refused because an operator is its own token; a role in second position composes, because a role is a term; an unknown component exits 2 with a named error and no traceback; `config set` persists a valid flat expression into ai-hats.yaml
 - **why** — composition is the surface where a wrong answer is silent — a trait that fails to attach still yields a working prompt, just not the one asked for, so only comparing prompts catches it
 
 ## `test_safe_delete_and_bump_internal.py`

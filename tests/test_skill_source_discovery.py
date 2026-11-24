@@ -40,16 +40,22 @@ def _project(tmp_path: Path) -> Path:
 
 
 def test_registered_skill_source_is_resolvable(tmp_path):
+    from ai_hats.library_paths import find_component_dir
+
     root = _skill_root(tmp_path, "engine_pkg", "engine-skill")
     ss.register_skill_source("engine_pkg", root)
 
     asm = Assembler(_project(tmp_path))
 
     assert root in asm.library_paths
-    assert asm.resolver.resolve_skill_dir("engine-skill") == root / "skills" / "engine-skill"
+    assert find_component_dir(asm.library_paths, "skills", "engine-skill") == (
+        root / "skills" / "engine-skill"
+    )
 
 
 def test_project_override_beats_engine_skill_source(tmp_path):
+    from ai_hats.library_paths import find_component_dir
+
     engine = _skill_root(tmp_path, "engine_pkg", "shared", body="ENGINE")
     ss.register_skill_source("engine_pkg", engine)
 
@@ -61,7 +67,7 @@ def test_project_override_beats_engine_skill_source(tmp_path):
     # library_paths=[projlib] is the highest-priority (explicit) tier.
     asm = Assembler(_project(tmp_path), library_paths=[projlib])
 
-    assert asm.resolver.resolve_skill_dir("shared") == proj_skill
+    assert find_component_dir(asm.library_paths, "skills", "shared") == proj_skill
 
 
 def test_engine_skill_source_outranks_builtin_tier(tmp_path):

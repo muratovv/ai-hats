@@ -787,7 +787,7 @@ After `ai-hats self init`, the composed role is materialized into your project. 
 ## Cookbook entries
 
 - **Add a project-specific rule that bans `git push --force`** — make `<project>/libraries/rules/no-force-push/rule.md` with the constraint, then `ai-hats config customize <role> --add-rule no-force-push`.
-- **Tweak the injection of a built-in trait** — copy `packages/ai-hats-library/src/ai_hats_library/usage/traits/<name>/config.yaml` into your `<project>/libraries/traits/<name>/`, edit the `injection:` block, `ai-hats self init`. Same last-wins rule applies to traits.
+- **Tweak the injection of a built-in trait** — copy `packages/ai-hats-library/src/ai_hats_library/core/trait-base.yaml` into your project library, edit its prompt, `ai-hats self init`. Same last-wins rule applies to traits.
 - **Share a private skill across projects** — put it under `~/.ai-hats/skills/<name>/`. Every project on your machine sees it without further config.
 
 ## Migrating from a removed built-in component
@@ -843,18 +843,11 @@ turn to answer a question that arises only while verifying a change.
   `traits`, `rules`, `skills`, `apps`. It is `extra="forbid"`, and an unknown key
   is stripped with one stderr WARN each (`_strip_unknown_composition_keys`) —
   not silently.
-- `class CompositionResult` in
-  `packages/ai-hats-core/src/ai_hats_core/composition.py` — what
-  `Composer.compose()` returns (`Composer` itself lives in
-  `src/ai_hats/composer.py`). There is **no `traits` field**: trait text is
-  `trait_injections`, a dict keyed by trait name. Rules and skills dedup by name,
-  but injections dedup by **text** — two traits carrying identical injection
-  prose contribute it once, silently.
-- `merged_injection` joins ONLY injections — trait, role and overlay text. Rule
-  BODIES are a separate `## RULES` section the provider appends
-  (`providers.py:339`), and skill descriptions never enter the prompt at all: the
-  harness indexes them. To verify a rule or skill body, read the file or
-  `ResolvedComponent`; grepping `merged_injection` for one finds nothing.
+- `class CompositionPlan` in `src/ai_hats/surfaces/plan.py` — what flat
+  processing (`src/ai_hats/processing/`) returns from `compose()`. Carries
+  `prompt` (ordered `PromptBlock` entries rendered as `plan.prompt.text`),
+  `skills`, `hooks` (runtime + external), and `trace`. Rules render into the
+  `RULES` prompt block, while skill bodies stay on disk for harness discovery.
 - `builtin_library_root` / `builtin_library_layers` in
   `src/ai_hats/paths/library.py` (`paths` is a package, not `paths.py`;
   `assembler.py` only imports the layers helper under an alias). Precedence:

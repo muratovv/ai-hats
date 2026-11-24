@@ -28,37 +28,38 @@ from ai_hats.paths import PROJECT_CONFIG
 
 @pytest.fixture
 def project_with_library(tmp_path: Path) -> Path:
-    """Build a minimal project + library so Assembler can compose a real role."""
+    """Build a minimal project + flat library so Assembler can compose a real role."""
     project = tmp_path / "proj"
     project.mkdir()
 
     lib = project / "libraries"
-
-    rule_a = lib / "rules" / "rule_a"
-    rule_a.mkdir(parents=True)
-    (rule_a / "rule.md").write_text("# rule_a\nDo A.\n")
+    (lib / "rules").mkdir(parents=True)
+    (lib / "rules" / "rule_a.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\nheading: rule_a\n---\n# rule_a\nDo A.\n"
+    )
 
     skill_x = lib / "skills" / "skill_x"
     skill_x.mkdir(parents=True)
     (skill_x / "SKILL.md").write_text(
-        "---\nname: skill_x\ndescription: Does X efficiently\n---\n# Skill X\n"
+        "---\nname: skill_x\ndescription: Does X efficiently\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# Skill X\n"
     )
 
-    trait_alpha = lib / "traits" / "trait-alpha"
-    trait_alpha.mkdir(parents=True)
-    (trait_alpha / "config.yaml").write_text(
-        "name: trait-alpha\n"
-        "composition:\n  rules: [rule_a]\n"
-        "injection: |\n  Alpha trait injection.\n"
+    (lib / "trait-alpha").mkdir(parents=True)
+    (lib / "trait-alpha" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nAlpha trait injection.\n"
+    )
+    (lib / "trait-alpha.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: trait-alpha::prompt + rules::rule_a\n"
     )
 
-    role_dir = lib / "roles" / "test-role"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities: [Reliability, Velocity]\n"
-        "composition:\n  traits: [trait-alpha]\n  skills: [skill_x]\n"
-        "injection: |\n  Role injection text.\n"
+    (lib / "test-role").mkdir(parents=True)
+    (lib / "test-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nRole injection text.\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: test-role::prompt + trait-alpha + skills::skill_x\ntags: [role]\n"
     )
 
     (project / PROJECT_CONFIG).write_text(
@@ -68,8 +69,11 @@ def project_with_library(tmp_path: Path) -> Path:
 
 
 def _compose(project: Path, role: str = "test-role"):
+    from ai_hats.composition_seam import _candidate_plan
+
     asm = Assembler(project)
-    return asm, asm.composer.compose(role)
+    _, plan, _ = _candidate_plan(project, role)
+    return asm, plan
 
 
 def _canonical(project: Path) -> Path:
@@ -243,12 +247,11 @@ def test_write_canonical_ignores_priorities_role_traits_rules_skills(
     on-disk files. Regression test for the HATS-294 contract: composition is
     consumed per-session by Provider, never materialized.
     """
-    asm, result = _compose(project_with_library)
-    assert result.priorities  # sanity: the fixture role declares priorities
-    assert result.role_injection
-    assert result.trait_injections
-    assert result.rules
-    assert result.skills
+    asm, plan = _compose(project_with_library)
+    assert "Role injection text." in plan.prompt.text
+    assert "Alpha trait injection." in plan.prompt.text
+    assert "Do A." in plan.prompt.text
+    assert plan.skills
 
     asm.write_canonical()
 

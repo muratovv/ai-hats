@@ -6,6 +6,9 @@ description: >-
   destructive operations, or after adding new persistent storage such as a
   database or volume.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Backup & Recovery
 

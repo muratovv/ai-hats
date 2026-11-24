@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+from ai_hats_core import atomic_write_text
+
 from ..diagnostics import Diagnostic, Level
 from ..paths._dirs import user_home
 from .errors import ProcessingError
@@ -36,7 +38,8 @@ def read_slots(
 ) -> Slots:
     """``active`` arrives parsed. ``library`` stays in ``_extra``, off ``default_role``."""
     extra = getattr(config, "_extra", {})
-    default, project_paths = _library_block(extra.get("library"), project_dir)
+    raw_library = extra.get("library") if isinstance(extra, Mapping) else None
+    default, project_paths = _library_block(raw_library, project_dir)
     if default is None and active is None:
         # Legacy names fill only when both new slots are empty — same order as -r.
         default = _configured_role(config, "default_role")
@@ -71,22 +74,52 @@ def _configured_role(config: object, name: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def machine_active(path: Path) -> str | None:
-    """``active`` from a machine config, or None when the file is absent."""
-    if not path.is_file():
-        return None
+def read_local_config(path: Path) -> dict[str, str]:
+    """Read ``<ai_hats_dir>/local.yaml`` (closed schema: ``active``, ``venv``)."""
+    if not isinstance(path, Path) or not path.is_file():
+        return {}
     raw = yaml.safe_load(path.read_text()) or {}
     if not isinstance(raw, Mapping):
         raise ProcessingError(f"{path}: not a mapping")
     unknown = set(raw) - _LOCAL_KEYS
     if unknown:
         raise ProcessingError(f"{path}: unknown key {sorted(unknown)[0]!r}")
-    active = raw.get("active")
-    if active is None:
-        return None
-    if not isinstance(active, str):
-        raise ProcessingError(f"{path}: active must be an expression")
-    return active
+    out: dict[str, str] = {}
+    for key in ("active", "venv"):
+        val = raw.get(key)
+        if val is None:
+            continue
+        if not isinstance(val, str):
+            kind = "an expression" if key == "active" else "a path string"
+            raise ProcessingError(f"{path}: {key} must be {kind}")
+        if val:
+            out[key] = val
+    return out
+
+
+def machine_active(path: Path) -> str | None:
+    """``active`` from a machine config, or None when the file is absent."""
+    return read_local_config(path).get("active")
+
+
+def machine_venv(path: Path) -> str | None:
+    """``venv`` from a machine config, or None when absent."""
+    return read_local_config(path).get("venv")
+
+
+def write_local_venv(path: Path, venv: str | None) -> None:
+    """Persist or clear ``venv`` in ``local.yaml``, preserving ``active``."""
+    data = read_local_config(path)
+    if venv is None:
+        data.pop("venv", None)
+    else:
+        data["venv"] = venv
+    if not data:
+        path.unlink(missing_ok=True)  # safe-delete: ok empty-local-config
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    atomic_write_text(path, text if text.endswith("\n") else f"{text}\n")
 
 
 def _user_paths(diagnostics: list[Diagnostic]) -> tuple[Path, ...]:

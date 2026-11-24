@@ -5,10 +5,8 @@ description: >-
   lifetime — an unbounded while/until loop, an unbounded background
   launch, or a long-running command with no timeout.
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash
-        script: hooks/pre_bash_lifetime_guard.sh
+  schema_version: 1
+  type: skill
 license: MIT
 ---
 

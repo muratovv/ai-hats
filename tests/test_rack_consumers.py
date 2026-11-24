@@ -532,11 +532,14 @@ def test_a_role_that_is_set_but_unresolvable_still_refuses(tmp_path):
     (tmp_path / "ai-hats.yaml").write_text(
         "schema_version: 1\nactive_role: ghost\ndefault_role: ghost\n"
     )
-    declaring = tmp_path / "libraries" / "roles" / "declares"
-    declaring.mkdir(parents=True)
-    (declaring / "config.yaml").write_text(
-        "name: declares\ncomposition:\n  checks:\n"
-        "    - {skill: s, script: hooks/x.sh, on: ['review->done']}\n"
+    hooks_dir = tmp_path / "libraries" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    x_sh = tmp_path / "libraries" / "x.sh"
+    x_sh.write_text("#!/bin/sh\nexit 0\n")
+    x_sh.chmod(0o755)
+    (hooks_dir / "x.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: workflow\napp: rack\n"
+        "object: tasks\nat: 'review->done'\non_error: refuse\nrun: ../x.sh\n"
     )
     assert check_resolve.declares_checks(tmp_path) is True, "precondition: probe must see it"
     runner = _extension(tmp_path, tasks_dir=tmp_path / "tasks", topology=_topology())
@@ -837,9 +840,8 @@ def test_a_project_without_declarations_never_composes(tmp_path, monkeypatch):
         check_resolve, "_library_roots", lambda _p: [_library(tmp_path / "lib", declares=False)]
     )
     monkeypatch.setattr(
-        check_resolve,
-        "_compose_role",
-        lambda _p, _identity=None: pytest.fail("composed a project that declares no checks"),
+        "ai_hats.composition_seam.armed_plan",
+        lambda *_a, **_kw: pytest.fail("composed a project that declares no checks"),
     )
     # HATS-1594: and it must not be REFUSED either. Reading the envelope before
     # the probe made a half-identified session abort every transition of a
@@ -873,15 +875,13 @@ def test_a_declared_binding_is_detected_by_the_byte_probe(tmp_path, monkeypatch)
 
 
 def test_a_broken_composition_refuses_instead_of_passing_quietly(tmp_path, monkeypatch):
-    """R6: ``compose_for_carry`` swallows every exception and returns ``None``.
-    That is a deliberate fail-open for worktree carry and the HYP-078 hole here."""
+    """R6: a broken compose raises CheckResolutionError rather than returning empty."""
     monkeypatch.setattr(
         check_resolve, "_library_roots", lambda _p: [_library(tmp_path / "lib", declares=True)]
     )
     monkeypatch.setattr(
-        check_resolve,
-        "_compose_role",
-        lambda _p, _identity=None: (_ for _ in ()).throw(RuntimeError("library schema is newer")),
+        "ai_hats.composition_seam.armed_plan",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("library schema is newer")),
     )
 
     with pytest.raises(CheckResolutionError) as exc_info:
@@ -891,19 +891,17 @@ def test_a_broken_composition_refuses_instead_of_passing_quietly(tmp_path, monke
 
 
 def test_a_composition_error_list_is_a_refusal_not_a_warning(tmp_path, monkeypatch):
-    """R6, second half: ``compose_for_role`` reports a missing role into
-    ``result.errors`` rather than raising — for this channel that is a refusal."""
+    """R6, second half: a composition reporting errors is a refusal, not a warning."""
     monkeypatch.setattr(
         check_resolve, "_library_roots", lambda _p: [_library(tmp_path / "lib", declares=True)]
     )
-    monkeypatch.setattr(
-        check_resolve,
-        "_compose_role",
-        lambda _p, _identity=None: _composition(errors=["Role 'ghost' not found"]),
-    )
 
     with pytest.raises(CheckResolutionError) as exc_info:
-        check_resolve.resolve_carried_checks(tmp_path, "rack")
+        check_resolve.resolve_carried_checks(
+            tmp_path,
+            "rack",
+            compose=lambda _p: _composition(errors=["Role 'ghost' not found"]),
+        )
 
     assert "Role 'ghost' not found" in str(exc_info.value)
 
@@ -920,13 +918,12 @@ def test_a_point_outside_the_kernel_topology_is_carried_and_then_skipped(tmp_pat
     monkeypatch.setattr(
         check_resolve, "_library_roots", lambda _p: [_library(tmp_path / "lib", declares=True)]
     )
-    monkeypatch.setattr(
-        check_resolve,
-        "_compose_role",
-        lambda _p, _identity=None: _composition(checks=(stray, live)),
-    )
 
-    carried = check_resolve.resolve_carried_checks(tmp_path, "rack")
+    carried = check_resolve.resolve_carried_checks(
+        tmp_path,
+        "rack",
+        compose=lambda _p: _composition(checks=(stray, live)),
+    )
     assert [list(c.at) for c in carried] == [["plan->execute"], ["review->done"]]
 
     runner = _extension(

@@ -34,6 +34,9 @@ SKILL_MD = """\
 ---
 name: probe-skill
 description: Ships the recording probe these tests bind.
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Probe Skill
@@ -42,27 +45,6 @@ description: Ships the recording probe these tests bind.
 #: Writes the envelope verbatim and passes. Verbatim on purpose: a probe that
 #: parsed here would prove its own jq line, not the contract.
 RECORD_SH = f'printf "%s\\n" "$AI_HATS_HOOK_CALL" >> "$AI_HATS_PROJECT_DIR/{LEDGER}"\nexit 0\n'
-
-#: Both WIDE inputs — every road into the state (HATS-1719). `->execute` is the
-#: road the epic automation takes, `->done` the one a person forces.
-_ROLE_YAML = f"""\
-name: probe
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {SKILL}
-  apps:
-    rack:
-      tasks:
-        - run: {SKILL}/{SCRIPT}
-          at: ['->done', '->execute']
-          on_error: refuse
-injection: |
-  # ROLE: probe
-"""
 
 _PROJECT_YAML = """\
 schema_version: 4
@@ -90,16 +72,41 @@ def probe_project(shared_launcher, tmp_path: Path) -> tuple[Path, dict[str, str]
     (project / ".gitignore").write_text(".agent/\n", encoding="utf-8")
     (project / TASKS_SUB).mkdir(parents=True)
 
-    skill_dir = project / "libraries" / "skills" / SKILL
+    lib = project / "libraries"
+    skill_dir = lib / "skills" / SKILL
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
     script = skill_dir / SCRIPT
     script.write_text(f"#!/usr/bin/env bash\n{RECORD_SH}", encoding="utf-8")
     script.chmod(0o755)
 
-    role_dir = project / "libraries" / "roles" / "probe"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(_ROLE_YAML, encoding="utf-8")
+    # Both WIDE inputs — every road into the state (HATS-1719). `->execute` is
+    # the road the epic automation takes, `->done` the one a person forces.
+    hooks_dir = lib / "hooks"
+    hooks_dir.mkdir(parents=True)
+    for hname, point in (("probe_done", "->done"), ("probe_execute", "->execute")):
+        (hooks_dir / f"{hname}.yaml").write_text(
+            "schema_version: 1\n"
+            "type: hook\n"
+            "kind: workflow\n"
+            "app: rack\n"
+            "object: tasks\n"
+            f"at: {point!r}\n"
+            f"run: ../skills/{SKILL}/{SCRIPT}\n"
+            "on_error: refuse\n",
+            encoding="utf-8",
+        )
+    prompt = lib / "probe" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: probe\n",
+        encoding="utf-8",
+    )
+    (lib / "probe.yaml").write_text(
+        f"schema_version: 1\ntype: composite\ntags: [role]\n"
+        f"expr: probe::prompt + skills::{SKILL} + hooks::probe_done + hooks::probe_execute\n",
+        encoding="utf-8",
+    )
 
     git(project, "add", "-A")
     git(project, "commit", "-m", "seed")

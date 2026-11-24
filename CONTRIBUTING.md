@@ -369,7 +369,7 @@ it lives in `core/skills/` and declares `requires.cli: ai-hats-rack`; the
 (ADR-0016). The dependency arrow is skill → tool, so the skill iterates without
 forcing an engine release.
 
-**Touching `src/ai_hats/pipeline/`, `src/ai_hats/runtime.py`, or `src/ai_hats/composer.py`?** Read [ADR-0005](docs/adr/0005-composition-and-pipeline-value-contract.md) first — composition / pipeline-funnel / HITL-vs-Automate invariants must be preserved. Rule `rule_composition_value_contract` (injected via the `ai-hats-dev` trait, so both roles that edit this repo carry it; it rode `trait-agent` until 2026-08-26) is the agent-facing short form.
+**Touching `src/ai_hats/pipeline/`, `src/ai_hats/runtime.py`, or `src/ai_hats/processing/`?** Read [ADR-0005](docs/adr/0005-composition-and-pipeline-value-contract.md) first — composition / pipeline-funnel / HITL-vs-Automate invariants must be preserved. Rule `rule_composition_value_contract` (injected via the `ai-hats-dev` trait, so both roles that edit this repo carry it; it rode `trait-agent` until 2026-08-26) is the agent-facing short form.
 
 For end-user docs on extending the library (worked examples for roles /
 traits / rules / skills, override precedence, replacing a system role) see

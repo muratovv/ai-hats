@@ -14,12 +14,12 @@ from types import SimpleNamespace
 import pytest
 
 from ai_hats.assembler import Assembler
-from ai_hats.materialize import compose_to_run
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
+from ai_hats.processing import Root, compose
+from ai_hats.provenance import ComponentLayer
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 from ai_hats.session_plan import probe_host
-from ai_hats.surfaces import adapt
 from ai_hats.surfaces.kimi import KimiSurface
 from ai_hats.surfaces.kimi.provider import _readiness_findings
 
@@ -134,14 +134,22 @@ def _library(root: Path) -> Path:
     lib = root / "lib"
     skill_dir = lib / "skills" / "demo"
     skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("---\nname: demo\ndescription: test\n---\nbody\n")
-    role_dir = lib / "roles" / "test-role"
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: demo\ndescription: test\nai_hats:\n  schema_version: 1\n  type: skill\n---\nbody\n"
+    )
+    role_dir = lib / "test-role"
     role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\n"
-        "priorities:\n  - Reliability\n"
-        "composition:\n  skills: [demo]\n"
-        "injection: '## ROLE\nbody'\n"
+    (role_dir / "priorities.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: priorities\n---\n1. Reliability\n"
+    )
+    (role_dir / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n## ROLE\nbody\n"
+    )
+    (lib / "test-role.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "expr: test-role::priorities + test-role::prompt + skills::demo\n"
+        "tags: [role]\n"
     )
     return lib
 
@@ -157,13 +165,10 @@ def kimi_project(tmp_path, monkeypatch):
     ProjectConfig(provider="kimi", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[lib])
     asm.init()
-    result = compose_to_run(asm, "test-role")
-    composition = adapt(
-        result,
-        identity="test-role",
+    composition = compose(
+        "test-role",
+        [Root(lib, ComponentLayer.BUILT_IN)],
         layout=asm.layout,
-        resolver=asm.resolver,
-        overlays=(),
         diagnostics=[],
     )
     return asm, composition

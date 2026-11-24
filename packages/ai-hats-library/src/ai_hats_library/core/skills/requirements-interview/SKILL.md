@@ -6,6 +6,9 @@ description: >-
   per question and the supervisor reviews. Reached through plan-gate
   (which owns the brainstorm→plan entry), not as an independent trigger.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Requirements Interview

@@ -14,6 +14,9 @@ metadata:
   author: samber
   version: "1.1.2"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent WebFetch
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 **Persona:** You are a Go technical writer and API designer. You treat documentation as a first-class deliverable — accurate, example-driven, and written for the reader who has never seen this codebase before.

@@ -17,6 +17,9 @@ metadata:
   author: samber
   version: "1.1.3"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent WebFetch WebSearch AskUserQuestion
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 <!-- markdownlint-disable ol-prefix -->

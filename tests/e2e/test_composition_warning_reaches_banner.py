@@ -31,33 +31,35 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
     git(project, "config", "user.name", "t")
 
     lib = tmp_path / "lib"
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text("name: trait-base\ninjection: B.\n")
-
     skill = lib / "skills" / "gate-skill"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
-        "---\nname: gate-skill\ndescription: A skill shipping one gate script.\n---\n"
+        "---\nname: gate-skill\ndescription: A skill shipping one gate script.\n"
+        "ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
     )
     script = skill / "g.sh"
     script.write_text("#!/usr/bin/env bash\nexit 0\n")
     script.chmod(0o755)
 
-    role = lib / "roles" / "warn-role"
-    role.mkdir(parents=True)
-    role_config = role / "config.yaml"
-    role_config.write_text(
-        "name: warn-role\npriorities: [Quality]\n"
-        "composition:\n"
-        "  traits:\n    - trait-base\n"
-        "  skills:\n    - gate-skill\n"
-        "  apps:\n"
-        "    rak:\n"
-        "      - run: gate-skill/g.sh\n"
-        "        at: [some-point]\n"
-        "injection: R.\n"
+    hook = lib / "hooks" / "rak.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: rak\n"
+        "at: some-point\n"
+        "run: ../skills/gate-skill/g.sh\n"
+        "on_error: refuse\n"
     )
+    (lib / "warn-role.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: warn-role::prompt + skills::gate-skill + hooks::rak\n"
+    )
+    prompt = lib / "warn-role" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n")
+    role_config = hook
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\n"
         "ai_hats_dir: .agent/ai-hats\n"

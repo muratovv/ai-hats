@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..diagnostics import Diagnostic, Level
-from ..paths.constants import LIBRARY_LAYERS
+from ..paths.constants import LIBRARY_LAYERS, REQUIRED_LIBRARY_LAYERS
 from ..provenance import ComponentLayer
 from .errors import ProcessingError
 from .parse import Entity, Hook, PromptEntity, parse_md, parse_skill, parse_yaml, place_payload
@@ -71,29 +71,50 @@ def _within(path: Path, roots: Sequence[Path]) -> bool:
     return False
 
 
+def _layer_dirs(path: Path) -> list[Path] | None:
+    """The layers under a library root, or ``None`` when ``path`` is not one."""
+    if not all((path / name).is_dir() for name in REQUIRED_LIBRARY_LAYERS):
+        return None
+    return [path / name for name in LIBRARY_LAYERS if (path / name).is_dir()]
+
+
+def _with_shadow(layer: Path, experimental: Path) -> Path:
+    shadow = experimental / layer.name
+    return shadow if shadow.is_dir() else layer
+
+
 def candidate_roots(
     library_paths: Sequence[Path],
     *,
     builtin_root: Path | None,
     owner_of: Callable[[Path], ComponentLayer] | None = None,
 ) -> list[Root]:
-    """Today's chain mapped onto its ``experimental/`` copies (ADR-0034 D6): a
-    shipped layer under ``builtin_root`` reads ``<builtin_root>/experimental/<layer>``,
-    any other root reads ``<root>/experimental``; a copy that does not exist is
-    not a root. A shipped layer is ``built-in``; ``owner_of`` classifies the rest."""
+    """The chain in flat form (ADR-0034 D6). An ``experimental/`` copy wins
+    while it exists; a shipped layer or any other root with no copy is read
+    as itself. A directory that holds the layers is those layers, not one
+    root above them — the same file would otherwise have two names. A path
+    that is not a directory is not a root. A shipped layer is ``built-in``;
+    ``owner_of`` classifies the rest."""
     roots: list[Root] = []
     for path in library_paths:
         builtin = (
             builtin_root is not None and path.parent == builtin_root and path.name in LIBRARY_LAYERS
         )
         if builtin:
-            candidate = builtin_root / EXPERIMENTAL_DIRNAME / path.name
+            chosen = [_with_shadow(path, builtin_root / EXPERIMENTAL_DIRNAME)]
             owner = ComponentLayer.BUILT_IN
         else:
-            candidate = path / EXPERIMENTAL_DIRNAME
+            layers = _layer_dirs(path)
+            if layers is not None:
+                experimental = path / EXPERIMENTAL_DIRNAME
+                chosen = [_with_shadow(layer, experimental) for layer in layers]
+            else:
+                shadow = path / EXPERIMENTAL_DIRNAME
+                chosen = [shadow if shadow.is_dir() else path]
             owner = owner_of(path) if owner_of is not None else ComponentLayer.BUILT_IN
-        if candidate.is_dir():
-            roots.append(Root(candidate, owner=owner))
+        for candidate in chosen:
+            if candidate.is_dir():
+                roots.append(Root(candidate, owner=owner))
     return roots
 
 

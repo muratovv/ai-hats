@@ -1,11 +1,11 @@
 """e2e (HATS-2174)
 
-flow:   a role author declaring `kind: build` (`at: materialize`) hooks in `-re` to compile or transform the cooked session directory before the harness starts
+flow:   a role author declaring `kind: build` (`at: materialize`) hooks in flat mode to compile or transform the cooked session directory before the harness starts
 cmds:
-    ai-hats --dry-run-json -p grok -re build-demo
-    ai-hats --dry-run-json --materialize -p grok -re build-demo
-    ai-hats --dry-run-json --materialize -p grok -re "maintainer"
-    ai-hats --dry-run-json --materialize -p grok -re "maintainer + clear_session_build"
+    ai-hats --dry-run-json -p grok -r build-demo
+    ai-hats --dry-run-json --materialize -p grok -r build-demo
+    ai-hats --dry-run-json --materialize -p grok -r "maintainer"
+    ai-hats --dry-run-json --materialize -p grok -r "maintainer + clear_session_build"
 expect: plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
 why:    without a declarative build phase after apply(plan), external rule engines either fall back to lazy compilation on the first runtime hook or hardcode engine-specific paths inside session_plan.py.
 """
@@ -77,14 +77,12 @@ def test_e2e_build_hooks_order_and_plain_dry_run_noop(tmp_project):
     cache_mat = layout.cache.session(DRY_RUN_MATERIALIZE_SESSION_ID)
 
     # HATS-2174: plain --dry-run must never run build hooks; --materialize runs them in expr order.
-    tmp_project.run("--dry-run-json", "-p", "grok", "-re", "build-demo").expect_ok()
+    tmp_project.run("--dry-run-json", "-p", "grok", "-r", "build-demo").expect_ok()
     assert not sentinel.exists()
     assert not cache_std.exists()
     assert not cache_mat.exists()
 
-    tmp_project.run(
-        "--dry-run-json", "--materialize", "-p", "grok", "-re", "build-demo"
-    ).expect_ok()
+    tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "build-demo").expect_ok()
     assert sentinel.read_text() == "ran"
     assert (cache_mat / "order.txt").read_text().splitlines() == ["first", "second"]
     manifest = json.loads((cache_mat / "manifest.json").read_text())
@@ -122,9 +120,7 @@ def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
     lib_dir = cache_mat / "library"
 
     # Positive control: maintainer alone materializes a non-empty library dir
-    tmp_project.run(
-        "--dry-run-json", "--materialize", "-p", "grok", "-re", "maintainer"
-    ).expect_ok()
+    tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "maintainer").expect_ok()
     assert lib_dir.is_dir()
     assert any(lib_dir.rglob("*"))
 
@@ -134,7 +130,7 @@ def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
         "--materialize",
         "-p",
         "grok",
-        "-re",
+        "-r",
         "maintainer + clear_session_build",
     ).expect_ok()
     assert not lib_dir.exists()
@@ -158,6 +154,6 @@ def test_e2e_failing_build_hook_refuses_materialize(tmp_project):
         "schema_version: 1\ntype: composite\nexpr: skills::broken + hooks::fail\n"
     )
 
-    res = tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-re", "failing-role")
+    res = tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "failing-role")
     assert res.exit_code != 0
     assert "boom-build-error" in (res.stderr + res.stdout)

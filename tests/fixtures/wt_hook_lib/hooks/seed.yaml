@@ -1,0 +1,5 @@
+schema_version: 1
+type: hook
+kind: worktree
+at: wt_in
+run: ../skills/e2e-wthook/hooks/seed.sh

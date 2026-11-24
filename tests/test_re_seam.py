@@ -12,8 +12,6 @@ import pytest
 from ai_hats.composition_seam import (
     build_composition_payload,
     build_preview_payload,
-    compose_for_carry,
-    compose_for_checks,
 )
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
@@ -38,7 +36,8 @@ def test_the_candidate_payload_carries_the_plan_and_no_composer_value(project: P
     assert payload.result is None
     assert payload.plan is not None
     assert payload.plan.identity == "alpha + bare"
-    assert payload.effective_role == payload.role_expression == "alpha + bare"
+    assert payload.effective_role == "alpha"
+    assert payload.role_expression == "alpha + bare"
     assert payload.provider.name == "claude"
     assert payload.layout is not None and payload.layout.root == project
     assert [m.name for b in payload.plan.prompt.blocks for m in b.members] == [
@@ -67,7 +66,8 @@ def test_the_launch_payload_is_the_candidate_plan_and_leaves_the_config(project:
     assert payload.plan.identity == "alpha + bare"
     assert payload.plan.dsl == "re"
     assert payload.plan.hooks.runtime == () and payload.plan.hooks.external == ()
-    assert payload.effective_role == payload.role_expression == "alpha + bare"
+    assert payload.effective_role == "alpha"
+    assert payload.role_expression == "alpha + bare"
     assert payload.session_factory is not None
     assert payload.audit_writer_factory is not None
     assert payload.transcript_resolver is not None
@@ -105,10 +105,6 @@ def test_a_git_hook_in_the_plan_arms_the_gate_and_the_tripwire_stays(project: Pa
     resolution = resolve_git_gates_from_plan(plan, "pre-push")
     assert [gate.path for gate in resolution.gates] == [script.resolve()]
     assert resolution.refusals == ()
-    with pytest.raises(RuntimeError, match="cannot arm"):
-        compose_for_checks(project, "gated", dsl="re")
-    with pytest.raises(RuntimeError, match="cannot arm"):
-        compose_for_carry(project, "gated", dsl="re")
     assert armed_plan(project, "alpha + bare") is None
 
 
@@ -176,39 +172,25 @@ def _monorepo_gate(repo: Path) -> Path:
     return script.resolve()
 
 
-def test_the_marker_keeps_the_channels_off_the_composer(project: Path):
-    """Under re the expression is a plan. Under the empty marker it is a role name, and this one is not."""
-    assert compose_for_checks(project, "alpha + bare", dsl="re") is None
-    assert compose_for_carry(project, "alpha + bare", dsl="re") is None
-    with pytest.raises(Exception, match="not a known trait"):
-        compose_for_checks(project, "alpha + bare", dsl="")
-
-
 def test_a_candidate_gate_does_not_need_a_configured_provider(project: Path):
     """A -p launch stores no provider in the config; the child's gate must still read the plan."""
+    from ai_hats.composition_seam import armed_plan
+
     bare = project.parent / "no-provider"
     bare.mkdir()
     ProjectConfig(provider="", library_paths=[]).save(bare / PROJECT_CONFIG)
     write_root(bare / "libraries" / "experimental")
 
-    assert compose_for_checks(bare, "alpha + bare", dsl="re") is None
-    assert compose_for_carry(bare, "alpha + bare", dsl="re") is None
+    assert armed_plan(bare, "alpha + bare") is None
 
 
-def test_startup_checks_ask_the_dispatcher_the_child_asks(project: Path):
-    """Returning payload.result can never refuse: a candidate session has no composer value."""
-    import dataclasses
-
+def test_startup_compose_returns_none_because_plan_is_used_directly(project: Path):
     from ai_hats.composition_seam import startup_compose
 
     payload = build_composition_payload(
-        project, role_override="alpha + bare", provider_name="claude", experimental=True
+        project, role_override="alpha + bare", provider_name="claude"
     )
     assert startup_compose(payload)(project) is None
-    with pytest.raises(ProcessingError, match="unknown name 'nope'"):
-        startup_compose(dataclasses.replace(payload, effective_role="nope"))(project)
-    reference = dataclasses.replace(payload, plan=dataclasses.replace(payload.plan, dsl=None))
-    assert startup_compose(reference)(project) is payload.result
 
 
 def test_a_candidate_session_is_priced_from_its_plan(project: Path):
@@ -241,7 +223,7 @@ def test_machine_active_comes_from_the_project_layout(project: Path, monkeypatch
 
 
 def test_a_silent_candidate_uses_the_project_role(project: Path):
-    """Bare -re has no expression. The role -r would launch is the expression."""
+    """With no expression the configured project role is the expression."""
     cfg = ProjectConfig.from_yaml(project / PROJECT_CONFIG)
     cfg.default_role = "alpha"
     cfg.active_role = "bare"
@@ -252,19 +234,23 @@ def test_a_silent_candidate_uses_the_project_role(project: Path):
     assert payload.plan.identity == "bare"
 
 
-def test_a_project_without_a_candidate_library_says_where_it_comes_from(
-    tmp_path: Path, monkeypatch
-):
+def test_a_shipped_layer_without_experimental_still_composes(tmp_path: Path, monkeypatch):
     proj = tmp_path / "bare"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    # A builtin root that serves the manifest but no experimental/ copy.
     builtin = tmp_path / "builtin"
     (builtin / "core" / "pipelines").mkdir(parents=True)
+    (builtin / "core" / "alpha.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: alpha::prompt\n"
+    )
+    (builtin / "core" / "alpha").mkdir()
+    (builtin / "core" / "alpha" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nALPHA\n"
+    )
     (builtin / "usage").mkdir()
     monkeypatch.setenv("AI_HATS_LIBRARY_ROOT", str(builtin))
-    with pytest.raises(ProcessingError, match="no experimental/ under any library root"):
-        build_preview_payload(proj, role="alpha", experimental=True)
+    payload = build_preview_payload(proj, role="alpha", experimental=True)
+    assert payload.plan is not None and payload.plan.identity == "alpha"
 
 
 def test_a_processing_refusal_surfaces_as_is(project: Path):
@@ -474,3 +460,172 @@ def test_a_named_checkout_reads_its_own_shipped_experimental(tmp_path: Path, mon
     payload = build_preview_payload(proj, role="role", experimental=True, cwd=checkout)
     assert payload.plan is not None
     assert "WORKTREE MARKER" in payload.plan.prompt.text
+
+
+def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
+    tmp_path: Path, monkeypatch
+):
+    """P1 #4: after migrate_home leaves legacy files on disk, flat overrides do not duplicate them."""
+    import sys
+
+    from ai_hats.githooks_run import run_chain
+
+    home = tmp_path / "home"
+    user_root = home / ".ai-hats"
+    user_root.mkdir(parents=True)
+    (user_root / "customizations.yaml").write_text(
+        "customizations:\n  alpha:\n    injection_append: UNIQUE_USER_NOTE\n"
+    )
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
+    monkeypatch.setenv("HOME", str(home))
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "migrate_experimental.py"
+    subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--home",
+            str(user_root),
+            "--out",
+            str(user_root / "library"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    write_root(proj / "libraries")
+    user_rules = proj / ".agent" / "ai-hats" / "user-rules"
+    user_rules.mkdir(parents=True)
+    (user_rules / "no-force.md").write_text("UNIQUE_PROJ_RULE\n")
+    (proj / PROJECT_CONFIG).write_text(
+        "schema_version: 4\nprovider: claude\nai_hats_dir: .agent/ai-hats\ndefault_role: alpha\n"
+    )
+    dropin_log = tmp_path / "dropin.log"
+    dropin = proj / ".githooks" / "pre-commit.d" / "ping.sh"
+    dropin.parent.mkdir(parents=True)
+    dropin.write_text(f"#!/usr/bin/env bash\necho hit >> {dropin_log}\n")
+    dropin.chmod(0o755)
+
+    subprocess.run(
+        [sys.executable, str(script), "--home", str(proj), "--out", str(proj / "libraries")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    payload = build_preview_payload(proj, role="alpha")
+    assert payload.plan is not None
+    text = payload.plan.prompt.text
+    assert text.count("UNIQUE_USER_NOTE") == 1
+    assert text.count("UNIQUE_PROJ_RULE") == 1
+
+    migrated_gate = proj / "libraries" / "hooks" / "dropin" / "pre-commit-ping.sh"
+    assert migrated_gate.is_file()
+    rc = run_chain(
+        event="pre-commit",
+        project_dir=proj,
+        githooks_dir=proj / ".githooks",
+        gates=[migrated_gate],
+        journal=None,
+        argv=[],
+    )
+    assert rc == 0
+    assert dropin_log.read_text().splitlines() == ["hit"]
+
+
+def test_refuse_unmigrated_catches_standalone_and_single_catalog_roots(tmp_path: Path):
+    """P1 #5: unmigrated traits/ or rules/*/rule.md in standalone roots refuse at startup."""
+    for rel, content in (
+        ("traits/custom/config.yaml", "name: custom\n"),
+        ("rules/my-rule/rule.md", "No force push.\n"),
+    ):
+        proj = tmp_path / rel.split("/")[0]
+        proj.mkdir()
+        ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
+        target = proj / "libraries" / rel
+        target.parent.mkdir(parents=True)
+        target.write_text(content)
+        with pytest.raises(ProcessingError, match="old library catalog"):
+            build_preview_payload(proj, role="assistant")
+
+
+def test_role_name_handles_subtraction_expressions(project: Path):
+    """P1 #5: _first_term extracts the base term even when '-' precedes any '+'."""
+    from ai_hats.composition_seam import _first_term
+
+    assert _first_term("keeper - trait-base") == "keeper"
+    assert _first_term("keeper + dev::python - trait-base") == "keeper"
+
+
+def test_hookless_flat_expression_does_not_fall_back_to_legacy_in_githooks_or_carry(
+    project: Path, monkeypatch
+):
+    """P1 #6: armed_plan returning None on a valid flat expression returns 0 gates/carry without legacy fallback."""
+    from ai_hats.cli.githooks_hook import main as githooks_main
+    from ai_hats.session_identity import SessionIdentity
+    from ai_hats.wt_effects import collect_carry_for_project
+
+    assert collect_carry_for_project(project, "alpha + bare") == {}
+
+    env = SessionIdentity(
+        id="s1", role="alpha + bare", provider="claude", project_dir=project, session_dir=project
+    ).to_env()
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    githooks_dir = project / ".githooks"
+    githooks_dir.mkdir(exist_ok=True)
+    rc = githooks_main(
+        ["pre-commit", "--project-dir", str(project), "--githooks-dir", str(githooks_dir)]
+    )
+    assert rc == 0
+
+
+def test_materialize_plan_extracts_priorities_and_avoids_skill_name_collisions(tmp_path: Path):
+    """P2 #8: reflect _materialize_plan populates priorities and preserves skill namespaces."""
+    import yaml
+
+    from ai_hats.cli.reflect import _materialize_plan
+    from ai_hats.surfaces.plan import (
+        CompositionPlan,
+        Hooks,
+        Prompt,
+        PromptBlock,
+        PromptMember,
+        Skill,
+    )
+
+    skill_a = tmp_path / "a"
+    skill_b = tmp_path / "b"
+    skill_a.mkdir()
+    skill_b.mkdir()
+    plan = CompositionPlan(
+        identity="demo",
+        prompt=Prompt(
+            blocks=(
+                PromptBlock(
+                    name="PRIORITIES",
+                    members=(
+                        PromptMember(
+                            name="demo::priorities",
+                            text="1. Reliability\n2. Cleanliness\n",
+                            heading=None,
+                        ),
+                    ),
+                ),
+            )
+        ),
+        skills=(
+            Skill(name="skills::ns1::check", path=skill_a, content_digest="a", document="DOC A"),
+            Skill(name="skills::ns2::check", path=skill_b, content_digest="b", document="DOC B"),
+        ),
+        hooks=Hooks(runtime=(), external=()),
+        trace=(),
+    )
+    out = _materialize_plan(tmp_path / "out", plan, "demo")
+    manifest = yaml.safe_load((out / "manifest.yaml").read_text())
+    assert manifest["priorities"] == ["Reliability", "Cleanliness"]
+    assert (out / "skills" / "ns1__check.md").read_text() == "DOC A"
+    assert (out / "skills" / "ns2__check.md").read_text() == "DOC B"

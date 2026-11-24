@@ -19,7 +19,7 @@ set -euo pipefail
 
 # HATS-1617: resolution contract this launcher implements. Bump ONLY when the
 # resolution behaviour changes; a drift lock holds it equal to the package constant.
-LAUNCHER_CONTRACT=3
+LAUNCHER_CONTRACT=4
 
 PROJECT="$(pwd)"
 # The one marker table, mirrored from ai_hats_core.layout.is_onboarded.
@@ -58,6 +58,16 @@ fi
 # HATS-766: anonymous git+https default (override still accepts ssh/local).
 REPO_URL="${AI_HATS_REPO_URL:-git+https://github.com/muratovv/ai-hats.git}"
 AH_DIR="$PROJECT/.agent/ai-hats"
+if [[ -f "$PROJECT/ai-hats.yaml" ]]; then
+    _ah_rel=$(grep -E '^ai_hats_dir:[[:space:]]' "$PROJECT/ai-hats.yaml" 2>/dev/null \
+        | head -1 \
+        | sed -E 's/^ai_hats_dir:[[:space:]]+//; s/[[:space:]]+#.*//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' \
+        || true)
+    if [[ -n "$_ah_rel" ]]; then
+        if [[ "${_ah_rel:0:1}" == "/" ]]; then AH_DIR="$_ah_rel"; else AH_DIR="$PROJECT/$_ah_rel"; fi
+    fi
+    unset _ah_rel
+fi
 DEFAULT_VENV="$AH_DIR/.venv"
 VERSIONS_DIR="$AH_DIR/versions"   # HATS-647: blue-green versioned venvs
 
@@ -173,7 +183,21 @@ fi
 VENV=""
 if [[ -n "$inherited_venv" ]]; then
     VENV="${inherited_venv/#\~/$HOME}"
-elif [[ -f "$PROJECT/ai-hats.yaml" ]]; then
+elif [[ -f "$AH_DIR/local.yaml" ]]; then
+    val=$(grep -E '^venv:[[:space:]]' "$AH_DIR/local.yaml" 2>/dev/null \
+        | head -1 \
+        | sed -E 's/^venv:[[:space:]]+//; s/[[:space:]]+#.*//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' \
+        || true)
+    if [[ -n "$val" ]]; then
+        val="${val/#\~/$HOME}"
+        if [[ "${val:0:1}" == "/" ]]; then
+            VENV="$val"
+        else
+            VENV="$PROJECT/$val"
+        fi
+    fi
+fi
+if [[ -z "$VENV" && -f "$PROJECT/ai-hats.yaml" ]]; then
     # Single-line scalar grep: `venv_path: <value>` (no multi-line / no
     # nested support — out of scope per HATS-339).
     val=$(grep -E '^venv_path:[[:space:]]' "$PROJECT/ai-hats.yaml" 2>/dev/null \

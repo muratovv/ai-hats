@@ -16,6 +16,9 @@ metadata:
   author: samber
   version: "1.1.2"
 allowed-tools: Read Edit Write Glob Grep Bash(go:*) Bash(golangci-lint:*) Bash(git:*) Agent WebFetch Bash(goreleaser:*) Bash(gh:*) AskUserQuestion
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 <!-- prose-refs: fixtures — every path here names a CONSUMER project's tree (.github/workflows/*.yml), not this repository's -->

@@ -345,6 +345,11 @@ def parse_skill(folder: Path, name: str) -> SkillEntity | None:
     raw = document_path.read_text()
     mapping, _text = split_frontmatter(raw, document_path)
     ours = (mapping or {}).get("ai_hats")
+    if isinstance(ours, Mapping) and ours.get("lifecycle_hooks"):
+        raise ProcessingError(
+            f"{document_path}: skill {folder.name!r}: the lifecycle_hooks: channel was removed "
+            f"(ADR-0019 D8) and no longer gates rack FSM edges."
+        )
     if not isinstance(ours, Mapping) or "type" not in ours:
         return None
     type_ = ours["type"]

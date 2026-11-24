@@ -6,6 +6,9 @@ description: >-
   when onboarding a new service or domain, or during periodic accuracy
   audits of network docs.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Network Documentation
 

@@ -13,13 +13,10 @@ from .config import (  # noqa: F401
     FeedbackConfig,
     FeedbackPolicy,
     HarnessConfig,
-    OverlayConfig,
     ProjectConfig,
     ProjectConfigError,
     SessionRetroConfig,
     SmartThreshold,
-    UserConfig,
-    UserConfigError,
     WorktreeConfig,
     _DEPRECATED_PROJECT_FIELDS,
 )

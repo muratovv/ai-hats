@@ -313,19 +313,20 @@ def stand_in_session(
         session_cache_dir=str(ProjectLayout.at(project).cache.session(session_id)),
     )
     env.update(identity.to_env())
+    # to_env does not publish the cache dir. Keep one the caller already pinned.
+    env.setdefault("AI_HATS_SESSION_CACHE_DIR", identity.session_cache_dir)
     _write_role_materialization(session_dir, project, role)
     return env
 
 
 def composition_for(project: Path, role: str) -> CompositionPlan:
     """``role`` composed in ``project``, as the plan's composition half."""
-    from ai_hats.assembler import Assembler
-    from tests._plan_helpers import composition_of
+    from ai_hats.composition_seam import build_preview_payload
 
-    asm = Assembler(project)
-    return composition_of(
-        asm.composer.compose(role), layout=ProjectLayout.at(project), resolver=asm.resolver
-    )
+    plan = build_preview_payload(project, role=role).plan
+    if plan is None:
+        raise RuntimeError(f"no plan for {role}")
+    return plan
 
 
 def build_session(

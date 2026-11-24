@@ -7,6 +7,9 @@ description: >-
   plan.md, to route each section to its owning skill before requesting
   plan→execute.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Plan Gate

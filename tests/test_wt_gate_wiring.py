@@ -1,10 +1,10 @@
-"""HATS-857 — worktree-isolation declares its PreToolUse gate, is composed by
-trait-agent, and stays zero-egress.
+"""HATS-857 — worktree-isolation's PreToolUse gates, composed by trait-agent,
+and zero-egress.
 
-Fail-under-revert wiring proof: drop the SKILL.md ``runtime_hooks`` block or the
-``trait-agent`` attachment and these go red. The materialization + settings.json
-wiring itself is covered generically by ``test_assembler_runtime_hooks.py``; the
-hook's runtime behaviour is covered by ``tests/e2e/test_wt_gate_hook.py``.
+Fail-under-revert wiring proof: drop a hook yaml or the ``trait-agent``
+attachment and these go red. Materialization itself is covered by
+``test_assembler_runtime_hooks.py``; the hook's runtime behaviour is covered
+by ``tests/e2e/test_wt_gate_hook.py``.
 """
 
 import importlib.util
@@ -13,19 +13,31 @@ from pathlib import Path
 
 import yaml
 
-from ai_hats.models import RuntimeHook, SkillMetadata
 from ai_hats.constants import HOOK_PRE_TOOL_USE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/skills/worktree-isolation"
-)
+LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
+SKILL_DIR = LIB / "core/skills/worktree-isolation"
 HOOK = SKILL_DIR / "hooks/wt_gate.py"
 INTERP_HOOK = SKILL_DIR / "hooks/wt_interpreter_gate.py"
+GATE_YAML = LIB / "core/hooks/worktree-isolation/wt_gate.yaml"
+INTERP_YAML = LIB / "core/hooks/worktree-isolation/wt_interpreter_gate.yaml"
 EXTS_JSON = SKILL_DIR / "hooks/code_extensions.json"
-TRAIT_CFG = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/traits/trait-agent/config.yaml"
-)
+TRAIT_CFG = LIB / "core/trait-agent.yaml"
+
+
+def _terms(path: Path) -> list[str]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [word for word in str(data.get("expr") or "").split() if word not in {"+", "-"}]
+
+
+def _assert_runtime(hook_yaml: Path, *, matcher: str, script: Path) -> None:
+    data = yaml.safe_load(hook_yaml.read_text(encoding="utf-8"))
+    assert data["type"] == "hook"
+    assert data["kind"] == "runtime"
+    assert data["at"] == HOOK_PRE_TOOL_USE
+    assert data["matcher"] == matcher
+    assert (hook_yaml.parent / data["run"]).resolve() == script.resolve()
 
 
 def _load_hook_module():
@@ -36,20 +48,12 @@ def _load_hook_module():
 
 
 def test_declares_pretooluse_hook():
-    meta = SkillMetadata.from_skill_dir(SKILL_DIR)
-    pre = meta.runtime_hooks.get(HOOK_PRE_TOOL_USE, [])
-    assert RuntimeHook(matcher="Edit|Write|MultiEdit", script="hooks/wt_gate.py") in pre, (
-        f"worktree-isolation must declare its PreToolUse gate; got {pre!r}"
-    )
+    _assert_runtime(GATE_YAML, matcher="Edit|Write|MultiEdit", script=HOOK)
 
 
 def test_declares_the_bash_interpreter_gate():
     """HATS-1856 — the same skill's just-in-time guard, on a different matcher."""
-    meta = SkillMetadata.from_skill_dir(SKILL_DIR)
-    pre = meta.runtime_hooks.get(HOOK_PRE_TOOL_USE, [])
-    assert RuntimeHook(matcher="Bash", script="hooks/wt_interpreter_gate.py") in pre, (
-        f"worktree-isolation must declare its Bash interpreter gate; got {pre!r}"
-    )
+    _assert_runtime(INTERP_YAML, matcher="Bash", script=INTERP_HOOK)
 
 
 def test_hook_script_present_and_executable():
@@ -59,9 +63,10 @@ def test_hook_script_present_and_executable():
 
 
 def test_trait_agent_composes_skill():
-    cfg = yaml.safe_load(TRAIT_CFG.read_text())
-    skills = (cfg.get("composition") or {}).get("skills") or []
-    assert "worktree-isolation" in skills, f"trait-agent must compose it; got {skills!r}"
+    terms = _terms(TRAIT_CFG)
+    assert "worktree-isolation" in terms, f"trait-agent must compose it; got {terms!r}"
+    assert "wt_gate" in terms
+    assert "wt_interpreter_gate" in terms
 
 
 def test_hook_is_zero_egress():

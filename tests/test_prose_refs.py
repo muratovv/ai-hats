@@ -216,6 +216,34 @@ def test_real_repository_scan_reports_its_own_reach() -> None:
     """The checker must be able to say what it did NOT judge. A gate that reports
     only findings cannot be distinguished from one that looked at nothing."""
     findings, _, unanchored, files = prose_refs.scan(prose_refs.REPO_ROOT)
-    assert files > 100, files
+    assert files > 180, files
     assert unanchored > 0, "an all-anchored corpus means the anchor test is broken"
     assert isinstance(findings, list)
+
+
+def test_flat_rules_prompts_and_section_refs_are_scanned(tmp_path: Path) -> None:
+    """Flat `rules/<name>.md` and `<name>/prompt.md` enter the corpus and resolve `§`."""
+    root = tmp_path / "flat"
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "src" / "pkg" / "real.py").write_text("x = 1\n")
+    (root / LIB / "core" / "rules").mkdir(parents=True)
+    (root / LIB / "core" / "demo-trait").mkdir(parents=True)
+    (root / LIB / "core" / "demo-trait.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: demo-trait::prompt\n"
+    )
+    (root / LIB / "core" / "demo-trait" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "### Real Heading\nSee `src/pkg/missing.py`.\n"
+    )
+    (root / LIB / "core" / "rules" / "demo_rule.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: RULES\n---\n"
+        'See `demo-trait` § "Real Heading" and `demo-trait` § "Missing Heading".\n'
+    )
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+
+    found = _findings(root)
+    assert any("src/pkg/missing.py" in f for f in found), found
+    assert any("Missing Heading" in f for f in found), found
+    assert not any("Real Heading" in f for f in found), found

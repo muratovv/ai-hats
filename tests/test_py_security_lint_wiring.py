@@ -1,32 +1,36 @@
-"""HATS-660 — py-security-lint declares its hook, is composed by dev::python, and
-stays zero-egress.
+"""HATS-660 — py-security-lint's hook file, composed by dev::python, zero-egress.
 
-Fail-under-revert wiring proof: drop the SKILL.md ``runtime_hooks`` block or the
-``dev::python`` attachment and these go red. The materialization + settings.json
-wiring itself is covered generically by ``test_assembler_runtime_hooks.py``.
+Fail-under-revert wiring proof: drop the hook yaml or the ``dev::python``
+attachment and these go red. Materialization itself is covered by
+``test_assembler_runtime_hooks.py``.
 """
 
 from pathlib import Path
 
 import yaml
 
-from ai_hats.models import RuntimeHook, SkillMetadata
 from ai_hats.constants import HOOK_POST_TOOL_USE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/usage/skills/py-security-lint"
+LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
+SKILL_DIR = LIB / "usage/skills/py-security-lint"
 HOOK = SKILL_DIR / "hooks/py_security_lint.py"
-TRAIT_CFG = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/usage/traits/dev/python/config.yaml"
-)
+HOOK_YAML = LIB / "usage/hooks/py-security-lint/py_security_lint.yaml"
+TRAIT = LIB / "usage/dev/python.yaml"
+
+
+def _terms(path: Path) -> list[str]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [word for word in str(data.get("expr") or "").split() if word not in {"+", "-"}]
 
 
 def test_declares_posttooluse_hook():
-    meta = SkillMetadata.from_skill_dir(SKILL_DIR)
-    post = meta.runtime_hooks.get(HOOK_POST_TOOL_USE, [])
-    assert (
-        RuntimeHook(matcher="Edit|Write|MultiEdit", script="hooks/py_security_lint.py") in post
-    ), f"py-security-lint must declare its PostToolUse hook; got {post!r}"
+    data = yaml.safe_load(HOOK_YAML.read_text(encoding="utf-8"))
+    assert data["type"] == "hook"
+    assert data["kind"] == "runtime"
+    assert data["at"] == HOOK_POST_TOOL_USE
+    assert data["matcher"] == "Edit|Write|MultiEdit"
+    assert (HOOK_YAML.parent / data["run"]).resolve() == HOOK.resolve()
 
 
 def test_hook_script_present_and_executable():
@@ -35,9 +39,9 @@ def test_hook_script_present_and_executable():
 
 
 def test_dev_python_trait_composes_skill():
-    cfg = yaml.safe_load(TRAIT_CFG.read_text())
-    skills = (cfg.get("composition") or {}).get("skills") or []
-    assert "py-security-lint" in skills, f"dev::python must compose it; got {skills!r}"
+    terms = _terms(TRAIT)
+    assert "py-security-lint" in terms, f"dev::python must compose it; got {terms!r}"
+    assert "py_security_lint" in terms
 
 
 def test_hook_is_zero_egress():

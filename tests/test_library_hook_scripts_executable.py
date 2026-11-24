@@ -15,9 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from ai_hats_wt.carry import parse_worktree_carry
-
-from ai_hats.models import SkillMetadata
+import yaml
 
 LIBRARY_ROOT = Path(__file__).resolve().parents[1] / (
     "packages/ai-hats-library/src/ai_hats_library"
@@ -25,21 +23,18 @@ LIBRARY_ROOT = Path(__file__).resolve().parents[1] / (
 
 
 def _declared_scripts() -> list[Path]:
-    scripts: list[Path] = []
-    for skill_dir in sorted(LIBRARY_ROOT.glob("*/skills/*")):
-        if not (skill_dir / "SKILL.md").is_file():
+    """Payloads named by shipped hook files. One path per script: two bindings
+    may share a file, and the exec bit is a property of the file."""
+    scripts: set[Path] = set()
+    for hook_yaml in LIBRARY_ROOT.glob("*/hooks/**/*.yaml"):
+        data = yaml.safe_load(hook_yaml.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict) or data.get("type") != "hook":
             continue
-        meta = SkillMetadata.from_skill_dir(skill_dir)
-        for declared in (meta.git_hooks or {}).values():
-            scripts.extend(skill_dir / script for script in declared)
-        for hooks in (meta.runtime_hooks or {}).values():
-            scripts.extend(skill_dir / hook.script for hook in hooks)
-        # ``worktree`` rides opaque on SkillMetadata (ADR-0014 §2) — parse it
-        # through the owning package, as compose time does.
-        carry = parse_worktree_carry(meta.worktree, skill_dir.name)
-        for row in (*carry.wt_in, *carry.wt_out):
-            scripts.append(skill_dir / row.script)
-    return scripts
+        run = data.get("run")
+        if not isinstance(run, str):
+            continue
+        scripts.add((hook_yaml.parent / run).resolve())
+    return sorted(scripts)
 
 
 def _index_modes() -> dict[str, str]:

@@ -331,12 +331,12 @@ def test_check_cmds_sub_cases():
     )
 
 
-def test_a_lone_word_under_re_is_a_catalogued_command():
-    """`-re maintainer` is a launch. The same word without the flag is not."""
-    assert mod.validate_cmd_line("ai-hats -re --dry-run-json maintainer") is None
-    assert mod.validate_cmd_line("ai-hats -re --dry-run-json -- maintainer") is None
-    bare = mod.validate_cmd_line("ai-hats maintainer")
-    assert bare is not None and "unknown subcommand 'maintainer'" in bare
+def test_a_lone_word_is_a_catalogued_prompt_after_a_flag():
+    """A bare word reads as a mistyped subcommand; after a flag it is the prompt."""
+    assert "unknown subcommand" in mod.validate_cmd_line("ai-hats maintainer")
+    assert mod.validate_cmd_line("ai-hats --dry-run-json maintainer") is None
+    assert mod.validate_cmd_line("ai-hats --dry-run-json -- maintainer") is None
+    assert mod.validate_cmd_line("ai-hats -r maintainer") is None
 
 
 def test_check_cmds_with_real_click_trees():

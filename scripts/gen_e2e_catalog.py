@@ -446,9 +446,9 @@ def validate_cmd_line(cmd_str: str) -> str | None:
                 i += 1
                 continue
             if curr_cmd is main and getattr(curr_cmd, "allow_extra_args", False):
-                # A leftover is the prompt, or the expression when -re was written.
-                # A bare alnum word with no flag in front still reads as a typo.
-                if " " in arg or i > 0 or "-re" in args[:i]:
+                # A leftover is the prompt. A bare word with no flag in front
+                # still reads as a mistyped subcommand (`ai-hats status`).
+                if " " in arg or i > 0:
                     i += 1
                     continue
             return f"unknown subcommand {arg!r} for command {ctx.info_name!r}"

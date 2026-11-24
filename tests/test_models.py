@@ -9,7 +9,6 @@ from ai_hats.models import (
     Composition,
     FeedbackConfig,
     FeedbackPolicy,
-    OverlayConfig,
     ProjectConfig,
     ProjectConfigError,
     RuntimeHook,
@@ -408,77 +407,16 @@ def test_an_unknown_composition_key_holding_a_truthy_key_still_strips(tmp_path, 
     assert "future_thing" in capsys.readouterr().err
 
 
-# -- OverlayConfig tests --
-
-
-def test_overlay_config_from_dict():
-    data = {
-        "add": {"traits": ["my-trait"], "skills": ["my-skill"]},
-        "remove": {"traits": ["old-trait"], "rules": ["old-rule"]},
-        "injection_append": "Extra text.",
-    }
-    overlay = OverlayConfig.from_dict(data)
-    assert overlay.add_traits == ["my-trait"]
-    assert overlay.add_skills == ["my-skill"]
-    assert overlay.remove_traits == ["old-trait"]
-    assert overlay.remove_rules == ["old-rule"]
-    assert overlay.injection_append == "Extra text."
-    assert overlay.add_rules == []
-    assert overlay.remove_skills == []
-
-
-def test_overlay_config_from_empty():
-    overlay = OverlayConfig.from_dict(None)
-    assert overlay.is_empty
-    overlay2 = OverlayConfig.from_dict({})
-    assert overlay2.is_empty
-
-
-def test_overlay_config_roundtrip():
-    original = OverlayConfig(
-        add_traits=["t1"],
-        remove_skills=["s1"],
-        injection_append="text",
-    )
-    d = original.to_dict()
-    restored = OverlayConfig.from_dict(d)
-    assert restored.add_traits == original.add_traits
-    assert restored.remove_skills == original.remove_skills
-    assert restored.injection_append == original.injection_append
-
-
-def test_overlay_config_to_dict_omits_empty():
-    overlay = OverlayConfig(add_traits=["t1"])
-    d = overlay.to_dict()
-    assert "add" in d
-    assert "remove" not in d
-    assert "injection_append" not in d
-
-
-def test_overlay_config_is_empty():
-    assert OverlayConfig().is_empty
-    assert not OverlayConfig(add_traits=["x"]).is_empty
-    assert not OverlayConfig(injection_append="x").is_empty
-
-
-# -- ProjectConfig with customizations --
-
-
-def test_project_config_customizations_roundtrip(tmp_path):
-    config = ProjectConfig(
-        provider="claude",
-        default_role="sre",
-        customizations={
-            "sre": OverlayConfig(add_traits=["my-trait"], remove_skills=["old-skill"]),
-        },
-    )
+def test_project_config_legacy_customizations_roundtrips_via_extra(tmp_path):
+    """Unmigrated schema-4 ai-hats.yaml with customizations loads cleanly and preserves bytes."""
     path = tmp_path / PROJECT_CONFIG
-    config.save(path)
-
+    path.write_text(
+        "schema_version: 4\nprovider: claude\nai_hats_dir: .agent/ai-hats\ndefault_role: sre\n"
+        "customizations:\n  sre:\n    add:\n      traits: [my-trait]\n"
+    )
     loaded = ProjectConfig.from_yaml(path)
-    assert "sre" in loaded.customizations
-    assert loaded.customizations["sre"].add_traits == ["my-trait"]
-    assert loaded.customizations["sre"].remove_skills == ["old-skill"]
+    assert loaded.default_role == "sre"
+    assert "customizations" in loaded._extra
 
 
 def test_project_config_no_customizations_backward_compat(tmp_path):
@@ -487,18 +425,8 @@ def test_project_config_no_customizations_backward_compat(tmp_path):
     path.write_text("provider: claude\ndefault_role: assistant\nschema_version: 1\n")
 
     config = ProjectConfig.from_yaml(path)
-    assert config.customizations == {}
+    assert config.default_role == "assistant"
     assert config.provider == "claude"
-
-
-def test_project_config_empty_customizations_not_serialized(tmp_path):
-    """Empty customizations should not appear in saved YAML."""
-    config = ProjectConfig(provider="claude", customizations={})
-    path = tmp_path / PROJECT_CONFIG
-    config.save(path)
-
-    content = path.read_text()
-    assert "customizations" not in content
 
 
 # -- ProjectConfig schema validation (HATS-126) --
@@ -564,9 +492,9 @@ def test_from_yaml_deprecated_field_keeps_specific_message(tmp_path, capsys):
 #    fail loud on a newer schema_version) --
 
 
-def test_known_schema_version_is_four():
-    """Lock the constant the migration chain + to_dict literal track."""
-    assert KNOWN_SCHEMA_VERSION == 4
+def test_known_schema_version_is_five():
+    """Lock the constant the migration chain tracks. Schema 4 still loads."""
+    assert KNOWN_SCHEMA_VERSION == 5
 
 
 def test_from_yaml_preserves_unknown_top_level_field_round_trip(tmp_path, capsys):
@@ -589,15 +517,14 @@ def test_from_yaml_preserves_unknown_top_level_field_round_trip(tmp_path, capsys
 
 
 def test_from_yaml_fails_loud_on_newer_schema_version(tmp_path):
-    """HATS-792: schema_version 5 (> KNOWN 4) is refused with a typed error +
-    remediation instead of being silently treated as v4."""
+    """A schema this binary does not know is refused, not treated as the current one."""
     path = tmp_path / PROJECT_CONFIG
-    path.write_text("provider: claude\nschema_version: 5\nai_hats_dir: .agent/ai-hats\n")
+    path.write_text("provider: claude\nschema_version: 6\nai_hats_dir: .agent/ai-hats\n")
 
     with pytest.raises(ProjectConfigError) as exc:
         ProjectConfig.from_yaml(path)
     msg = str(exc.value)
-    assert "schema_version 5 is newer" in msg
+    assert "schema_version 6 is newer" in msg
     assert "ai-hats self update" in msg
 
 
@@ -1230,13 +1157,10 @@ def test_facade_surface_parity():
         "FeedbackConfig",
         "FeedbackPolicy",
         "HarnessConfig",
-        "OverlayConfig",
         "ProjectConfig",
         "ProjectConfigError",
         "SessionRetroConfig",
         "SmartThreshold",
-        "UserConfig",
-        "UserConfigError",
     }
     missing = sorted(n for n in expected if not hasattr(facade, n))
     assert not missing, f"facade lost re-exports: {missing}"
@@ -1298,7 +1222,13 @@ def test_every_shipped_library_config_survives_the_strict_loader():
 
     import ai_hats_library
 
-    roots = sorted(Path(ai_hats_library.__file__).parent.rglob("config.yaml"))
+    import yaml
+
+    roots = []
+    for path in sorted(Path(ai_hats_library.__file__).parent.rglob("*.yaml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if isinstance(data, dict) and data.get("type") == "composite":
+            roots.append(path)
     assert roots, "no library configs found — the probe would prove nothing"
     for path in roots:
         ComponentConfig.from_yaml(path)
@@ -1379,44 +1309,6 @@ def test_consent_is_not_carried_as_cargo():
     (row,) = _rows({"rack": {"tasks": [{"at": ["a->b"], "consent": True, "extra": 1}]}})
 
     assert row.cargo == {"extra": 1}
-
-
-def test_a_later_false_switches_one_declared_point_off():
-    """The supervisor's rule (HATS-1682): declaring consent twice is idempotent,
-    but a role saying `false` overrides a trait saying `true`. Resolved per
-    POINT, because the trait names two points in ONE row and the role must be
-    able to switch off exactly one of them."""
-    from ai_hats.composer import _resolved_consent
-
-    trait = _rows(
-        {"rack": {"tasks": [{"at": ["plan->execute", "review->done"], "consent": True}]}},
-        declared_by="trait-agent",
-    )
-    role = _rows(
-        {"rack": {"tasks": [{"run": "g/done.sh", "at": ["review->done"], "consent": False}]}},
-        declared_by="maintainer",
-    )
-
-    points = [c.selector for c in _resolved_consent([*trait, *role])]
-
-    assert points == ["plan->execute"], "the role's `false` did not win"
-
-
-def test_a_row_silent_about_consent_switches_nothing_off():
-    """Why the key is three-valued: read absence as `false` and every gate row
-    would quietly disarm the consent its trait declared."""
-    from ai_hats.composer import _resolved_consent
-
-    trait = _rows(
-        {"rack": {"tasks": [{"at": ["review->done"], "consent": True}]}},
-        declared_by="trait-agent",
-    )
-    gate = _rows(
-        {"rack": {"tasks": [{"run": "g/done.sh", "at": ["review->done"]}]}},
-        declared_by="maintainer",
-    )
-
-    assert [c.selector for c in _resolved_consent([*trait, *gate])] == ["review->done"]
 
 
 def test_a_row_remembers_which_file_declared_it(tmp_path):

@@ -5,6 +5,9 @@ description: >-
   Use when deploying a new service or container, reviewing observability
   gaps after an incident, or setting up monitoring infrastructure.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Observability Setup
 

@@ -7,6 +7,9 @@ description: >-
   drafting an ADR for a new bounded context, or triaging a codebase
   drifting toward a Big Ball of Mud.
 license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Clean Architecture Guide
 

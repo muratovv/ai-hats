@@ -129,6 +129,28 @@ def _external(
     )
 
 
+def _warn_unclaimed(row: _Joined, diagnostics: list[Diagnostic]) -> None:
+    """An app nobody collects never fires — the banner names the hook file."""
+    import difflib
+
+    from ..check_points import KNOWN_APPS
+
+    app = row.hook.app or ""
+    if app in KNOWN_APPS:
+        return
+    close = difflib.get_close_matches(app, sorted(KNOWN_APPS), n=1)
+    diagnostics.append(
+        Diagnostic(
+            Level.WARN,
+            f"composition.apps.{app} is declared by {row.declared_by!r}, "
+            f"but no integration in this build collects {app!r} (known: "
+            f"{', '.join(sorted(KNOWN_APPS))}) — those rows will never fire",
+            where=row.hook.path,
+            remedy=f"did you mean {close[0]!r}?" if close else "",
+        )
+    )
+
+
 def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
     """Join the surviving hooks and lay them into the plan's two channels."""
     runtime: list[RuntimeHook] = []
@@ -137,6 +159,12 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
         hook = row.hook
         if hook.kind == "consent":
             external.append(_external(row, app=_CONSENT_APP, at=hook.at, run=None, on_error=None))
+            continue
+        if hook.kind == "git":
+            if hook.run is not None and hook.run.is_file():
+                external.append(
+                    _external(row, app="git", at=hook.at, run=_executable(hook.run), on_error=None)
+                )
             continue
         run = _runnable(row, diagnostics)
         if run is None:
@@ -150,10 +178,8 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
         if hook.kind == "build":
             external.append(_external(row, app="build", at=hook.at, run=run, on_error=None))
             continue
-        if hook.kind == "git":
-            external.append(_external(row, app="git", at=hook.at, run=run, on_error=None))
-            continue
         if hook.kind == "workflow":
+            _warn_unclaimed(row, diagnostics)
             external.append(
                 _external(row, app=hook.app or "", at=hook.at, run=run, on_error=hook.on_error)
             )

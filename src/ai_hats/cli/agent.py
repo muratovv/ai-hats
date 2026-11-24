@@ -82,7 +82,7 @@ def run_subagent(
     from ._batch_launch import run_batch
     from ._entry import resolve_project
 
-    experimental = bool(click.get_current_context().find_root().params.get("experimental"))
+    experimental = True  # -re is refused at the root; agent always reads the flat library
     if dry_run or materialize:
         import json as _json
 

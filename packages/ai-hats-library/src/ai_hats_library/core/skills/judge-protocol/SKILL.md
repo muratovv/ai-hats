@@ -5,6 +5,8 @@ description: >-
   — discuss the Phase 1 draft with the supervisor, ack and execute
   proposed mutations via CLI, write the final report.
 ai_hats:
+  schema_version: 1
+  type: skill
   requires:
     cli:
       - name: ai-hats-rack
