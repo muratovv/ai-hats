@@ -76,7 +76,7 @@ def maintainer_project(shared_launcher, tmp_path: Path, monkeypatch):
     runner.chmod(0o755)
     env["GATES_STAGE_RUNNER"] = str(runner)
     git(project, "add", "-A")
-    git(project, "commit", "-m", "seed gate project")
+    git(project, "commit", "--no-verify", "-m", "seed gate project")
 
     settings = build_session_settings(project, role="maintainer", session_id="sid-card-gate")
     return project, env, settings
