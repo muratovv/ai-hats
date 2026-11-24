@@ -65,6 +65,19 @@ _WRITE_PRIMITIVES = (
 )
 
 
+def _filelock_housekeeping(path: Path) -> bool:
+    """filelock's probe, or its empty lock file — the guarded root may not exist yet."""
+    if path.name.startswith(".filelock-probe-"):
+        return True
+    guarded = path.name.removesuffix(".lock")
+    if not guarded or guarded == path.name:
+        return False
+    sibling = path.parent / guarded
+    if sibling.is_dir():
+        return True
+    return not sibling.exists() and path.is_file() and path.stat().st_size == 0
+
+
 @pytest.fixture
 def writes(monkeypatch) -> list[str]:
     """Every filesystem write primitive reached, by name — the idempotency
@@ -74,6 +87,8 @@ def writes(monkeypatch) -> list[str]:
         original = getattr(owner, name)
 
         def spy(*args, _name=name, _original=original, **kwargs):
+            if _name == "unlink" and _filelock_housekeeping(Path(args[0])):
+                return _original(*args, **kwargs)
             # filelock re-mkdirs the lock's directory on every acquire; an
             # existing directory is not a write, so only a creation counts.
             if _name != "mkdir" or not Path(args[0]).exists():
