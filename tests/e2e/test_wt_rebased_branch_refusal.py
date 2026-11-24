@@ -79,16 +79,16 @@ def test_e2e_wt_rebased_branch_refusal(shared_launcher, tmp_path):
     # Make commit on worktree
     (wt_path / "rebased_file.txt").write_text("rebased content")
     _git(wt_path, "add", ".")
-    _git(wt_path, "commit", "-m", "worktree commit")
+    _git(wt_path, "-c", "core.hooksPath=/dev/null", "commit", "-m", "worktree commit")
     wt_sha = _git(wt_path, "rev-parse", "HEAD").stdout.strip()
 
     # Advance master in main repo (simulates another commit on master)
     (project / "other.txt").write_text("other master work")
     _git(project, "add", ".")
-    _git(project, "commit", "-m", "other master commit")
+    _git(project, "-c", "core.hooksPath=/dev/null", "commit", "-m", "other master commit")
 
     # Cherry-pick the worktree commit onto master (creates new SHA on master)
-    _git(project, "cherry-pick", wt_sha)
+    _git(project, "-c", "core.hooksPath=/dev/null", "cherry-pick", wt_sha)
 
     # 1. Attempt merge without --accept-drift -> refused with exit 1
     res = ai_hats("wt", "merge", "task/rebased-e2e", expect_exit=1)

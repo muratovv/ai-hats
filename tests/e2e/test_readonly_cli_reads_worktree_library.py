@@ -138,7 +138,7 @@ def test_readonly_commands_report_the_worktree_library(repo_root: Path, tmp_path
 
     status = _run(wt, "config", "status")
     assert status.returncode == 0, status.stderr
-    # The tree lists what the ROLE declares, so the trait is the worktree-only
-    # node to look for here — the rule reaches the composition through the trait
-    # and never appears as a branch of its own.
-    assert TRAIT in status.stdout, f"`config status`'s role tree came from MAIN\n{status.stdout}"
+    # In the flat model, composites expand to their resolved rules/skills in
+    # the tree — the worktree-only rule is the leaf that proves `config status`
+    # composed the worktree's library rather than MAIN's.
+    assert RULE in status.stdout, f"`config status`'s role tree came from MAIN\n{status.stdout}"
