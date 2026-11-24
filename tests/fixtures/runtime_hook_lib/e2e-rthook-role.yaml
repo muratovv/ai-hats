@@ -1,3 +1,4 @@
 schema_version: 1
 type: composite
+tags: [role]
 expr: e2e-rthook-role::prompt + e2e-rthook + pre + post
