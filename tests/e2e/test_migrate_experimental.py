@@ -2,15 +2,19 @@
 
 # comment-length: allow — the e2e header is the test's contract
 
-flow:   a maintainer runs cutover on a copy of the shipped library, twice, and
-        feeds the script a root it must refuse
+flow:   a maintainer runs cutover on a copy of the shipped library, migrates a
+        standalone library.paths root and user home (~/.ai-hats) and launches
+        through the real CLI, and feeds the script a root it must refuse
 cmds:
     python scripts/migrate_experimental.py --root <copy> --cutover
-    python scripts/migrate_experimental.py --root <copy> --cutover
+    python scripts/migrate_experimental.py --root <standalone> --cutover
+    python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+    ai-hats -r maintainer --dry-run-json
     python scripts/migrate_experimental.py --root <synthetic> --only oddball
 expect: an already-flat library is left byte-identical and grows no experimental/;
-        the second run changes nothing; a config.yaml key outside the ADR-0034 D6
-        table refuses naming the file
+        the second run changes nothing; migrated standalone library.paths and
+        ~/.ai-hats/library roots compose cleanly through the real CLI; a
+        config.yaml key outside the ADR-0034 D6 table refuses naming the file
 why:    the shipped tree is the flat form. Cutover on it must not invent a shadow.
 """
 
@@ -132,3 +136,75 @@ def test_an_apps_row_becomes_a_hook_the_composite_names(tmp_path: Path) -> None:
     expr = (root / "experimental" / "usage" / "gated.yaml").read_text()
     assert "check\n" in expr or " + check" in expr
     assert "check-pre-merge" in expr
+
+
+def test_migrated_user_home_and_standalone_library_path_launch_with_real_cli(
+    tmp_project, tmp_path: Path
+) -> None:
+    """User home + standalone library.paths root migrate and launch through the real CLI."""
+    import json
+
+    standalone = tmp_path / "ext-lib"
+    (standalone / "traits" / "ext-trait").mkdir(parents=True)
+    (standalone / "traits" / "ext-trait" / "config.yaml").write_text(
+        "name: ext-trait\ninjection: |\n  EXT TRAIT BODY\ncomposition:\n  rules: [ext-rule]\n"
+    )
+    (standalone / "rules" / "ext-rule").mkdir(parents=True)
+    (standalone / "rules" / "ext-rule" / "rule.md").write_text("External rule text.\n")
+    (standalone / "roles" / "ext-role").mkdir(parents=True)
+    (standalone / "roles" / "ext-role" / "config.yaml").write_text(
+        "name: ext-role\n"
+        "injection: |\n  EXT ROLE BODY\n"
+        "composition:\n"
+        "  traits: [trait-base, ext-trait]\n"
+    )
+
+    user_home = tmp_path / "user-home"
+    ai_hats_home = user_home / ".ai-hats"
+    (ai_hats_home / "traits" / "personal-workflow").mkdir(parents=True)
+    (ai_hats_home / "traits" / "personal-workflow" / "config.yaml").write_text(
+        "name: personal-workflow\n"
+        "injection: |\n  PERSONAL WORKFLOW BODY\n"
+        "composition:\n"
+        "  traits: [ext-trait]\n"
+        "  rules: [personal-rule]\n"
+    )
+    (ai_hats_home / "rules" / "personal-rule").mkdir(parents=True)
+    (ai_hats_home / "rules" / "personal-rule" / "rule.md").write_text("Personal rule text.\n")
+    (ai_hats_home / "customizations.yaml").write_text(
+        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+    )
+    (ai_hats_home / "library_paths.yaml").write_text(f"paths:\n  - {standalone}\n")
+
+    cut = _run("--root", str(standalone), "--cutover")
+    assert cut.returncode == 0, cut.stderr
+    migrated = _run("--home", str(ai_hats_home), "--out", str(ai_hats_home / "library"))
+    assert migrated.returncode == 0, migrated.stderr
+
+    # Drop the old user-home files so launch proves ~/.ai-hats/library + config.yaml stand alone.
+    (ai_hats_home / "customizations.yaml").unlink()
+    (ai_hats_home / "library_paths.yaml").unlink()
+    shutil.rmtree(ai_hats_home / "traits")
+    shutil.rmtree(ai_hats_home / "rules")
+
+    env = {"AI_HATS_USER_HOME": str(user_home)}
+    maint = tmp_project.run("-r", "maintainer", "--dry-run-json", extra_env=env).expect_ok()
+    maint_record = json.loads(maint.stdout)
+    maint_members = [
+        m["name"] for b in maint_record["composition"]["prompt"]["blocks"] for m in b["members"]
+    ]
+    assert "personal-workflow::prompt" in maint_members
+    assert "rules::personal-rule" in maint_members
+    assert "ext-trait::prompt" in maint_members
+    assert "rules::ext-rule" in maint_members
+    assert maint_record["notes"] == []
+
+    ext = tmp_project.run("-r", "ext-role", "--dry-run-json", extra_env=env).expect_ok()
+    ext_record = json.loads(ext.stdout)
+    ext_members = [
+        m["name"] for b in ext_record["composition"]["prompt"]["blocks"] for m in b["members"]
+    ]
+    assert "ext-role::prompt" in ext_members
+    assert "ext-trait::prompt" in ext_members
+    assert "rules::ext-rule" in ext_members
+    assert ext_record["notes"] == []

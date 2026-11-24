@@ -246,6 +246,10 @@ def _old_catalog_error(project_dir: Path, role: str | None):
     layer = path.parents[2] if len(path.parents) > 2 else None
     if layer is not None and layer.name in {"core", "usage", "ai-hats-dev"}:
         command = f"python scripts/migrate_experimental.py --root {layer.parent} --cutover"
+    elif layer is not None and layer.name == ".ai-hats":
+        command = f"python scripts/migrate_experimental.py --home {layer} --out {layer / 'library'}"
+    elif layer is not None:
+        command = f"python scripts/migrate_experimental.py --root {layer} --cutover"
     else:
         command = (
             f"python scripts/migrate_experimental.py --home {project_dir} "

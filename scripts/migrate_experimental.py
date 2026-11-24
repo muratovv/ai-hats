@@ -107,9 +107,40 @@ def _load_yaml(path: Path) -> dict:
     return data
 
 
+def _is_layered(root: Path) -> bool:
+    return all((root / layer).is_dir() for layer in LAYERS[:2])
+
+
+def _layers_of(root: Path) -> tuple[str, ...]:
+    return LAYERS if _is_layered(root) else ("",)
+
+
+def _find_skills_under(base: Path) -> dict[str, Path]:
+    if not base.is_dir():
+        return {}
+    found: dict[str, Path] = {}
+    visited: set[Path] = set()
+
+    def walk(folder: Path, parts: tuple[str, ...]) -> None:
+        real = folder.resolve()
+        if real in visited:
+            return
+        visited.add(real)
+        for child in sorted(folder.iterdir()):
+            if child.name.startswith(".") or child.name == "__pycache__" or not child.is_dir():
+                continue
+            if (child / "SKILL.md").is_file():
+                found["::".join((*parts, child.name))] = child
+                continue
+            walk(child, (*parts, child.name))
+
+    walk(base, ())
+    return found
+
+
 def read_composites(root: Path) -> dict[str, Composite]:
     found: dict[str, Composite] = {}
-    for layer in LAYERS:
+    for layer in _layers_of(root):
         for kind in ("roles", "traits"):
             base = root / layer / kind
             if not base.is_dir():
@@ -141,7 +172,7 @@ def read_composites(root: Path) -> dict[str, Composite]:
 def find_rule(root: Path, name: str) -> tuple[str, Path]:
     """Last-wins across layers, as the resolver searches today."""
     hit: tuple[str, Path] | None = None
-    for layer in LAYERS:
+    for layer in _layers_of(root):
         candidate = root / layer / "rules" / name.replace("::", "/") / "rule.md"
         if candidate.is_file():
             hit = (layer, candidate)
@@ -152,7 +183,7 @@ def find_rule(root: Path, name: str) -> tuple[str, Path]:
 
 def find_skill(root: Path, name: str) -> tuple[str, Path]:
     hit: tuple[str, Path] | None = None
-    for layer in LAYERS:
+    for layer in _layers_of(root):
         candidate = root / layer / "skills" / name.replace("::", "/")
         if (candidate / "SKILL.md").is_file():
             hit = (layer, candidate)
@@ -171,11 +202,56 @@ class Closure:
     skills: dict[str, tuple[str, Path]]
 
 
+def _standalone_rules(root: Path) -> dict[str, tuple[str, Path]]:
+    base = root / "rules"
+    if not base.is_dir():
+        return {}
+    return {
+        "::".join(rule_md.parent.relative_to(base).parts): ("", rule_md)
+        for rule_md in sorted(base.rglob("rule.md"))
+    }
+
+
+def _standalone_skills(root: Path) -> dict[str, tuple[str, Path]]:
+    return {name: ("", folder) for name, folder in _find_skills_under(root / "skills").items()}
+
+
 def closure(root: Path, composites: dict[str, Composite], only: Iterable[str]) -> Closure:
-    wanted = list(only) or sorted(composites)
-    picked: dict[str, Composite] = {}
-    rules: dict[str, tuple[str, Path]] = {}
-    skills: dict[str, tuple[str, Path]] = {}
+    only_list = list(only)
+    if not _is_layered(root):
+        local_rules = _standalone_rules(root)
+        local_skills = _standalone_skills(root)
+        if not only_list:
+            return Closure(dict(composites), local_rules, local_skills)
+        picked: dict[str, Composite] = {}
+        rules: dict[str, tuple[str, Path]] = {}
+        skills: dict[str, tuple[str, Path]] = {}
+        queue = list(only_list)
+        for name in queue:
+            if name not in composites:
+                raise Refusal(f"{name!r} is not a role or trait of any layer")
+        while queue:
+            name = queue.pop(0)
+            if name in picked or name not in composites:
+                continue
+            comp = composites[name]
+            picked[name] = comp
+            composition = comp.data.get("composition") or {}
+            for trait in composition.get("traits") or []:
+                if trait in composites:
+                    queue.append(trait)
+            for rule in composition.get("rules") or []:
+                if rule in local_rules:
+                    rules.setdefault(rule, local_rules[rule])
+            for skill in composition.get("skills") or []:
+                if skill in local_skills:
+                    skills.setdefault(skill, local_skills[skill])
+        return Closure(picked, rules, skills)
+
+    wanted = only_list or sorted(composites)
+    picked = {}
+    rules = {}
+    skills = {}
     queue = list(wanted)
     while queue:
         name = queue.pop(0)
@@ -243,7 +319,13 @@ def _wrap_expr(terms: list[str]) -> str:
 
 
 def write_composite(
-    out: Path, comp: Composite, names: set[str], report: Report, hook_terms: list[tuple[str, str]]
+    out: Path,
+    comp: Composite,
+    names: set[str],
+    report: Report,
+    hook_terms: list[tuple[str, str]],
+    *,
+    layered: bool = True,
 ) -> None:
     composition = comp.data.get("composition") or {}
     terms: list[str] = []
@@ -265,12 +347,15 @@ def write_composite(
         )
     text = f"schema_version: {SCHEMA_VERSION}\ntype: composite\nexpr: >-\n{_wrap_expr(terms)}\n"
     if comp.kind == "roles":
-        if comp.name not in RUN_MODE:
-            raise Refusal(
-                f"{comp.path}: role {comp.name!r} has no run mode in RUN_MODE — a person "
-                "decides hitl/automate at migration (ADR-0034 D6)"
-            )
-        text += f"tags: [role, {RUN_MODE[comp.name]}]\n"
+        mode = RUN_MODE.get(comp.name)
+        if mode is None:
+            if layered:
+                raise Refusal(
+                    f"{comp.path}: role {comp.name!r} has no run mode in RUN_MODE — a person "
+                    "decides hitl/automate at migration (ADR-0034 D6)"
+                )
+            mode = "hitl"
+        text += f"tags: [role, {mode}]\n"
     rel = Path(*comp.name.split("::"))
     _write(out / comp.layer / rel.with_suffix(".yaml"), text, report)
 
@@ -352,6 +437,12 @@ def rewrite_skill_frontmatter(raw: str, path: Path, report: Report) -> str:
     ours = before.get("ai_hats") or {}
     if not isinstance(ours, dict):
         raise Refusal(f"{path}: ai_hats is not a mapping")
+    if (
+        ours.get("schema_version") == SCHEMA_VERSION
+        and ours.get("type") == "skill"
+        and not any(key in ours for key in DEFERRED_CHANNELS)
+    ):
+        return raw
     head = next((i for i, line in enumerate(front) if line.rstrip("\n") == "ai_hats:"), None)
     if head is None:
         if "ai_hats" in before:
@@ -363,13 +454,14 @@ def rewrite_skill_frontmatter(raw: str, path: Path, report: Report) -> str:
             end += 1
         block = front[head + 1 : end]
         indent = next((len(row) - len(row.lstrip()) for row in block if row.strip()), 2)
+        stripped = frozenset((*DEFERRED_CHANNELS, "schema_version", "type"))
         kept: list[str] = []
         skipping = False
         for line in block:
             depth = len(line) - len(line.lstrip())
             if line.strip() and depth == indent:
                 key = line.strip().split(":", 1)[0]
-                skipping = key in DEFERRED_CHANNELS
+                skipping = key in stripped
             if not skipping:
                 kept.append(line)
         pad = " " * indent
@@ -722,14 +814,16 @@ def copy_d7(root: Path, out: Path, report: Report) -> None:
 
 def migrate(root: Path, only: Iterable[str], out: Path | None = None) -> Report:
     report = Report()
+    layered = _is_layered(root)
     out = root / EXPERIMENTAL if out is None else out
     picked = closure(root, read_composites(root), only)
-    for comp in picked.composites.values():
-        if comp.kind == "roles" and comp.name not in RUN_MODE:
-            raise Refusal(
-                f"{comp.path}: role {comp.name!r} has no run mode in RUN_MODE — a person "
-                "decides hitl/automate at migration (ADR-0034 D6)"
-            )
+    if layered:
+        for comp in picked.composites.values():
+            if comp.kind == "roles" and comp.name not in RUN_MODE:
+                raise Refusal(
+                    f"{comp.path}: role {comp.name!r} has no run mode in RUN_MODE — a person "
+                    "decides hitl/automate at migration (ADR-0034 D6)"
+                )
     hooks = collect_hooks(root, picked)
     names = flat_names(picked) | {hook.full_name for hook in hooks}
     by_owner: dict[str, list[HookFile]] = {}
@@ -738,16 +832,17 @@ def migrate(root: Path, only: Iterable[str], out: Path | None = None) -> Report:
             by_owner.setdefault(owner, []).append(hook)
     for comp in picked.composites.values():
         terms = [(hook.term, hook.full_name) for hook in by_owner.get(comp.name, ())]
-        write_composite(out, comp, names, report, terms)
+        write_composite(out, comp, names, report, terms, layered=layered)
     for name, (layer, rule_md) in picked.rules.items():
         write_rule(out, name, layer, rule_md, report)
     for name, (layer, folder) in picked.skills.items():
         write_skill(out, name, layer, folder, report, root)
     for hook in hooks:
         _write(out / hook.layer / hook.rel, hook.text, report)
-    write_operations(out, report)
-    copy_shared_hooks(root, out, report)
-    copy_d7(root, out, report)
+    if layered:
+        write_operations(out, report)
+        copy_shared_hooks(root, out, report)
+        copy_d7(root, out, report)
     return report
 
 
@@ -841,15 +936,27 @@ def carried_away(root: Path) -> list[str]:
     return found
 
 
+def _skill_needs_migration(skill_md: Path) -> bool:
+    ours = _frontmatter(skill_md).get("ai_hats")
+    if not isinstance(ours, dict):
+        return True
+    if ours.get("schema_version") != SCHEMA_VERSION or ours.get("type") != "skill":
+        return True
+    return any(key in ours for key in DEFERRED_CHANNELS)
+
+
 def _has_old_form(root: Path) -> bool:
-    """Roles, traits, or a ``rules/<name>/rule.md`` directory. Flat ``rules/<name>.md`` is not old."""
-    for layer in LAYERS:
+    """Roles, traits, ``rules/<name>/rule.md``, or unmigrated ``SKILL.md``."""
+    for layer in _layers_of(root):
         base = root / layer
         if (base / "roles").is_dir() or (base / "traits").is_dir():
             return True
         rules = base / "rules"
         if rules.is_dir() and any(rules.rglob("rule.md")):
             return True
+        for folder in _find_skills_under(base / "skills").values():
+            if _skill_needs_migration(folder / "SKILL.md"):
+                return True
     return False
 
 
@@ -859,7 +966,10 @@ def _replaced_old_path(root: Path, dest: Path) -> bool:
         parts = dest.relative_to(root).parts
     except ValueError:
         return False
-    if len(parts) >= 2 and parts[0] in LAYERS and parts[1] in {"roles", "traits", "skills"}:
+    if _is_layered(root):
+        if len(parts) >= 2 and parts[0] in LAYERS and parts[1] in {"roles", "traits", "skills"}:
+            return True
+    elif parts and parts[0] in {"roles", "traits", "skills"}:
         return True
     return "rule.md" in parts
 
@@ -934,7 +1044,7 @@ def cutover(root: Path) -> None:
     shadow = root / EXPERIMENTAL
     if shadow.is_dir():
         shutil.rmtree(shadow)
-    for layer in LAYERS:
+    for layer in _layers_of(root):
         base = root / layer
         for kind in ("roles", "traits"):
             catalog = base / kind
@@ -950,27 +1060,47 @@ def _stage(staged: list[tuple[Path, bytes | Path]], path: Path, text: str) -> No
     staged.append((path, text.encode()))
 
 
-def _payload(item: bytes | Path) -> bytes:
-    return item.read_bytes() if isinstance(item, Path) else item
+def _item_key(item: bytes | Path) -> tuple[str, bytes | str]:
+    if isinstance(item, Path) and item.is_symlink():
+        return ("link", str(item.readlink()))
+    return ("file", item.read_bytes() if isinstance(item, Path) else item)
 
 
-def _differs(path: Path, body: bytes) -> bool:
+def _differs(path: Path, item: bytes | Path) -> bool:
     if not path.exists() and not path.is_symlink():
         return False
-    if not path.is_file():
+    if isinstance(item, Path) and item.is_symlink():
+        return not (path.is_symlink() and path.readlink() == item.readlink())
+    if path.is_symlink() or not path.is_file():
         return True
+    body = item.read_bytes() if isinstance(item, Path) else item
     return path.read_bytes() != body
 
 
 def _flush(staged: list[tuple[Path, bytes | Path]]) -> None:
     """Write nothing until every output is new or already the same bytes."""
-    clashes = [path for path, item in staged if _differs(path, _payload(item))]
+    seen: dict[Path, tuple[str, bytes | str]] = {}
+    unique: list[tuple[Path, bytes | Path]] = []
+    for path, item in staged:
+        key = _item_key(item)
+        previous = seen.get(path)
+        if previous is not None and previous != key:
+            raise Refusal(f"{path}: two sources want this path with different bodies")
+        if previous is None:
+            seen[path] = key
+            unique.append((path, item))
+    clashes = [path for path, item in unique if _differs(path, item)]
     if clashes:
         listed = ", ".join(str(path) for path in clashes)
         raise Refusal(f"{listed}: already differs — move it aside, then re-run")
-    for path, item in staged:
-        body = _payload(item)
+    for path, item in unique:
         path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(item, Path) and item.is_symlink():
+            if path.is_symlink() and path.readlink() == item.readlink():
+                continue
+            path.symlink_to(item.readlink())
+            continue
+        body = item.read_bytes() if isinstance(item, Path) else item
         if path.is_file() and path.read_bytes() == body:
             continue
         if isinstance(item, Path):
@@ -1172,8 +1302,7 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
     paths_file = home / "library_paths.yaml"
     if paths_file.is_file():
         paths = _load_yaml(paths_file).get("paths") or []
-        lines = "\n".join(f"    - {item}" for item in paths)
-        _stage(staged, out / "config.yaml", f"library:\n  paths:\n{lines}\n")
+        _stage(staged, home / "config.yaml", _yaml_text({"library": {"paths": list(paths)}}))
     pending_config = _pending_project_config(home, project, staged)
     dropins: list[str] = []
     hooks = home / ".githooks"
@@ -1198,7 +1327,13 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
             out / "overrides" / "dropins.yaml",
             f'schema_version: {SCHEMA_VERSION}\ntype: override\napply: ".*"\nexpr: "{expr}"\n',
         )
-    _flush(staged)
+    with tempfile.TemporaryDirectory() as tmp:
+        if _has_old_form(home):
+            generated = Path(tmp)
+            migrate(home, (), out=generated)
+            for src in _generated_files(generated):
+                staged.append((out / src.relative_to(generated), src))
+        _flush(staged)
     if pending_config is not None:
         config_path = home / "ai-hats.yaml"
         if not config_path.is_file() or config_path.read_text() != pending_config:
@@ -1244,8 +1379,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     if args.cutover:
-        if not all((args.root / layer).is_dir() for layer in LAYERS[:2]):
-            print(f"error: {args.root} does not hold core/ and usage/", file=sys.stderr)
+        if not args.root.is_dir():
+            print(f"error: {args.root} is not a directory", file=sys.stderr)
             return 2
         try:
             cutover(args.root)
@@ -1274,8 +1409,8 @@ def main(argv: list[str] | None = None) -> int:
         for line in notes:
             print(line)
         return 0
-    if not all((args.root / layer).is_dir() for layer in LAYERS[:2]):
-        print(f"error: {args.root} does not hold core/ and usage/", file=sys.stderr)
+    if not args.root.is_dir():
+        print(f"error: {args.root} is not a directory", file=sys.stderr)
         return 2
     try:
         report = migrate(args.root, args.only)

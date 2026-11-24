@@ -249,6 +249,22 @@ def test_ai_hats_project_dir_env_wins_over_cwd(tmp_path, monkeypatch):
 # ---- HATS-1508: user-global library_paths.yaml ------------------------------
 
 
+def test_user_global_library_paths_prefers_library_subdir(tmp_path, monkeypatch):
+    """ADR-0034 D1: a migrated user root lives at ~/.ai-hats/library, not ~/.ai-hats."""
+    from ai_hats.library_paths import user_global_library_paths
+
+    user_home_dir = tmp_path / "user_home"
+    ai_hats_dir = user_home_dir / ".ai-hats"
+    ai_hats_dir.mkdir(parents=True)
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(user_home_dir))
+
+    assert user_global_library_paths() == [ai_hats_dir]
+
+    flat_lib = ai_hats_dir / "library"
+    flat_lib.mkdir()
+    assert user_global_library_paths() == [flat_lib]
+
+
 def test_user_global_library_paths_loaded(tmp_path, monkeypatch):
     """HATS-1508: ~/.ai-hats/library_paths.yaml specifies extra user-global library paths."""
     from ai_hats.library_paths import build_library_paths

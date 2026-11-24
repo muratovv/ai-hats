@@ -113,3 +113,82 @@ def test_cutover_refuses_to_overwrite_a_file_outside_the_old_catalog(tmp_path: P
     assert "move it aside" in refused.stderr
     assert _snapshot(root) == before
     assert (root / "core" / "traits" / "alpha" / "config.yaml").is_file()
+
+
+def _standalone_root(tmp_path: Path) -> Path:
+    root = tmp_path / "standalone"
+    (root / "roles" / "custom-role").mkdir(parents=True)
+    (root / "roles" / "custom-role" / "config.yaml").write_text(
+        "name: custom-role\n"
+        "priorities:\n  - Clarity\n"
+        "injection: |\n  # CUSTOM ROLE\n"
+        "composition:\n"
+        "  traits: [trait-base, my-trait]\n"
+        "  skills: [my-skill]\n"
+    )
+    (root / "traits" / "my-trait").mkdir(parents=True)
+    (root / "traits" / "my-trait" / "config.yaml").write_text(
+        "name: my-trait\n"
+        "injection: |\n  MY TRAIT\n"
+        "composition:\n"
+        "  rules: [my-rule, rule_backlog_discipline]\n"
+    )
+    (root / "rules" / "my-rule").mkdir(parents=True)
+    (root / "rules" / "my-rule" / "rule.md").write_text("Always verify.\n")
+    (root / "skills" / "my-skill").mkdir(parents=True)
+    (root / "skills" / "my-skill" / "SKILL.md").write_text(
+        "---\nname: my-skill\ndescription: d\nai_hats:\n  git_hooks:\n"
+        "    pre-commit: [check.sh]\n---\n# My Skill\n"
+    )
+    (root / "skills" / "my-skill" / "check.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (root / "skills" / "orphan-skill").mkdir(parents=True)
+    (root / "skills" / "orphan-skill" / "SKILL.md").write_text(
+        "---\nname: orphan-skill\ndescription: d\n---\n# Orphan\n"
+    )
+    (root / "KEEP.md").write_text("keep\n")
+    return root
+
+
+def test_cutover_migrates_a_standalone_library_root_and_is_idempotent(tmp_path: Path) -> None:
+    root = _standalone_root(tmp_path)
+
+    first = _run("--root", str(root), "--cutover")
+    assert first.returncode == 0, first.stderr
+    assert not (root / "roles").exists()
+    assert not (root / "traits").exists()
+    assert not (root / "rules" / "my-rule").exists()
+    assert not (root / "core").exists()
+    assert not (root / "experimental").exists()
+
+    role_yaml = (root / "custom-role.yaml").read_text()
+    assert "tags: [role, hitl]" in role_yaml
+    assert "trait-base" in role_yaml and "my-trait" in role_yaml and "my-skill" in role_yaml
+    assert "check" in role_yaml
+    assert "MY TRAIT" in (root / "my-trait" / "prompt.md").read_text()
+    trait_yaml = (root / "my-trait.yaml").read_text()
+    assert "my-rule" in trait_yaml
+    assert "rules::rule_backlog_discipline" in trait_yaml
+    assert "Always verify." in (root / "rules" / "my-rule.md").read_text()
+    assert "type: skill" in (root / "skills" / "my-skill" / "SKILL.md").read_text()
+    assert "git_hooks" not in (root / "skills" / "my-skill" / "SKILL.md").read_text()
+    assert "kind: git" in (root / "hooks" / "my-skill" / "check.yaml").read_text()
+    assert "type: skill" in (root / "skills" / "orphan-skill" / "SKILL.md").read_text()
+    assert (root / "KEEP.md").read_text() == "keep\n"
+
+    snapshot = _snapshot(root)
+    second = _run("--root", str(root), "--cutover")
+    assert second.returncode == 0, second.stderr
+    assert _snapshot(root) == snapshot
+
+
+def test_cutover_standalone_refuses_clashing_file_without_touching_disk(tmp_path: Path) -> None:
+    root = _standalone_root(tmp_path)
+    clash = root / "my-trait.yaml"
+    clash.write_text("hand-written\n")
+    before = _snapshot(root)
+
+    refused = _run("--root", str(root), "--cutover")
+    assert refused.returncode == 1
+    assert str(clash) in refused.stderr
+    assert "move it aside" in refused.stderr
+    assert _snapshot(root) == before

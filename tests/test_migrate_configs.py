@@ -276,7 +276,8 @@ def test_customizations_become_overrides_and_an_unknown_role_is_named(tmp_path: 
     assert "personal-workflow" in text
     assert "no-force-push" in (out / "rules" / "no-force-push.md").read_text()
     assert 'apply: ".*"' in (out / "overrides" / "user-rules.yaml").read_text()
-    assert "~/dev/ai-hats-custom" in (out / "config.yaml").read_text()
+    assert "~/dev/ai-hats-custom" in (home / "config.yaml").read_text()
+    assert not (out / "config.yaml").exists()
     assert "default: assistant" in (home / "ai-hats.yaml").read_text()
     assert "active: maintainer" in (home / ".agent" / "ai-hats" / "local.yaml").read_text()
     assert not (out / "ai-hats.yaml").exists()
@@ -396,3 +397,51 @@ def test_home_refuses_a_different_file_before_the_first_write(tmp_path: Path) ->
     assert str(target) in result.stderr
     assert target.read_text() == "HAND-WRITTEN\n"
     assert not (out / "rules").exists()
+
+
+def test_home_migrates_user_catalogs_alongside_customizations(tmp_path: Path) -> None:
+    """``--home ~/.ai-hats --out ~/.ai-hats/library`` translates traits/rules/skills too."""
+    home = tmp_path / ".ai-hats"
+    (home / "traits" / "personal-workflow").mkdir(parents=True)
+    (home / "traits" / "personal-workflow" / "config.yaml").write_text(
+        "name: personal-workflow\n"
+        "injection: |\n  PERSONAL WORKFLOW\n"
+        "composition:\n"
+        "  rules: [personal-rule]\n"
+        "  skills: [personal-skill]\n"
+    )
+    (home / "rules" / "personal-rule").mkdir(parents=True)
+    (home / "rules" / "personal-rule" / "rule.md").write_text("Check twice.\n")
+    (home / "skills" / "personal-skill").mkdir(parents=True)
+    (home / "skills" / "personal-skill" / "SKILL.md").write_text(
+        "---\nname: personal-skill\ndescription: d\n---\n# Personal Skill\n"
+    )
+    (home / "customizations.yaml").write_text(
+        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+    )
+    (home / "library_paths.yaml").write_text("paths:\n  - /tmp/custom-lib\n")
+
+    out = home / "library"
+    first = _run("--home", str(home), "--out", str(out))
+    assert first.returncode == 0, first.stderr
+    assert "personal-workflow" in (out / "overrides" / "customize-maintainer.yaml").read_text()
+    assert "personal-rule" in (out / "personal-workflow.yaml").read_text()
+    assert "PERSONAL WORKFLOW" in (out / "personal-workflow" / "prompt.md").read_text()
+    assert "Check twice." in (out / "rules" / "personal-rule.md").read_text()
+    assert "type: skill" in (out / "skills" / "personal-skill" / "SKILL.md").read_text()
+    assert "/tmp/custom-lib" in (home / "config.yaml").read_text()
+    assert not (out / "config.yaml").exists()
+    assert not (out / "core").exists()
+
+    snap = {
+        path.relative_to(out).as_posix(): path.read_bytes()
+        for path in out.rglob("*")
+        if path.is_file()
+    }
+    second = _run("--home", str(home), "--out", str(out))
+    assert second.returncode == 0, second.stderr
+    assert {
+        path.relative_to(out).as_posix(): path.read_bytes()
+        for path in out.rglob("*")
+        if path.is_file()
+    } == snap

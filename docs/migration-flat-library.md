@@ -26,8 +26,9 @@ second tree. One library, one launch.
 
 ## Migrate
 
-From the checkout that holds the old library root (the directory whose children
-are `core/` and `usage/`):
+From the checkout that holds an old library root — either a layered root
+(`core/` and `usage/`) or a standalone `library.paths` / `<project>/libraries`
+root (`roles/`, `traits/`, `rules/`, `skills/`):
 
 ```bash
 python scripts/migrate_experimental.py --root <library> --cutover
@@ -39,20 +40,27 @@ The same refusal covers every `experimental/` file whose bytes or symlink target
 differ from the generated flat file: that shadow is the active reader's input,
 so cutover never discards its edits silently.
 
-For a project or user directory that still has `customizations.yaml`,
-`library_paths.yaml`, `default_role`, or `active_role`:
+For a user directory (`~/.ai-hats`) or project directory that still has
+`customizations.yaml`, `library_paths.yaml`, `default_role`, `active_role`, or
+user-level `roles/` / `traits/` / `rules/` / `skills/`:
 
 ```bash
+# User home: flat library moves to ~/.ai-hats/library, library_paths.yaml -> ~/.ai-hats/config.yaml
+python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+
+# Project directory: flat library moves to <dir>/libraries, ai-hats.yaml -> schema 5
 python scripts/migrate_experimental.py --home <dir> --out <dir>/libraries
 ```
 
-That command writes the flat library files (overrides, rules, hooks) into
-`--out`. When `<dir>/ai-hats.yaml` is a project config, the same run rewrites
-that file to schema 5: `provider`, `feedback`, `harness`, `worktree`,
-`task_prefix`, `migration_step`, and `ai_hats_dir` stay; `default_role` becomes
+That command writes the flat library files (composites, overrides, rules,
+skills, hooks) into `--out`. When `<dir>/library_paths.yaml` exists, it writes
+`<dir>/config.yaml` (`library.paths`) beside `--out`, not inside it. When
+`<dir>/ai-hats.yaml` is a project config, the same run rewrites that file to
+schema 5: `provider`, `feedback`, `harness`, `worktree`, `task_prefix`,
+`migration_step`, and `ai_hats_dir` stay; `default_role` becomes
 `library.default`; `library_paths` becomes `library.paths`. `active_role` and
 `venv_path` move to `<ai_hats_dir>/local.yaml` as `active` and `venv`. Those
-two files are not written under `--out`. A second run changes nothing.
+config files are not written under `--out`. A second run changes nothing.
 
 A schema 5 file that still has `default_role`, `active_role`, `library_paths`,
 `customizations`, or `venv_path` is refused. The message names this command.

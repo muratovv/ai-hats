@@ -77,11 +77,14 @@ def _user_global_library_paths() -> list[Path]:
 
 
 def user_global_library_paths() -> list[Path]:
-    """All user-global library roots: ``~/.ai-hats`` (if dir) + ``library_paths.yaml``."""
+    """All user-global library roots: ``~/.ai-hats/library`` (else ``~/.ai-hats``) + ``library_paths.yaml``."""
     roots: list[Path] = []
-    global_lib = user_home() / ".ai-hats"
-    if global_lib.is_dir():
-        roots.append(global_lib)
+    global_dir = user_home() / ".ai-hats"
+    flat_lib = global_dir / "library"
+    if flat_lib.is_dir():
+        roots.append(flat_lib)
+    elif global_dir.is_dir():
+        roots.append(global_dir)
     roots.extend(_user_global_library_paths())
     return roots
 

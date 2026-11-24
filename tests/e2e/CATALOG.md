@@ -2571,16 +2571,18 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer runs cutover on a copy of the shipped library, twice, and feeds the script a root it must refuse
+- **flow** — a maintainer runs cutover on a copy of the shipped library, migrates a standalone library.paths root and user home (~/.ai-hats) and launches through the real CLI, and feeds the script a root it must refuse
 - **cmds**
 
   ```console
   python scripts/migrate_experimental.py --root <copy> --cutover
-  python scripts/migrate_experimental.py --root <copy> --cutover
+  python scripts/migrate_experimental.py --root <standalone> --cutover
+  python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+  ai-hats -r maintainer --dry-run-json
   python scripts/migrate_experimental.py --root <synthetic> --only oddball
   ```
 
-- **expect** — an already-flat library is left byte-identical and grows no experimental/; the second run changes nothing; a config.yaml key outside the ADR-0034 D6 table refuses naming the file
+- **expect** — an already-flat library is left byte-identical and grows no experimental/; the second run changes nothing; migrated standalone library.paths and ~/.ai-hats/library roots compose cleanly through the real CLI; a config.yaml key outside the ADR-0034 D6 table refuses naming the file
 - **why** — the shipped tree is the flat form. Cutover on it must not invent a shadow.
 
 ## `test_migration_no_replay_without_config.py`
@@ -3240,20 +3242,21 @@ as a claim to check, not as evidence.
 
 *pins HATS-2009*
 
-- **flow** — a maintainer projects the plan of an expression over the candidate library and reads the prompt of a bare trait, which the reference path refuses
+- **flow** — a maintainer keeps a positional prompt on the project role, projects an expression with -r, and reads the prompt of a bare trait
 - **cmds**
 
   ```console
   ai-hats --dry-run-json "hypothesis-intake + worker"
-  ai-hats -re --dry-run-json "hypothesis-intake + worker"
-  ai-hats -re dry-run "hypothesis-intake + worker" --json
+  ai-hats -r "hypothesis-intake + worker" --dry-run-json
+  ai-hats dry-run "hypothesis-intake + worker" --json
   ai-hats -r maintainer --dry-run-json
-  ai-hats -re show-prompt worker
+  ai-hats show-prompt worker
   ai-hats config show-prompt --role worker
+  ai-hats --dry-run-json
   ```
 
-- **expect** — without -re the quoted string is the prompt and the role stays the project default; under -re the composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 while the reference exits 2 on the same trait
-- **why** — the two projections are the only readers of the candidate plan until a session runs from it; the trait that could not be shown is the measured baseline the flat model exists to remove
+- **expect** — without -r the quoted string is the prompt and the role stays the project default; under -r the composition names the canonical expression, the prompt members in term order with the worker's prose last, the skills with their trees and digests, the safety-guard hooks and the fs.remove consent point; the trait's prompt prints at exit 0 on both flat projections; a no-role dry-run exits 2 with the `ai-hats -r "<expr>"` recovery hint
+- **why** — the two projections read the same flat plan while the launch keeps the provider prompt separate from its role expression
 
 ## `test_re_dry_run_hooks.py`
 
@@ -3280,21 +3283,20 @@ as a claim to check, not as evidence.
 
 *pins HATS-2134*
 
-- **flow** — a person passes a word to a launch, and names an expression with -re
+- **flow** — a person passes a positional prompt, and names an expression with -r
 - **cmds**
 
   ```console
   ai-hats --dry-run-json maintainer
-  ai-hats -re --dry-run-json maintainer
-  ai-hats -re --dry-run-json -- maintainer
-  ai-hats -re --dry-run-json maintainer+worker
-  ai-hats -re --dry-run-json "maintainer + worker"
+  ai-hats -r maintainer --dry-run-json
+  ai-hats -r maintainer+worker --dry-run-json
+  ai-hats -r "maintainer + worker" --dry-run-json
   ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
   ai-hats -r maintainer --dry-run
   ```
 
-- **expect** — without -re the word is the prompt on the project role; -re and -re -- name the expression; a plus without spaces reaches the parser; a quoted sum stays an expression; a provider word under -r is still refused
-- **why** — -re is the only switch that takes a positional expression, and -r still refuses a missing command
+- **expect** — without -r the word is the prompt on the project role; -r names the expression; a plus without spaces reaches its parser; a quoted sum stays an expression; a provider word after the expression is still refused
+- **why** — flat launch keeps provider input separate from the expression grammar
 
 ## `test_re_overrides.py`
 
