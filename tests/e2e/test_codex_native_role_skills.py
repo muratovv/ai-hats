@@ -56,14 +56,9 @@ def _write_role_library(root: Path) -> Path:
             f"# {name}\n\nWhen invoked, reply exactly `{marker}` and nothing else.\n"
         )
     for role, skill in (("native-role", "hatrack"), ("foreign-role", "foreign-only")):
-        role_dir = library / "roles" / role
-        role_dir.mkdir(parents=True)
-        (role_dir / "config.yaml").write_text(
-            f"name: {role}\npriorities: [Reliability]\n"
-            f"composition:\n  skills: [{skill}]\ninjection: Test role.\n"
-        )
         (library / f"{role}.yaml").write_text(
-            f"schema_version: 1\ntype: composite\nexpr: {role}::prompt + skills::{skill}\n"
+            f"schema_version: 1\ntype: composite\ntags: [role]\n"
+            f"expr: {role}::prompt + skills::{skill}\n"
         )
         prompt = library / role / "prompt.md"
         prompt.parent.mkdir(parents=True)

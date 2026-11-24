@@ -37,6 +37,9 @@ SKILL_MD = """\
 ---
 name: gate-skill
 description: A skill shipping the gate script this test binds.
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 
 # Gate Skill
@@ -56,26 +59,6 @@ fsm:
 links:
   kinds:
     - {name: source_task, arity: one}
-"""
-
-#: The row sits under `apps.rack.hyp` — the SIBLING's selector, not `tasks`.
-ROLE_YAML = f"""\
-name: sibling-gating
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {SKILL}
-  apps:
-    rack:
-      hyp:
-        - run: {SKILL}/refuse.sh
-          at: [{HYP_EDGE}]
-          on_error: refuse
-injection: |
-  # ROLE: sibling-gating
 """
 
 PROJECT_YAML = """\
@@ -113,16 +96,38 @@ def sibling_project(shared_launcher, tmp_path: Path):
     hyp_catalog.mkdir(parents=True)
     (hyp_catalog / "backlog.yaml").write_text(HYP_BACKLOG, encoding="utf-8")
 
-    skill_dir = project / "libraries" / "skills" / SKILL
+    lib = project / "libraries"
+    skill_dir = lib / "skills" / SKILL
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
     script = skill_dir / "refuse.sh"
     script.write_text(f"#!/usr/bin/env bash\n{REFUSE_SH}", encoding="utf-8")
     script.chmod(0o755)
 
-    role_dir = project / "libraries" / "roles" / "sibling-gating"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(ROLE_YAML, encoding="utf-8")
+    hook = lib / "hooks" / "hyp_refuse.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: rack\n"
+        "object: hyp\n"
+        f"at: {HYP_EDGE!r}\n"
+        f"run: ../skills/{SKILL}/refuse.sh\n"
+        "on_error: refuse\n",
+        encoding="utf-8",
+    )
+    prompt = lib / "sibling-gating" / "prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: sibling-gating\n",
+        encoding="utf-8",
+    )
+    (lib / "sibling-gating.yaml").write_text(
+        f"schema_version: 1\ntype: composite\ntags: [role]\n"
+        f"expr: sibling-gating::prompt + skills::{SKILL} + hooks::hyp_refuse\n",
+        encoding="utf-8",
+    )
 
     git(project, "add", "-A")
     git(project, "commit", "-m", "seed")

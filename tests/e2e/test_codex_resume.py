@@ -42,14 +42,9 @@ def _write_role_library(tmp_path: Path) -> Path:
         "ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
         "# Resume skill\n"
     )
-    role = library / "roles" / "resume-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: resume-role\npriorities: [Reliability]\n"
-        "composition:\n  skills: [resume-skill]\ninjection: Resume test role.\n"
-    )
     (library / "resume-role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: resume-role::prompt + skills::resume-skill\n"
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: resume-role::prompt + skills::resume-skill\n"
     )
     prompt = library / "resume-role" / "prompt.md"
     prompt.parent.mkdir(parents=True)

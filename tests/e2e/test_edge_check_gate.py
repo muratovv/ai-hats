@@ -85,63 +85,6 @@ STRAY_EDGE = "reviw->done"
 #: Roles binding a stray point: alone, and next to a real gate on a real edge.
 STRAY_ROLES = ("stray", "strayed")
 
-_ROLE_YAML = """\
-name: {name}
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {skill}
-  apps:
-    rack:
-      tasks:
-        - run: {skill}/{script}
-          at: [{edge}]
-          on_error: {on_error}
-injection: |
-  # ROLE: {name}
-"""
-
-#: ``stray`` binds ONLY the stray point; ``strayed`` puts it next to a real gate
-#: on a real edge, so a skipped row cannot be mistaken for a disarmed channel.
-_STRAY_ROLE_YAML = """\
-name: {name}
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {skill}
-  apps:
-    rack:
-      tasks:
-{rows}
-injection: |
-  # ROLE: {name}
-"""
-
-_CHECK_ROW = """\
-        - run: {skill}/{script}
-          at: [{point}]
-          on_error: refuse
-"""
-
-_PLAIN_YAML = f"""\
-name: plain
-priorities:
-  - Reliability
-composition:
-  traits: []
-  rules: []
-  skills:
-    - {SKILL}
-injection: |
-  # ROLE: PLAIN
-"""
-
 _PROJECT_YAML = """\
 schema_version: 4
 provider: {provider}
@@ -161,6 +104,44 @@ def _write_script(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
+def _write_flat_role(lib: Path, name: str, hook_names: list[str]) -> None:
+    prompt = lib / name / "prompt.md"
+    prompt.parent.mkdir(parents=True, exist_ok=True)
+    prompt.write_text(
+        f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: {name}\n",
+        encoding="utf-8",
+    )
+    terms = [f"{name}::prompt", f"skills::{SKILL}", *(f"hooks::{h}" for h in hook_names)]
+    (lib / f"{name}.yaml").write_text(
+        f"schema_version: 1\ntype: composite\ntags: [role]\nexpr: {' + '.join(terms)}\n",
+        encoding="utf-8",
+    )
+
+
+def _write_workflow_hook(
+    lib: Path,
+    hook_name: str,
+    *,
+    obj: str,
+    point: str,
+    script: str,
+    on_error: str = "refuse",
+) -> None:
+    hook = lib / "hooks" / f"{hook_name}.yaml"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: workflow\n"
+        "app: rack\n"
+        f"object: {obj}\n"
+        f"at: {point!r}\n"
+        f"run: ../skills/{SKILL}/{script}\n"
+        f"on_error: {on_error}\n",
+        encoding="utf-8",
+    )
+
+
 def _seed_library(project: Path) -> None:
     """One skill shipping every script, one role per outcome class."""
     lib = project / "libraries"
@@ -171,50 +152,13 @@ def _seed_library(project: Path) -> None:
         _write_script(skill_dir / name, body)
 
     for name, (script, on_error) in ROLES.items():
-        role_dir = lib / "roles" / name
-        role_dir.mkdir(parents=True)
-        (role_dir / "config.yaml").write_text(
-            _ROLE_YAML.format(name=name, skill=SKILL, script=script, edge=EDGE, on_error=on_error),
-            encoding="utf-8",
-        )
-    # Launch reads the flat plan. The other roles stay on the old catalog,
-    # which the gate fallback still composes when the flat plan misses them.
-    (lib / "refusing.yaml").write_text(
-        "schema_version: 1\ntype: composite\n"
-        "expr: refusing::prompt + skills::gate-skill + hooks::refuse\n",
-        encoding="utf-8",
-    )
-    prompt = lib / "refusing" / "prompt.md"
-    prompt.parent.mkdir(parents=True)
-    prompt.write_text(
-        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n# ROLE: refusing\n",
-        encoding="utf-8",
-    )
-    hook = lib / "hooks" / "refuse.yaml"
-    hook.parent.mkdir(parents=True)
-    hook.write_text(
-        "schema_version: 1\n"
-        "type: hook\n"
-        "kind: workflow\n"
-        "app: rack\n"
-        "object: tasks\n"
-        f"at: {EDGE!r}\n"
-        "run: ../skills/gate-skill/refuse.sh\n"
-        "on_error: refuse\n",
-        encoding="utf-8",
-    )
-    misaddressed = lib / "roles" / "misaddressed"
-    misaddressed.mkdir(parents=True)
-    (misaddressed / "config.yaml").write_text(
-        _ROLE_YAML.format(
-            name="misaddressed", skill=SKILL, script="pass.sh", edge=EDGE, on_error="refuse"
-        ).replace("      tasks:", "      cards:"),
-        encoding="utf-8",
-    )
+        _write_workflow_hook(lib, name, obj="tasks", point=EDGE, script=script, on_error=on_error)
+        _write_flat_role(lib, name, [name])
 
-    plain = lib / "roles" / "plain"
-    plain.mkdir(parents=True)
-    (plain / "config.yaml").write_text(_PLAIN_YAML, encoding="utf-8")
+    _write_workflow_hook(lib, "misaddressed", obj="cards", point=EDGE, script="pass.sh")
+    _write_flat_role(lib, "misaddressed", ["misaddressed"])
+
+    _write_flat_role(lib, "plain", [])
 
     stray_rows = {
         "stray": ((STRAY_EDGE, "pass.sh"),),
@@ -227,19 +171,12 @@ def _seed_library(project: Path) -> None:
         "wideout": (("execute->", "pass.sh"),),
     }
     for name, rows in stray_rows.items():
-        role_dir = lib / "roles" / name
-        role_dir.mkdir(parents=True)
-        (role_dir / "config.yaml").write_text(
-            _STRAY_ROLE_YAML.format(
-                name=name,
-                skill=SKILL,
-                rows="".join(
-                    _CHECK_ROW.format(skill=SKILL, script=script, point=point)
-                    for point, script in rows
-                ),
-            ),
-            encoding="utf-8",
-        )
+        hook_names = []
+        for idx, (point, script) in enumerate(rows):
+            hname = f"{name}_{idx}"
+            _write_workflow_hook(lib, hname, obj="tasks", point=point, script=script)
+            hook_names.append(hname)
+        _write_flat_role(lib, name, hook_names)
 
 
 @pytest.fixture

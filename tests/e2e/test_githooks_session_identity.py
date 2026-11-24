@@ -88,28 +88,34 @@ def _project(tmp_path: Path) -> Path:
         "name: gate_skill\n"
         "description: ships a pre-commit gate\n"
         "ai_hats:\n"
-        "  git_hooks:\n"
-        "    pre-commit:\n"
-        "      - git_hooks/gate.sh\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n\n# Gate\n"
     )
     gate = skill / "git_hooks" / "gate.sh"
     gate.write_text(GATE_HOOK)
     gate.chmod(0o755)
 
-    for name, skills in (("trait-gated", ["gate_skill"]), ("trait-bare", [])):
-        trait = lib / "traits" / name
-        trait.mkdir(parents=True)
-        body = "".join(f"    - {s}\n" for s in skills) or "    []\n"
-        (trait / "config.yaml").write_text(
-            f"name: {name}\ncomposition:\n  skills:\n{body}injection: B.\n"
+    hook = lib / "hooks" / "gate_skill" / "pre-commit.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\ntype: hook\nkind: git\nat: pre-commit\n"
+        "run: ../../skills/gate_skill/git_hooks/gate.sh\n"
+    )
+    (lib / "trait-gated.yaml").write_text(
+        "schema_version: 1\ntype: composite\n"
+        "expr: skills::gate_skill + hooks::gate_skill::pre-commit\n"
+    )
+    for role_name, expr in (
+        ("gated-role", "gated-role::prompt + trait-gated"),
+        ("bare-role", "bare-role::prompt"),
+    ):
+        (lib / role_name).mkdir(parents=True)
+        (lib / role_name / "prompt.md").write_text(
+            "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n"
         )
-    for role_name, trait_name in (("gated-role", "trait-gated"), ("bare-role", "trait-bare")):
-        role = lib / "roles" / role_name
-        role.mkdir(parents=True)
-        (role / "config.yaml").write_text(
-            f"name: {role_name}\npriorities: [Quality]\n"
-            f"composition:\n  traits:\n    - {trait_name}\ninjection: R.\n"
+        (lib / f"{role_name}.yaml").write_text(
+            f"schema_version: 1\ntype: composite\ntags: [role]\nexpr: {expr}\n"
         )
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\nlibrary_paths:\n  - " + str(lib) + "\n"
@@ -244,6 +250,6 @@ def test_a_role_expression_that_does_not_compose_refuses(tmp_path: Path):
 
     assert cp.returncode == GATE_BROKEN_EXIT, f"commit went through:\n{cp.stdout}\n{cp.stderr}"
     assert "git gates REFUSED" in cp.stderr, cp.stderr
-    assert "'no-such-trait' is not a known trait" in cp.stderr, (
+    assert "unknown name 'no-such-trait'" in cp.stderr, (
         f"refused, but not on the operand — the expression was not read:\n{cp.stderr}"
     )

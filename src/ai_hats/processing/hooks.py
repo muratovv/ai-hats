@@ -160,6 +160,12 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
         if hook.kind == "consent":
             external.append(_external(row, app=_CONSENT_APP, at=hook.at, run=None, on_error=None))
             continue
+        if hook.kind == "git":
+            if hook.run is not None and hook.run.is_file():
+                external.append(
+                    _external(row, app="git", at=hook.at, run=_executable(hook.run), on_error=None)
+                )
+            continue
         run = _runnable(row, diagnostics)
         if run is None:
             continue
@@ -171,9 +177,6 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
             continue
         if hook.kind == "build":
             external.append(_external(row, app="build", at=hook.at, run=run, on_error=None))
-            continue
-        if hook.kind == "git":
-            external.append(_external(row, app="git", at=hook.at, run=run, on_error=None))
             continue
         if hook.kind == "workflow":
             _warn_unclaimed(row, diagnostics)

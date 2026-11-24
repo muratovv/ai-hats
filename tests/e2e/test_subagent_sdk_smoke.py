@@ -83,17 +83,10 @@ def minimal_claude_project(tmp_path: Path) -> Path:
     subprocess.run(["git", "commit", "-m", "init", "--allow-empty"], cwd=str(project), check=True)
 
     lib = tmp_path / "lib"
-
-    role_dir = lib / "roles" / "probe"
-    role_dir.mkdir(parents=True)
-    (role_dir / "config.yaml").write_text(
-        "name: probe\n"
-        "priorities: []\n"
-        "composition:\n  traits: []\n  rules: []\n  skills: []\n"
-        "injection: |\n"
-        "  You are a one-word echo bot. Respond with exactly what you are asked.\n"
+    lib.mkdir(parents=True)
+    (lib / "probe.yaml").write_text(
+        "schema_version: 1\ntype: composite\ntags: [role]\nexpr: probe::prompt\n"
     )
-    (lib / "probe.yaml").write_text("schema_version: 1\ntype: composite\nexpr: probe::prompt\n")
     prompt = lib / "probe" / "prompt.md"
     prompt.parent.mkdir(parents=True)
     prompt.write_text(

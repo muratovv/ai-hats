@@ -3519,7 +3519,7 @@ as a claim to check, not as evidence.
   ai-hats session retro <sid>
   ```
 
-- **expect** — the right role is composed into the child claude process, and entries from BOTH ~/.ai-hats/customizations.yaml and <project>/ai-hats.yaml reach the materialized prompt tagged with the correct provenance; the child echoes the magic word, proving the composed prompt actually arrived rather than merely being written to disk; the reviewer then runs under the correct role and emits draft HYP verdicts and PROP actions into the tracker; the two turns stay under the $0.20 cap
+- **expect** — the right role is composed into the child claude process, and entries from BOTH ~/.ai-hats/overrides/ and <project>/libraries/overrides/ reach the materialized prompt; the child echoes the magic word, proving the composed prompt actually arrived rather than merely being written to disk; the reviewer then runs under the correct role and emits draft HYP verdicts and PROP actions into the tracker; the two turns stay under the $0.20 cap
 - **why** — composition can be correct on disk and still never reach the child — HATS-452 and HATS-501 were exactly that, so only an echo from the model proves delivery. The true user-facing flow here is bare `ai-hats` HITL; this drives `execute --batch` as a standing workaround because HITL audit.md does not capture assistant responses (HATS-529) and auto-retro spawn lives only in WrapRunner finalize (HATS-530). Swap back when both land — the catalog row is the reminder that this one is not yet the flow it means to pin.
 
 ## `test_root_residue_swept.py`

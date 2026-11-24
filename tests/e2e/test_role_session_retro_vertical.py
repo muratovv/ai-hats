@@ -8,8 +8,8 @@ cmds:
     ai-hats execute --batch -r <role> --prompt "<echo the magic word>" --json
     ai-hats session retro <sid>
 expect: the right role is composed into the child claude process, and entries
-        from BOTH ~/.ai-hats/customizations.yaml and <project>/ai-hats.yaml
-        reach the materialized prompt tagged with the correct provenance; the
+        from BOTH ~/.ai-hats/overrides/ and <project>/libraries/overrides/
+        reach the materialized prompt; the
         child echoes the magic word, proving the composed prompt actually
         arrived rather than merely being written to disk; the reviewer then
         runs under the correct role and emits draft HYP verdicts and PROP
@@ -141,35 +141,16 @@ COST_CAP_USD = 0.20
 
 @pytest.fixture
 def isolated_global_customizations():
-    """Back up ``~/.ai-hats/customizations.yaml`` at entry, restore at exit.
-
-    Required because HATS-498 needs to seed a global-layer
-    customization (``config customize --global``) but cannot isolate
-    HOME (macOS Keychain ACLs for claude credentials are scoped per
-    real HOME — isolated HOME breaks claude SDK auth, verified
-    empirically). Tests therefore mutate the developer's real
-    ``~/.ai-hats/customizations.yaml`` and this fixture guarantees the
-    original is restored even on test failure / interrupt.
-
-    Race-aware caveat: if a concurrent claude/ai-hats session reads
-    ``~/.ai-hats/customizations.yaml`` mid-test it sees the seeded
-    overlays. Acceptable for the integration-tier ``pytest -m
-    integration`` run cadence; not safe for parallel test execution
-    on the same developer machine.
-
-    TODO(HATS-532): replace with ``AI_HATS_USER_HOME=<tmp>`` env
-    override once that lands — proper isolation, no real-state
-    pollution, no race window.
-    """
-    customizations = Path.home() / ".ai-hats" / "customizations.yaml"
-    backup = customizations.read_bytes() if customizations.exists() else None
+    """Back up ``~/.ai-hats/overrides/hats498-global.yaml`` at entry, restore at exit."""
+    override = Path.home() / ".ai-hats" / "overrides" / "hats498-global.yaml"
+    backup = override.read_bytes() if override.exists() else None
     try:
-        yield customizations
+        yield override
     finally:
         if backup is None:
-            customizations.unlink(missing_ok=True)
+            override.unlink(missing_ok=True)
         else:
-            customizations.write_bytes(backup)
+            override.write_bytes(backup)
 
 
 # ---------------------------------------------------------------------------
@@ -216,7 +197,7 @@ class SetupContext:
 # ---------------------------------------------------------------------------
 
 
-def phase_setup(project: Project) -> SetupContext:
+def phase_setup(project: Project, global_override: Path) -> SetupContext:
     """Initialise project + seed customizations + tracker fixtures.
 
     Side effects on disk:
@@ -283,39 +264,28 @@ def phase_setup(project: Project) -> SetupContext:
     # ----- pin reviewer model via direct yaml edit (no CLI flag) -----
     _set_review_model(project.yaml, REVIEW_MODEL)
 
-    # ----- global-layer trait (writes to <tmp_home>/.ai-hats/customizations.yaml) -----
-    project.run(
-        "config",
-        "customize",
-        "maintainer",
-        "--add-trait",
-        GLOBAL_TRAIT,
-        "--global",
-        timeout=CMD_TIMEOUT,
-        extra_env=env,
-    ).expect_ok()
+    # ----- global-layer flat override (writes to ~/.ai-hats/overrides/) -----
+    global_override.parent.mkdir(parents=True, exist_ok=True)
+    global_override.write_text(
+        f"schema_version: 1\ntype: override\napply: '^maintainer$'\nexpr: '+ {GLOBAL_TRAIT}'\n",
+        encoding="utf-8",
+    )
 
-    # ----- project-layer trait (writes to <project>/ai-hats.yaml customizations:) -----
-    project.run(
-        "config",
-        "customize",
-        "maintainer",
-        "--add-trait",
-        PROJECT_TRAIT,
-        timeout=CMD_TIMEOUT,
-        extra_env=env,
-    ).expect_ok()
-
-    # ----- project-layer injection_append (the claim #3 magic-word vehicle) -----
-    project.run(
-        "config",
-        "customize",
-        "maintainer",
-        "--injection-append",
-        injection_text,
-        timeout=CMD_TIMEOUT,
-        extra_env=env,
-    ).expect_ok()
+    # ----- project-layer flat override + magic-word prompt fragment -----
+    lib = project.path / "libraries"
+    magic_prompt = lib / "hats498" / "magic.md"
+    magic_prompt.parent.mkdir(parents=True, exist_ok=True)
+    magic_prompt.write_text(
+        f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{injection_text}\n",
+        encoding="utf-8",
+    )
+    project_override = lib / "overrides" / "hats498-project.yaml"
+    project_override.parent.mkdir(parents=True, exist_ok=True)
+    project_override.write_text(
+        f"schema_version: 1\ntype: override\napply: '^maintainer$'\n"
+        f"expr: '+ {PROJECT_TRAIT} + hats498::magic'\n",
+        encoding="utf-8",
+    )
 
     # ----- mount the HYP/PROP backlogs — rack only grows the `hyp` / `proposal`
     # groups once the sibling catalogs carry a backlog.yaml (HATS-1036) -----
@@ -590,21 +560,17 @@ def phase_assert_drive_session(
     transcript = (sd / TRANSCRIPT_TXT).read_text()
     audit_md = (sd / AUDIT_MD).read_text()
 
-    composition = metrics["composition"]
-    # Claim #1 — role lives at top level of metrics (verified at pre-freeze;
-    # composition dict only carries traits/rules/skills/provenance).
+    # Claim #1 — role lives at top level of metrics.
     assert metrics["role"] == "maintainer", (
         f"metrics.role={metrics['role']!r} (expected 'maintainer')"
     )
-    # Claim #2 — provenance per layer
-    prov = composition.get("provenance", {}).get("traits", {})
-    assert prov.get(ctx.global_trait) == "global", (
-        f"trait {ctx.global_trait!r} not tagged as 'global' in provenance: {prov}"
+    # Claim #2 — global + project flat overrides landed in materialized prompt
+    assert GLOBAL_TRAIT_MARKER in meta_prompt, (
+        f"global trait marker {GLOBAL_TRAIT_MARKER!r} missing from meta_prompt.txt"
     )
-    assert prov.get(ctx.project_trait) == "project", (
-        f"trait {ctx.project_trait!r} not tagged as 'project' in provenance: {prov}"
+    assert PROJECT_TRAIT_MARKER in meta_prompt, (
+        f"project trait marker {PROJECT_TRAIT_MARKER!r} missing from meta_prompt.txt"
     )
-    # Claim #2 — injection_append landed in materialized prompt
     assert ctx.magic_token in meta_prompt, (
         f"magic_token {ctx.magic_token!r} missing from meta_prompt.txt "
         f"({len(meta_prompt)} bytes) — HATS-501 regression?"
@@ -853,7 +819,7 @@ def test_hitl_role_overlay_prompt_then_auto_retro_spawns_auditor(
 ) -> None:
     """HITL-equivalent flow + auto-retro auditor (claim mapping in module docstring)."""
 
-    ctx = phase_setup(tmp_venv_project)
+    ctx = phase_setup(tmp_venv_project, isolated_global_customizations)
     assert ctx.hyp_id.startswith("HYP-"), ctx
     assert ctx.prop_id.startswith("PROP-"), ctx
     assert isolated_global_customizations.exists(), (

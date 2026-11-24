@@ -36,17 +36,9 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
     _git("config", "user.name", "t", cwd=project)
 
     lib = tmp_path / "lib"
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text("name: trait-base\ninjection: B.\n")
-    role = lib / "roles" / "drift-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: drift-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
-    )
+    lib.mkdir(parents=True)
     (lib / "drift-role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: drift-role::prompt\n"
+        "schema_version: 1\ntype: composite\ntags: [role]\nexpr: drift-role::prompt\n"
     )
     prompt = lib / "drift-role" / "prompt.md"
     prompt.parent.mkdir(parents=True)

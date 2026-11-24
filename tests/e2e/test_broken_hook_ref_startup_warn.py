@@ -37,20 +37,12 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
     git(project, "config", "user.name", "t")
 
     lib = tmp_path / "lib"
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text("name: trait-base\ninjection: B.\n")
-    role = lib / "roles" / "hook-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: hook-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
-    )
+    lib.mkdir(parents=True)
     (lib / "hook-role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: hook-role::prompt\n"
+        "schema_version: 1\ntype: composite\ntags: [role]\nexpr: hook-role::prompt\n"
     )
     prompt = lib / "hook-role" / "prompt.md"
-    prompt.parent.mkdir()
+    prompt.parent.mkdir(parents=True)
     prompt.write_text("---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n")
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\n"

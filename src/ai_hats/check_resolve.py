@@ -125,13 +125,13 @@ def _plan_checks(
 def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[ResolvedCheck, ...]:
     from ai_hats_core import ResolvedCheck
 
+    from .check_points import _validate_selector
+    from .libraries.models import AppBinding
     from .surfaces import home_of, mirror_name
 
     rows: list[ResolvedCheck] = []
     for hook in plan.hooks.external:
         if hook.on_error is None or hook.run is None or hook.app != app:
-            continue
-        if point is not None and hook.at != point:
             continue
         home = home_of(hook.run, plan.skills)
         if home is None:
@@ -139,6 +139,19 @@ def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[Reso
         else:
             skill, inside = home
             run = f"{mirror_name(skill)}/{inside.as_posix()}"
+        _validate_selector(
+            AppBinding(
+                app=hook.app,
+                path=(hook.object,) if hook.object else (),
+                run=run,
+                at=(hook.at,),
+                cargo={},
+                on_error=hook.on_error.value,
+                declared_by=hook.declared_by,
+            )
+        )
+        if point is not None and hook.at != point:
+            continue
         rows.append(
             ResolvedCheck(
                 app=hook.app,

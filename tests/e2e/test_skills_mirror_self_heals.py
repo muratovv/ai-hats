@@ -38,19 +38,9 @@ def _make_project(tmp_path: Path) -> tuple[Path, Path]:
         "---\nname: alpha\ndescription: library skill\n"
         "ai_hats:\n  schema_version: 1\n  type: skill\n---\n# alpha\n"
     )
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - alpha\ninjection: B.\n"
-    )
-    role = lib / "roles" / "mirror-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: mirror-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
-    )
     (lib / "mirror-role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: mirror-role::prompt + skills::alpha\n"
+        "schema_version: 1\ntype: composite\ntags: [role]\n"
+        "expr: mirror-role::prompt + skills::alpha\n"
     )
     prompt = lib / "mirror-role" / "prompt.md"
     prompt.parent.mkdir(parents=True)

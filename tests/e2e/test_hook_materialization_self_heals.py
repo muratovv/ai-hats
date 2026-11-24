@@ -87,25 +87,32 @@ def _make_gate_project(tmp_path: Path) -> tuple[Path, Path]:
         "name: gate_skill\n"
         "description: ships a pre-push gate\n"
         "ai_hats:\n"
-        "  git_hooks:\n"
-        "    pre-push:\n"
-        "      - git_hooks/gate.sh\n"
+        "  schema_version: 1\n"
+        "  type: skill\n"
         "---\n\n# Gate\n"
     )
     gate = skill / "git_hooks" / "gate.sh"
     gate.write_text("#!/usr/bin/env bash\necho 'GATE v1'\nexit 0\n")
     gate.chmod(0o755)
 
-    trait = lib / "traits" / "trait-base"
-    trait.mkdir(parents=True)
-    (trait / "config.yaml").write_text(
-        "name: trait-base\ncomposition:\n  skills:\n    - gate_skill\ninjection: B.\n"
+    hook = lib / "hooks" / "gate_skill" / "pre-push.yaml"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        "schema_version: 1\n"
+        "type: hook\n"
+        "kind: git\n"
+        "at: pre-push\n"
+        "run: ../../skills/gate_skill/git_hooks/gate.sh\n"
     )
-    role = lib / "roles" / "gate-role"
-    role.mkdir(parents=True)
-    (role / "config.yaml").write_text(
-        "name: gate-role\npriorities: [Quality]\n"
-        "composition:\n  traits:\n    - trait-base\ninjection: R.\n"
+    (lib / "gate-role").mkdir(parents=True)
+    (lib / "gate-role" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nR.\n"
+    )
+    (lib / "gate-role.yaml").write_text(
+        "schema_version: 1\n"
+        "type: composite\n"
+        "tags: [role]\n"
+        "expr: gate-role::prompt + skills::gate_skill + hooks::gate_skill::pre-push\n"
     )
     (project / PROJECT_CONFIG).write_text(
         "provider: claude\nlibrary_paths:\n  - " + str(lib) + "\n"
@@ -148,9 +155,14 @@ def test_a_missing_gate_no_longer_blocks_the_push(initialised_project):
     project, _lib = initialised_project
     githooks = project / ".githooks"
 
+    stripped = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "AI_HATS_"))}
+    stripped["PYTHONPATH"] = str(project.parent / "nothing")
+    stripped["PATH"] = "/usr/bin:/bin"
+
     cp = subprocess.run(
         [str(githooks / "pre-push")],
         cwd=str(project),
+        env=stripped,
         input="refs/heads/master " + "1" * 40 + " refs/heads/master " + "2" * 40 + "\n",
         capture_output=True,
         text=True,

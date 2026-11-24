@@ -27,13 +27,9 @@ pytestmark = [pytest.mark.integration, pytest.mark.surfaces]
 
 def _seed_role(project_path: Path) -> None:
     lib = project_path / "libraries"
-    role_dir = lib / "roles" / "test-role"
-    role_dir.mkdir(parents=True, exist_ok=True)
-    (role_dir / "config.yaml").write_text(
-        "name: test-role\npriorities:\n  - Quality\ninjection: | \n  # Test Role\n"
-    )
+    lib.mkdir(parents=True, exist_ok=True)
     (lib / "test-role.yaml").write_text(
-        "schema_version: 1\ntype: composite\nexpr: test-role::prompt\n"
+        "schema_version: 1\ntype: composite\ntags: [role]\nexpr: test-role::prompt\n"
     )
     prompt = lib / "test-role" / "prompt.md"
     prompt.parent.mkdir(parents=True, exist_ok=True)
