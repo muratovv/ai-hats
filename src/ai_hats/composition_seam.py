@@ -201,14 +201,14 @@ def _missing_base_role(looked_up: str | None, exc: BaseException) -> bool:
 
 
 def _role_name(project_dir: Path, role_override: str | None) -> str:
-    """The role a reference fixture would compose: the override, else the config."""
+    """The first term a reference fixture would compose: the override, else the config."""
     if role_override:
-        return role_override.split("+", 1)[0].strip()
+        return _first_term(role_override) or ""
     from .assembler import Assembler
 
     cfg = Assembler(project_dir).project_config
     raw = cfg.active_role or cfg.default_role or ""
-    return raw.split("+", 1)[0].strip()
+    return _first_term(raw) or ""
 
 
 def flat_plan_missed_the_role(exc: BaseException) -> bool:
@@ -541,26 +541,33 @@ def _candidate_roots(asm, project_dir: Path, diagnostics: list[Diagnostic]):
 
 
 def _refuse_unmigrated(project_dir: Path, roots) -> None:
-    """A layer that still has both old catalogs refuses. The migrator is not run."""
+    """Any root that still carries an old catalog refuses. The migrator is not run."""
     from .paths.constants import LIBRARY_LAYERS
     from .processing.errors import ProcessingError
 
     del project_dir
     for root in roots:
-        if root.path.name not in LIBRARY_LAYERS:
-            continue
-        roles = root.path / "roles"
-        traits = root.path / "traits"
-        if not roles.is_dir() or not traits.is_dir():
-            continue
-        old_role = next(roles.glob("*/config.yaml"), None)
-        old_trait = next(traits.glob("*/config.yaml"), None)
-        if old_role is None or old_trait is None:
-            continue
-        raise ProcessingError(
-            f"{old_role}: old library catalog — run "
-            f"python scripts/migrate_experimental.py --root {root.path.parent} --cutover"
+        old_file = (
+            next((root.path / "roles").glob("*/config.yaml"), None)
+            if (root.path / "roles").is_dir()
+            else None
         )
+        if old_file is None and (root.path / "traits").is_dir():
+            old_file = next((root.path / "traits").glob("*/config.yaml"), None)
+        if old_file is None and (root.path / "rules").is_dir():
+            old_file = next((root.path / "rules").rglob("rule.md"), None)
+        if old_file is None:
+            continue
+        if root.path.name in LIBRARY_LAYERS:
+            cmd = f"python scripts/migrate_experimental.py --root {root.path.parent} --cutover"
+        elif root.path.name == ".ai-hats":
+            cmd = (
+                f"python scripts/migrate_experimental.py --home {root.path} "
+                f"--out {root.path / 'library'}"
+            )
+        else:
+            cmd = f"python scripts/migrate_experimental.py --root {root.path} --cutover"
+        raise ProcessingError(f"{old_file}: old library catalog — run {cmd}")
 
 
 def _first_term(text: str | None) -> str | None:
@@ -898,7 +905,7 @@ def startup_compose(payload):
     """Candidate startup asks the dispatcher the child will; -r reuses its result."""
     plan = payload.plan
     if plan is not None and plan.dsl == "re":
-        role = payload.effective_role
+        role = payload.role_expression
         return lambda project_dir: compose_for_checks(project_dir, role, dsl="re")
     result = payload.result
     return lambda _project_dir: result

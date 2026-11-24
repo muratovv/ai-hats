@@ -74,12 +74,14 @@ def collect_carry_for_project(
     from .processing.errors import ProcessingError
     from .wt_carry import carry_from_plan, collect_carry_for_role
 
+    resolved_flat = True
     try:
         plan = armed_plan(project_dir, role or None)
     except ProcessingError:
+        resolved_flat = False
         plan = None  # an old-catalog role still carries through the composer
-    if plan is not None:
-        return carry_from_plan(plan)
+    if resolved_flat:
+        return {} if plan is None else carry_from_plan(plan)
     return collect_carry_for_role(compose_for_carry(project_dir, role, dsl=dsl))
 
 

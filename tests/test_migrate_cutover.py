@@ -192,3 +192,28 @@ def test_cutover_standalone_refuses_clashing_file_without_touching_disk(tmp_path
     assert str(clash) in refused.stderr
     assert "move it aside" in refused.stderr
     assert _snapshot(root) == before
+
+
+def test_cutover_preserves_executable_bits_on_skill_scripts(tmp_path: Path) -> None:
+    """P2 #7: _place must copy file mode bits so hook scripts stay executable."""
+    root = _standalone_root(tmp_path)
+    script = root / "skills" / "my-skill" / "check.sh"
+    script.chmod(0o755)
+
+    res = _run("--root", str(root), "--cutover")
+    assert res.returncode == 0, res.stderr
+    assert script.stat().st_mode & 0o111
+
+
+def test_cutover_refuses_unexpected_files_inside_old_catalogs(tmp_path: Path) -> None:
+    """P2 #7: extra user files inside roles/, traits/, or rules/<name>/ must not be silently rmtree'd."""
+    root = _standalone_root(tmp_path)
+    extra = root / "traits" / "my-trait" / "notes.md"
+    extra.write_text("precious human notes\n")
+    before = _snapshot(root)
+
+    refused = _run("--root", str(root), "--cutover")
+    assert refused.returncode == 1
+    assert str(extra) in refused.stderr
+    assert "unexpected file" in refused.stderr
+    assert _snapshot(root) == before

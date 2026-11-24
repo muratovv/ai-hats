@@ -14,10 +14,10 @@ here; the entry lives under Unreleased until the release that ships it.
 - The shipped library no longer has `roles/`, `traits/`, or `experimental/`.
   A role or trait is `<layer>/<name>.yaml` (`type: composite`) with a sibling
   `prompt.md`. Rules are `rules/<name>.md`. Hook bindings are `hooks/**/*.yaml`.
-- A layer that still has both `roles/*/config.yaml` and `traits/*/config.yaml`
-  refuses at startup. The message names the file and the migrator command.
-  The process does not rewrite the directory. A fixture that only has
-  `roles/<name>/config.yaml` also refuses: launch does not read that file.
+- Any library root (layered or standalone) that still has old `roles/*/config.yaml`,
+  `traits/*/config.yaml`, or `rules/**/rule.md` catalogs refuses at startup.
+  The message names the file and the migrator command. The process does not
+  rewrite the directory.
 
 ## Why
 
@@ -48,7 +48,9 @@ user-level `roles/` / `traits/` / `rules/` / `skills/`:
 # User home: flat library moves to ~/.ai-hats/library, library_paths.yaml -> ~/.ai-hats/config.yaml
 python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
 
-# Project directory: flat library moves to <dir>/libraries, ai-hats.yaml -> schema 5
+# Project directory: if <dir>/libraries has old catalogs (roles/traits/rules/skills),
+# cut it over first, then migrate the project config, customizations, user-rules and drop-ins:
+python scripts/migrate_experimental.py --root <dir>/libraries --cutover
 python scripts/migrate_experimental.py --home <dir> --out <dir>/libraries
 ```
 

@@ -433,7 +433,7 @@ main.add_command(self_group)
 # List
 main.add_command(list_cmd.list_cmd)
 
-# The candidate path's projections — run under the root `-re` flag (ADR-0034 D5).
+# Plan projections — dry-run and show-prompt (ADR-0034 D5).
 main.add_command(candidate.dry_run)
 main.add_command(candidate.show_prompt)
 

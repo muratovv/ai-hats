@@ -149,14 +149,16 @@ def main(argv: list[str] | None = None) -> int:
 
         role = identity.role if identity else None
         dsl = identity.dsl if identity else ""
+        resolved_flat = True
         try:
             plan = armed_plan(project_dir, role)
         except ProcessingError as exc:
             if not flat_plan_missed_the_role(exc):
                 raise
+            resolved_flat = False
             plan = None
-        if plan is not None:
-            resolution = resolve_git_gates_from_plan(plan, args.event)
+        if resolved_flat:
+            resolution = None if plan is None else resolve_git_gates_from_plan(plan, args.event)
         else:
             composition = compose_for_checks(project_dir, role, dsl=dsl)
             resolution = None if composition is None else resolve_git_gates(composition, args.event)

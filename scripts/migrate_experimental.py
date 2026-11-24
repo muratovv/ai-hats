@@ -28,6 +28,7 @@ a heuristic here.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 import tempfile
@@ -977,7 +978,11 @@ def _replaced_old_path(root: Path, dest: Path) -> bool:
 def _same_payload(src: Path, dest: Path) -> bool:
     if src.is_symlink() or dest.is_symlink():
         return src.is_symlink() and dest.is_symlink() and src.readlink() == dest.readlink()
-    return dest.is_file() and src.is_file() and src.read_bytes() == dest.read_bytes()
+    if not (dest.is_file() and src.is_file()):
+        return False
+    return src.read_bytes() == dest.read_bytes() and (src.stat().st_mode & 0o111) == (
+        dest.stat().st_mode & 0o111
+    )
 
 
 def _place(src: Path, dest: Path) -> None:
@@ -987,7 +992,7 @@ def _place(src: Path, dest: Path) -> None:
             dest.unlink()
         dest.symlink_to(src.readlink())
         return
-    dest.write_bytes(src.read_bytes())
+    shutil.copy2(src, dest)
 
 
 def _generated_files(generated: Path) -> list[Path]:
@@ -1015,6 +1020,39 @@ def _validate_shadow(root: Path, generated: Path) -> None:
             )
 
 
+_COMPOSITE_CATALOG_FILES = frozenset({"config.yaml", "metadata.yaml"})
+_RULE_CATALOG_FILES = frozenset({"rule.md", "metadata.yaml", "config.yaml"})
+
+
+def _validate_old_catalog_extras(root: Path) -> None:
+    """Refuse before deleting old catalog directories if non-catalog user files sit inside."""
+    for layer in _layers_of(root):
+        base = root / layer
+        for kind in ("roles", "traits"):
+            catalog = base / kind
+            if not catalog.is_dir():
+                continue
+            for path in sorted(catalog.rglob("*")):
+                if "__pycache__" in path.parts or path.is_dir():
+                    continue
+                if path.name not in _COMPOSITE_CATALOG_FILES:
+                    raise Refusal(
+                        f"{path}: unexpected file inside old {kind}/ catalog — "
+                        "move it aside, then re-run"
+                    )
+        rules = base / "rules"
+        if rules.is_dir():
+            for rule_md in sorted(rules.rglob("rule.md")):
+                for path in sorted(rule_md.parent.rglob("*")):
+                    if "__pycache__" in path.parts or path.is_dir():
+                        continue
+                    if path.name not in _RULE_CATALOG_FILES:
+                        raise Refusal(
+                            f"{path}: unexpected file inside old rule directory — "
+                            "move it aside, then re-run"
+                        )
+
+
 def cutover(root: Path) -> None:
     """Replace old catalogs with the flat form and drop ``experimental/``.
 
@@ -1023,6 +1061,7 @@ def cutover(root: Path) -> None:
     """
     if not _has_old_form(root):
         return
+    _validate_old_catalog_extras(root)
     with tempfile.TemporaryDirectory() as tmp:
         generated = Path(tmp)
         migrate(root, (), out=generated)
@@ -1162,11 +1201,12 @@ def _write_customizations(
         if not expr:
             notes.append(f"customization produced nothing: {role}")
             continue
+        escaped = re.escape(role)
         _stage(
             staged,
             out / "overrides" / f"customize-{role}.yaml",
             f"schema_version: {SCHEMA_VERSION}\ntype: override\n"
-            f'apply: "^{role}$"\nexpr: "{expr}"\n',
+            f'apply: "^{escaped}$"\nexpr: "{expr}"\n',
         )
 
 

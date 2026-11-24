@@ -445,3 +445,17 @@ def test_home_migrates_user_catalogs_alongside_customizations(tmp_path: Path) ->
         for path in out.rglob("*")
         if path.is_file()
     } == snap
+
+
+def test_customization_escapes_regex_metacharacters_in_role_name(tmp_path: Path) -> None:
+    """P2 #7: role names containing regex metacharacters like '.' must be escaped in apply."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "customizations.yaml").write_text(
+        "customizations:\n  dev.py:\n    add:\n      traits: [focus]\n"
+    )
+    out = tmp_path / "out"
+    res = _run("--home", str(home), "--out", str(out))
+    assert res.returncode == 0, res.stderr
+    text = (out / "overrides" / "customize-dev.py.yaml").read_text()
+    assert r'apply: "^dev\.py$"' in text

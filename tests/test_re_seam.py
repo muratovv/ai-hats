@@ -208,7 +208,7 @@ def test_startup_checks_ask_the_dispatcher_the_child_asks(project: Path):
     )
     assert startup_compose(payload)(project) is None
     with pytest.raises(ProcessingError, match="unknown name 'nope'"):
-        startup_compose(dataclasses.replace(payload, effective_role="nope"))(project)
+        startup_compose(dataclasses.replace(payload, role_expression="nope"))(project)
     reference = dataclasses.replace(payload, plan=dataclasses.replace(payload.plan, dsl=None))
     assert startup_compose(reference)(project) is payload.result
 
@@ -554,3 +554,98 @@ def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
     )
     assert rc == 0
     assert dropin_log.read_text().splitlines() == ["hit"]
+
+
+def test_refuse_unmigrated_catches_standalone_and_single_catalog_roots(tmp_path: Path):
+    """P1 #5: unmigrated traits/ or rules/*/rule.md in standalone roots refuse at startup."""
+    for rel, content in (
+        ("traits/custom/config.yaml", "name: custom\n"),
+        ("rules/my-rule/rule.md", "No force push.\n"),
+    ):
+        proj = tmp_path / rel.split("/")[0]
+        proj.mkdir()
+        ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
+        target = proj / "libraries" / rel
+        target.parent.mkdir(parents=True)
+        target.write_text(content)
+        with pytest.raises(ProcessingError, match="old library catalog"):
+            build_preview_payload(proj, role="assistant")
+
+
+def test_role_name_handles_subtraction_expressions(project: Path):
+    """P1 #5: _role_name extracts the base term even when '-' precedes any '+'."""
+    from ai_hats.composition_seam import _role_name
+
+    assert _role_name(project, "keeper - trait-base") == "keeper"
+    assert _role_name(project, "keeper + dev::python - trait-base") == "keeper"
+
+
+def test_hookless_flat_expression_does_not_fall_back_to_legacy_in_githooks_or_carry(
+    project: Path, monkeypatch
+):
+    """P1 #6: armed_plan returning None on a valid flat expression returns 0 gates/carry without legacy fallback."""
+    from ai_hats.cli.githooks_hook import main as githooks_main
+    from ai_hats.session_identity import SessionIdentity
+    from ai_hats.wt_effects import collect_carry_for_project
+
+    assert collect_carry_for_project(project, "alpha + bare") == {}
+
+    env = SessionIdentity(
+        id="s1", role="alpha + bare", provider="claude", project_dir=project, session_dir=project
+    ).to_env()
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    githooks_dir = project / ".githooks"
+    githooks_dir.mkdir(exist_ok=True)
+    rc = githooks_main(
+        ["pre-commit", "--project-dir", str(project), "--githooks-dir", str(githooks_dir)]
+    )
+    assert rc == 0
+
+
+def test_materialize_plan_extracts_priorities_and_avoids_skill_name_collisions(tmp_path: Path):
+    """P2 #8: reflect _materialize_plan populates priorities and preserves skill namespaces."""
+    import yaml
+
+    from ai_hats.cli.reflect import _materialize_plan
+    from ai_hats.surfaces.plan import (
+        CompositionPlan,
+        Hooks,
+        Prompt,
+        PromptBlock,
+        PromptMember,
+        Skill,
+    )
+
+    skill_a = tmp_path / "a"
+    skill_b = tmp_path / "b"
+    skill_a.mkdir()
+    skill_b.mkdir()
+    plan = CompositionPlan(
+        identity="demo",
+        prompt=Prompt(
+            blocks=(
+                PromptBlock(
+                    name="PRIORITIES",
+                    members=(
+                        PromptMember(
+                            name="demo::priorities",
+                            text="1. Reliability\n2. Cleanliness\n",
+                            heading=None,
+                        ),
+                    ),
+                ),
+            )
+        ),
+        skills=(
+            Skill(name="skills::ns1::check", path=skill_a, content_digest="a", document="DOC A"),
+            Skill(name="skills::ns2::check", path=skill_b, content_digest="b", document="DOC B"),
+        ),
+        hooks=Hooks(runtime=(), external=()),
+        trace=(),
+    )
+    out = _materialize_plan(tmp_path / "out", plan, "demo")
+    manifest = yaml.safe_load((out / "manifest.yaml").read_text())
+    assert manifest["priorities"] == ["Reliability", "Cleanliness"]
+    assert (out / "skills" / "ns1__check.md").read_text() == "DOC A"
+    assert (out / "skills" / "ns2__check.md").read_text() == "DOC B"

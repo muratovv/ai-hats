@@ -469,6 +469,7 @@ def _materialize_audited_role(base_dir: Path, target, target_role: str) -> Path:
 
 def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
     """Write the plan's rules, skills and trace. The auditor reads these files."""
+    import re
     import shutil
 
     import yaml
@@ -479,6 +480,15 @@ def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
     if target_dir.exists():
         shutil.rmtree(target_dir)  # safe-delete: ok reflect-republish
     target_dir.mkdir(parents=True)
+    priorities: list[str] = []
+    for block in plan.prompt.blocks:
+        if block.name != "PRIORITIES":
+            continue
+        for member in block.members:
+            for line in (member.text or "").splitlines():
+                cleaned = re.sub(r"^\s*\d+\.\s*", "", line).strip()
+                if cleaned:
+                    priorities.append(cleaned)
     rules = [
         member
         for block in plan.prompt.blocks
@@ -488,7 +498,7 @@ def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
     manifest = {
         "name": target_role,
         "identity": plan.identity,
-        "priorities": [],
+        "priorities": priorities,
         "composition": {
             "traits": [],
             "rules": [member.name.removeprefix("rules::") for member in rules],
@@ -503,12 +513,14 @@ def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
         rules_dir = target_dir / "rules"
         rules_dir.mkdir()
         for member in rules:
-            (rules_dir / f"{member.name.removeprefix('rules::')}.md").write_text(member.text or "")
+            stem = member.name.removeprefix("rules::").replace("::", "__")
+            (rules_dir / f"{stem}.md").write_text(member.text or "")
     if plan.skills:
         skills_dir = target_dir / "skills"
         skills_dir.mkdir()
         for skill in plan.skills:
-            (skills_dir / f"{skill.name.split('::')[-1]}.md").write_text(skill.document or "")
+            stem = skill.name.removeprefix("skills::").replace("::", "__")
+            (skills_dir / f"{stem}.md").write_text(skill.document or "")
     return target_dir
 
 
