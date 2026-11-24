@@ -42,15 +42,16 @@ if [[ "${AI_HATS_RULE_DELIVERY_ACK:-}" == "1" ]]; then
     exit 0
 fi
 
-# Staged library yaml. A flat composite is `<layer>/<name>.yaml`; `config.yaml`
-# is the old catalog the fixtures still stage. A consumer's `libraries/` is not
-# this gate's: it ships in ai-hats-dev, the layer addressed to this repository.
+# Staged library yaml or prompt.md. A flat composite is `<layer>/<name>.yaml`
+# with its injection in `<layer>/<name>/prompt.md`; `config.yaml` is the old
+# catalog some fixtures still stage. A consumer's `libraries/` is not this
+# gate's: it ships in ai-hats-dev, the layer addressed to this repository.
 staged=()
 while IFS= read -r _f; do
     [[ -n "$_f" ]] && staged+=("$_f")
 done < <(
     git diff --cached --name-only --diff-filter=ACM |
-        grep -E '(^|/)(ai_hats_library|library)/.+\.yaml$' \
+        grep -E '(^|/)(ai_hats_library|library)/(.+\.yaml|.*/prompt\.md)$' \
         || true
 )
 [[ ${#staged[@]} -eq 0 ]] && exit 0

@@ -125,7 +125,9 @@ def library_roots(root: Path) -> list[Path]:
     layers = sorted(
         child
         for child in lib.iterdir()
-        if child.is_dir() and any((child / b).is_dir() for b in COMPONENT_DIRS)
+        if child.is_dir()
+        and child.name not in {"hooks", "__pycache__"}
+        and (any((child / b).is_dir() for b in COMPONENT_DIRS) or any(child.glob("*.yaml")))
     )
     return [lib, *layers]
 
@@ -254,8 +256,10 @@ def corpus(root: Path) -> list[Path]:
     lib = root / LIBRARY_RELPATH
     if lib.is_dir():
         seen |= {
-            *lib.rglob("rules/*/rule.md"),
-            *lib.rglob("skills/*/SKILL.md"),
+            *lib.rglob("rules/*.md"),
+            *lib.rglob("rules/**/*.md"),
+            *lib.rglob("skills/**/SKILL.md"),
+            *lib.rglob("prompt.md"),
             *lib.rglob("traits/*/config.yaml"),
             *lib.rglob("roles/*/config.yaml"),
         }
@@ -268,6 +272,36 @@ def corpus(root: Path) -> list[Path]:
         }
     seen |= {root / n for n in ("README.md", "CONTRIBUTING.md") if (root / n).is_file()}
     return sorted(seen)
+
+
+def _component_body(name: str, roots: list[Path]) -> str | None:
+    rel = name.replace("::", "/")
+    for root in roots:
+        for bucket in COMPONENT_DIRS:
+            directory = root / bucket / rel
+            if directory.is_dir():
+                return "\n".join(
+                    f.read_text(encoding="utf-8", errors="ignore")
+                    for f in directory.rglob("*")
+                    if f.is_file() and f.suffix in {".md", ".yaml"}
+                )
+        flat_rule = root / "rules" / f"{rel}.md"
+        if flat_rule.is_file():
+            return flat_rule.read_text(encoding="utf-8", errors="ignore")
+        flat_dir = root / rel
+        flat_yaml = root / f"{rel}.yaml"
+        if flat_dir.is_dir() or flat_yaml.is_file():
+            parts: list[str] = []
+            if flat_yaml.is_file():
+                parts.append(flat_yaml.read_text(encoding="utf-8", errors="ignore"))
+            if flat_dir.is_dir():
+                parts.extend(
+                    f.read_text(encoding="utf-8", errors="ignore")
+                    for f in flat_dir.rglob("*")
+                    if f.is_file() and f.suffix in {".md", ".yaml"}
+                )
+            return "\n".join(parts)
+    return None
 
 
 def scan_file(
@@ -284,17 +318,9 @@ def scan_file(
             continue  # the line says outright that its references name former things
         for match in SECTION_RE.finditer(line):
             name, heading = match.group(1), match.group(2).strip()
-            target = next(
-                (r / d / name for r in roots for d in COMPONENT_DIRS if (r / d / name).is_dir()),
-                None,
-            )
-            if target is None:
+            body = _component_body(name, roots)
+            if body is None:
                 continue  # the name itself is the marker resolver's business
-            body = "\n".join(
-                f.read_text(encoding="utf-8", errors="ignore")
-                for f in target.rglob("*")
-                if f.is_file() and f.suffix in {".md", ".yaml"}
-            )
             if heading.lower() not in body.lower():
                 note = f"`{name}` declares no such section"
                 findings.append(Finding(rel, lineno, f"{name} § {heading}", note))

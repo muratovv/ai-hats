@@ -252,3 +252,26 @@ def test_real_checker_allows_existing_rule_without_delivery_field(repo: Path):
         },
     )
     assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.integration
+def test_real_checker_blocks_dangling_pointer_in_staged_prompt_md(repo: Path):
+    """Staging a flat `*/prompt.md` edit with a broken `see rule X` triggers the hook and blocks."""
+    from _helpers.env import checkout_pythonpath
+
+    _stage_cfg(
+        repo,
+        "library/core/trait-bad/prompt.md",
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "Follow policy — see rule `rule_totally_undelivered`.\n",
+    )
+    res = _run_hook(
+        repo,
+        env={
+            "AI_HATS_RULE_DELIVERY_CMD": f"{sys.executable} -m ai_hats.rule_delivery",
+            "PYTHONPATH": checkout_pythonpath(REPO_ROOT),
+        },
+    )
+    assert res.returncode == 1, res.stderr
+    assert "[rule-delivery] BLOCKED" in res.stderr
+    assert "rule_totally_undelivered" in res.stderr

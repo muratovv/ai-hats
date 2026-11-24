@@ -331,3 +331,18 @@ def test_find_dangling_pointers_default_scans_user_global_library_paths(tmp_path
     violations = find_dangling_rule_pointers(None, project_dir=tmp_path)
     rules = [v.rule for v in violations]
     assert "custom-dangling" in rules
+
+
+def test_flat_composite_name_is_recognized_as_trait_not_dangling_rule(tmp_path):
+    """A flat `<name>.yaml` (`type: composite`) satisfies `see `name`` without a `traits/` dir."""
+    lib = tmp_path / "lib"
+    (lib / "core" / "demo").mkdir(parents=True)
+    (lib / "core" / "other-trait.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: other-trait::prompt\n"
+    )
+    (lib / "core" / "demo" / "prompt.md").write_text(
+        "---\nschema_version: 1\ntype: prompt\nblock: body\n---\n"
+        "See `other-trait` and see rule `missing-flat-rule`.\n"
+    )
+    violations = find_dangling_rule_pointers(lib)
+    assert [v.rule for v in violations] == ["missing-flat-rule"]
