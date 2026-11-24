@@ -28,6 +28,7 @@ a heuristic here.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import sys
@@ -139,6 +140,14 @@ def _find_skills_under(base: Path) -> dict[str, Path]:
     return found
 
 
+def _is_empty_legacy_value(value: object) -> bool:
+    if value is None or value == [] or value == {}:
+        return True
+    if isinstance(value, dict):
+        return all(_is_empty_legacy_value(v) for v in value.values())
+    return False
+
+
 def read_composites(root: Path) -> dict[str, Composite]:
     found: dict[str, Composite] = {}
     for layer in _layers_of(root):
@@ -157,7 +166,11 @@ def read_composites(root: Path) -> dict[str, Composite]:
                 composition = data.get("composition") or {}
                 if not isinstance(composition, dict):
                     raise Refusal(f"{config}: composition is not a mapping")
-                unknown = set(composition) - COMPOSITION_KEYS
+                unknown = {
+                    k
+                    for k in set(composition) - COMPOSITION_KEYS
+                    if not (k in {"hooks", "mcp"} and _is_empty_legacy_value(composition[k]))
+                }
                 if unknown:
                     raise Refusal(
                         f"{config}: unknown composition key(s) {sorted(unknown)} — not in ADR-0034 D6"
@@ -578,6 +591,8 @@ def _skill_hooks(layer: str, name: str, folder: Path, owners: frozenset[str]) ->
     if runtime:
         if not isinstance(runtime, dict):
             raise Refusal(f"{folder / 'SKILL.md'}: runtime_hooks is not a mapping")
+        runtime_entries: list[tuple[str, str, str]] = []
+        stem_counts: dict[str, int] = {}
         for event, rows in runtime.items():
             if not isinstance(rows, list):
                 raise Refusal(f"{folder / 'SKILL.md'}: runtime_hooks.{event} is not a list")
@@ -588,24 +603,43 @@ def _skill_hooks(layer: str, name: str, folder: Path, owners: frozenset[str]) ->
                 matcher = row.get("matcher", "")
                 if not isinstance(matcher, str):
                     raise Refusal(f"{folder / 'SKILL.md'}: runtime matcher is not a string")
-                stem = Path(script).stem
-                rel = f"hooks/{name.replace('::', '/')}/{stem}.yaml"
-                found.append(
-                    _hook(
-                        layer=layer,
-                        rel=rel,
-                        term=stem,
-                        owners=owners,
-                        text=_yaml_hook(
-                            "runtime",
-                            [
-                                ("at", _quote(str(event))),
-                                ("matcher", _quote(matcher)),
-                                ("run", _run_from(rel, f"{name.replace('::', '/')}/{script}")),
-                            ],
-                        ),
-                    )
+                base_stem = Path(script).stem
+                stem_counts[base_stem] = stem_counts.get(base_stem, 0) + 1
+                runtime_entries.append((str(event), script, matcher))
+        used_stems: set[str] = set()
+        for event, script, matcher in runtime_entries:
+            base_stem = Path(script).stem
+            if stem_counts[base_stem] == 1:
+                stem = base_stem
+            else:
+                parts = [base_stem, re.sub(r"[^a-z0-9]+", "-", event.lower()).strip("-")]
+                matcher_slug = re.sub(r"[^a-z0-9]+", "-", matcher.lower()).strip("-")
+                if matcher_slug:
+                    parts.append(matcher_slug)
+                candidate = "-".join(p for p in parts if p)
+                stem = candidate
+                suffix = 2
+                while stem in used_stems:
+                    stem = f"{candidate}-{suffix}"
+                    suffix += 1
+            used_stems.add(stem)
+            rel = f"hooks/{name.replace('::', '/')}/{stem}.yaml"
+            found.append(
+                _hook(
+                    layer=layer,
+                    rel=rel,
+                    term=stem,
+                    owners=owners,
+                    text=_yaml_hook(
+                        "runtime",
+                        [
+                            ("at", _quote(event)),
+                            ("matcher", _quote(matcher)),
+                            ("run", _run_from(rel, f"{name.replace('::', '/')}/{script}")),
+                        ],
+                    ),
                 )
+            )
     worktree = ours.get("worktree") or {}
     if worktree:
         if not isinstance(worktree, dict):
@@ -625,11 +659,11 @@ def _skill_hooks(layer: str, name: str, folder: Path, owners: frozenset[str]) ->
                     ("at", at),
                     ("run", _run_from(rel, f"{name.replace('::', '/')}/{script}")),
                 ]
-                on = row.get("on")
+                on = row.get("on") if "on" in row else row.get(True)
                 if on:
                     if not isinstance(on, list) or not all(isinstance(item, str) for item in on):
                         raise Refusal(f"{folder / 'SKILL.md'}: worktree on is not a list of events")
-                    fields.append(("on", "[" + ", ".join(on) + "]"))
+                    fields.append(('"on"', "[" + ", ".join(on) + "]"))
                 found.append(
                     _hook(
                         layer=layer,
@@ -1201,12 +1235,13 @@ def _write_customizations(
         if not expr:
             notes.append(f"customization produced nothing: {role}")
             continue
-        escaped = re.escape(role)
+        escaped = re.sub(r"([.^$*+?{}\[\]\\|()])", r"\\\1", role)
+        apply_pattern = json.dumps(f"^{escaped}$")
         _stage(
             staged,
             out / "overrides" / f"customize-{role}.yaml",
             f"schema_version: {SCHEMA_VERSION}\ntype: override\n"
-            f'apply: "^{escaped}$"\nexpr: "{expr}"\n',
+            f"apply: {apply_pattern}\nexpr: {json.dumps(expr)}\n",
         )
 
 
