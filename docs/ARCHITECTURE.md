@@ -4,63 +4,56 @@ Internal model of ai-hats: components, composition rules, project layout, librar
 
 ## Component model
 
-| Component  | Description                      | Format                                                    |
-| ---------- | -------------------------------- | --------------------------------------------------------- |
-| **Rules**  | Behavioral directives            | `rule.md`                                                 |
-| **Skills** | Capabilities with implementation | `SKILL.md` + `metadata.yaml` + `scripts/` + `references/` |
-| **Traits** | Composite components             | `config.yaml` (composition + injection)                   |
-| **Roles**  | Root configurations              | `config.yaml` (traits + priorities + injection)           |
+Every library root is a flat tree governed by three rules (ADR-0033 / ADR-0034): a folder is a namespace (`::`), a filename without extension is the entity name, and an entity is any file declaring `schema_version: 1` and `type:`:
+
+| Type          | Description                                                           | File convention                                               |
+| ------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Composite** | Named `+`/`-` expression over entities and composites                 | `<name>.yaml` (`tags: [role, hitl]` for catalog)              |
+| **Prompt**    | Markdown delivered into a declared prompt `block`                     | `<name>/prompt.md`, `<name>/priorities.md`, `rules/<name>.md` |
+| **Hook**      | Machine binding (`git`, `runtime`, `workflow`, `worktree`, `consent`) | `hooks/<skill>/<name>.yaml`                                   |
+| **Operation** | Consent-guarded CLI surface (`surface`, `reader`)                     | `operations/<name>.yaml`                                      |
+| **Skill**     | On-demand procedure (`ai_hats.type: skill`) + payload                 | `skills/<name>/SKILL.md` (+ `scripts/`, `references/`)        |
+| **Override**  | Regex selector (`apply`) + `expr` appended to composites              | `overrides/<name>.yaml`                                       |
+
+"Role" is not a separate file type: any composite that yields a valid plan is launchable, and the `role` tag marks composites listed in the catalog (`ai-hats list roles`).
 
 ### Role customization
 
-You can add or remove traits, rules, and skills from a library role without modifying the source config. Customizations live in `ai-hats.yaml` and survive `ai-hats self update` and `ai-hats self init`.
+You can add or remove composites, prompts, hooks, and skills from a shipped role without forking it by adding a `type: override` file under `<project>/libraries/overrides/` (tracked per project) or `~/.ai-hats/library/overrides/` (user-wide), or by passing an expression on the command line with `-r`.
 
-> A collection of common scenarios with ready-to-use `ai-hats.yaml` examples — see [1].
-
-```bash
-# Add a trait to the sre role
-ai-hats config customize sre --add-trait dev::python
-
-# Remove an unneeded skill
-ai-hats config customize sre --remove-skill network-documentation
-
-# Append an injection
-ai-hats config customize sre --injection-append "Always use k9s for K8s."
-
-# Inspect customizations
-ai-hats config customize sre --show
-
-# Apply
-ai-hats self init
-```
-
-Format in `ai-hats.yaml`:
+> A collection of common scenarios with ready-to-use override snippets — see [1].
 
 ```yaml
-customizations:
-  sre:
-    add:
-      traits: [dev::python]
-      skills: [my-debug-tool]
-    remove:
-      skills: [network-documentation]
-    injection_append: |
-      Always use k9s for K8s.
+# <project>/libraries/overrides/sre-project.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ dev::python - network-documentation + sre-notes"
 ```
 
-Customizations apply on every `config set`, `self init`, and `--role` override. If `remove` references a component not in the base role — a warning is printed; this is not an error.
+```bash
+# Ephemeral one-session composition (nothing written to disk)
+ai-hats -r "sre + dev::python - network-documentation"
+
+# Inspect resolved composition and active hooks
+ai-hats config status
+ai-hats list overrides
+ai-hats list hooks sre
+```
+
+Overrides survive `ai-hats self update` and apply on every launch, `config show-prompt`, `list tokens`, and `--dry-run`. If an override's `apply:` regex matches no composite in the library, a startup warning is emitted.
 
 ### Composition
 
-- Non-commutative — order determines priority (later > earlier)
-- Flat — traits do not include other traits (flat model)
-- Deduplication — identical injections/rules are not repeated
-- Namespaces — `dev::python` → `dev/python` on the FS
-- Priorities — only from the root role
+- **Four layers (ADR-0033):** `DSL` (library files + config roots + CLI expression) → `processing` (`src/ai_hats/processing/`) → `Plan` (pure, `==`-comparable value) → `Harness` (surface materialization + launch).
+- **Non-commutative & order-preserving:** `+` and `-` fold left to right; later terms win inside each prompt block, while the first occurrence of a shared term keeps its position.
+- **Unlimited nesting:** composites may include other composites (cycles fail loud); subtracting a composite removes every member it brought.
+- **Flat namespace:** folder segments join with `::` (`dev/python.yaml` → `dev::python`); a bare term resolves as a segment suffix and fails loud on zero or ambiguous matches.
+- **Last-wins across roots:** a same-named file in a higher root replaces the lower one; `N = N + X` in a higher root extends the lower binding of `N`.
 
 #### Composition flow
 
-From role to materialized prompt — a single pipeline; the split happens only at the last step (where the result is delivered):
+From flat DSL to materialized session — one processing pipeline producing a pure `CompositionPlan`, projected into `show-prompt`, `dry-run`, `list tokens`, or a live surface launch:
 
 <p align="center">
   <img src="assets/diagrams/composition-flow.svg" alt="Composition flow diagram" width="520">
@@ -68,7 +61,7 @@ From role to materialized prompt — a single pipeline; the split happens only a
 
 <!-- Source: docs/assets/diagrams/composition-flow.d2 — render: docs/assets/diagrams/render.sh -->
 
-The overlays apply in order `[global, project, runtime]`: global customizations (`~/.ai-hats/customizations.yaml`) first, project customizations (`ai-hats.yaml`) second, and ephemeral runtime role specs (`-r "maintainer + leader"`) last. Overlay `add` / `remove` patches component lists before resolution, and `injection_append` is appended last — after the role's own injection. Deduplication happens during resolution: traits are collected first (depth-first), then the role's own rules and skills are added on top; duplicates by name are ignored (first-wins).
+Root order (lowest → highest): shipped `core` → `usage` → `ai-hats-dev` → `ai_hats.skills` entry-point packages → `~/.ai-hats/library/` → `~/.ai-hats/config.yaml` (`library.paths`) → project `ai-hats.yaml` (`library.paths`) → `<project>/libraries/` → `--library`. Composite definitions merge first; `override` files apply afterwards in `(layer, path)` order, followed by the configured expression (`library.default` / `local.yaml` `active`) and any CLI `-r` expression.
 
 <a id="materialization"></a>
 
@@ -107,8 +100,8 @@ runs, greps and indexers that a project tree pays for. Resolvers: `cache_home()`
 `packages/ai-hats-core/src/ai_hats_core/layout.py`.
 
 **What this means in practice.** Nothing about a composition change needs a
-command. `ai-hats.yaml` is re-read and the role re-composed at every launch, so
-editing a `SKILL.md` body, swapping a role, or adding a customization all land
+command. `ai-hats.yaml` and the library roots are re-read at every launch, so
+editing a `SKILL.md` body, swapping a role, or adding an override file all land
 on the next session by themselves. `self init` is for step 1 above — validating
 the config and refreshing the project scaffold — not for making composition
 changes take effect — except for a git hook on an event with no
@@ -117,7 +110,7 @@ changes take effect — except for a git hook on an event with no
 skill mirror at `.claude/skills/` (retired) and none at
 `<ai_hats_dir>/library/skills/` — that directory is the landing spot for a
 legacy `.agent/skills/`, not a root the resolver reads. Components **you**
-author live in `<project>/libraries/` or `~/.ai-hats/`.
+author live in `<project>/libraries/` or `~/.ai-hats/library/`.
 
 Design record: [ADR-0018](adr/0018-unified-artifact-builder.md). The consolidated surface-materialization map — storage roots, write points, hooks integration, cache, cleanup — lives in [ADR-0021](adr/0021-surface-materialization.md).
 
@@ -158,7 +151,7 @@ The framework's backlog lives in three parallel state machines: tasks (`HATS-NNN
 
 <!-- Sources: docs/assets/diagrams/backlog-{task,hyp,prop}-fsm.d2 -->
 
-- **Task (`HATS-NNN`)** — a unit of planned work. Happy path — the fixed pipeline `brainstorm → plan → execute → document → review → done` without skipping states. Side routes: `blocked` (returnable to `plan` or `execute`), `failed` (recoverable via `brainstorm`), `cancelled` (administrative close from any non-terminal state), from `review` a rework path back to `execute` for addressing review comments (no worktree merge, unlike `review → done`), and from `done` a reopen path to `execute` is available for finishing epic scope. Shortcut: `rack transition <id> --state done --force --reason "..."` fast-closes a `brainstorm`/`plan` task straight to `done` when the work shipped on master (no worktree theatre). `--force` relaxes the FSM arrow **only**, requires a reason, and journals it; it does not relax the `->done` gate, which covers every road into `done`. Cross-references between cards are typed links — `parent_task`, `depends_on`, `related`, `see_also`, `folded_into`, and the derived `children` and `blocks` — managed via `rack transition <id> --link <kind>:<id>`. On the transition to `plan` a `plan.md` scaffold is created. Consent is not part of rack: a HITL session compiles its role's `apps.consent_gate` operations and selectors into session-local wrappers for the canonical `rack` and `ai-hats` commands (ADR-0030). The runtime guard asks the user and blocks self-grant; the wrapper consumes a grant, legacy launch acknowledgement or one-shot ticket before spawning the original executable. One wrapper decision covers the complete top-level command, including nested worktree effects, and records its use in the bypass journal. `--force` cannot evade this external match. Unsupported provider surfaces fail before the agent starts rather than exposing an unwrapped command.
+- **Task (`HATS-NNN`)** — a unit of planned work. Happy path — the fixed pipeline `brainstorm → plan → execute → document → review → done` without skipping states. Side routes: `blocked` (returnable to `plan` or `execute`), `failed` (recoverable via `brainstorm`), `cancelled` (administrative close from any non-terminal state), from `review` a rework path back to `execute` for addressing review comments (no worktree merge, unlike `review → done`), and from `done` a reopen path to `execute` is available for finishing epic scope. Shortcut: `rack transition <id> --state done --force --reason "..."` fast-closes a `brainstorm`/`plan` task straight to `done` when the work shipped on master (no worktree theatre). `--force` relaxes the FSM arrow **only**, requires a reason, and journals it; it does not relax the `->done` gate, which covers every road into `done`. Cross-references between cards are typed links — `parent_task`, `depends_on`, `related`, `see_also`, `folded_into`, and the derived `children` and `blocks` — managed via `rack transition <id> --link <kind>:<id>`. On the transition to `plan` a `plan.md` scaffold is created. Consent is not part of rack: a HITL session compiles its composition's `kind: consent` hooks and `type: operation` declarations into session-local wrappers for the canonical `rack` and `ai-hats` commands (ADR-0030, ADR-0034). The runtime guard asks the user and blocks self-grant; the wrapper consumes a grant, legacy launch acknowledgement or one-shot ticket before spawning the original executable. One wrapper decision covers the complete top-level command, including nested worktree effects, and records its use in the bypass journal. `--force` cannot evade this external match. Unsupported provider surfaces fail before the agent starts rather than exposing an unwrapped command.
 - **Hypothesis (`HYP-NNN`)** — a claim about system or process behavior. Stays `active` while sessions accumulate verdicts in `validation_log`; closes into `confirmed`, `refuted`, or `stalled` per `exit_criteria`.
 - **Proposal (`PROP-NNN`)** — an improvement suggestion: either from reflect-session on self-problem, or filed by hand. Stays `open` until triaged in `reflect hypothesis` → `accepted` / `rejected` / `deferred` / `duplicate`.
 
@@ -233,28 +226,34 @@ GEMINI.md                              # agy only — managed block; see Materia
 
 ## Library layout
 
-The shipped library is split into two layers, both shipped as the installed `ai_hats_library` package (sourced from `packages/ai-hats-library/src/ai_hats_library/`):
+The shipped library is split into three layers inside the installed `ai_hats_library` package (sourced from `packages/ai-hats-library/src/ai_hats_library/`):
 
 ```
 ai_hats_library/
   core/                              # engine fundament — required at runtime
-    roles/          initial-wizard, session-reviewer, judge-auditor, judge, role-judge, role-auditor, hypothesis-intake, test-agent
-    traits/         trait-base, trait-agent, trait-analyst-base, base-judge, base-auditor, trait-reflect-mode
-    rules/          global_rule_*, rule_backlog_discipline, dev_rule_comment_discipline, dev_rule_tool_call_hygiene
-    skills/         hatrack, backlog-create, context-*, review-*, judge-*, role-coherence-protocol, request-supervisor, ...
-    pipelines/      execute, human, reflect-{session,role,all,hypothesis-phase1,hypothesis-phase2,issue}
-    initial_injections/   initial-wizard, reflect-all, reflect-role, reflect-hypothesis, reflect-hypothesis-interactive
-    templates/      githooks/ (dispatcher + managed hook scripts)
+    <name>.yaml + <name>/prompt.md   # composites: initial-wizard, session-reviewer, judge-auditor, judge, role-judge, role-auditor, hypothesis-intake, test-agent, trait-base, trait-agent, trait-analyst-base, base-judge, base-auditor, ...
+    rules/<name>.md                  # RULES prompts: global_rule_*, rule_backlog_discipline, dev_rule_comment_discipline, dev_rule_tool_call_hygiene
+    hooks/<skill>/<name>.yaml        # runtime, git, workflow, worktree, and consent hook entities
+    operations/<name>.yaml           # consent-guarded operations: rack.transition, wt.merge, wt.discard, fs.remove
+    skills/<name>/SKILL.md           # hatrack, backlog-create, context-*, review-*, judge-*, role-coherence-protocol, request-supervisor, ...
+    pipelines/                       # execute, human, reflect-{session,role,all,hypothesis-phase1,hypothesis-phase2,issue}
+    initial_injections/              # initial-wizard, reflect-all, reflect-role, reflect-hypothesis, reflect-hypothesis-interactive
+    templates/githooks/              # dispatcher + managed hook scripts
   usage/                             # curated content catalog — opt-in
-    roles/          assistant, dev-python, dev-web, behaviorist, architect, sre, go-dev, tech-writer
-    traits/         trait-se-mindset, trait-researcher-mindset, skill-engineer, dev::python, dev::shell, dev::go-*, env::proxmox
-    rules/          dev_rule_secure_coding, env_rule_proxmox_infra
-    skills/         55+ skills (golang-*, terraform, ansible, observability, system-design, ...)
+    <name>.yaml + <name>/prompt.md   # composites: assistant, dev-python, dev-web, behaviorist, architect, sre, go-dev, tech-writer, designer, trait-se-mindset, skill-engineer, dev/<lang>, env/<env>, leader, worker
+    rules/<name>.md                  # dev_rule_secure_coding, env_rule_proxmox_infra
+    hooks/<skill>/<name>.yaml        # usage-layer runtime/git/worktree hook bindings
+    skills/<name>/SKILL.md           # 55+ skills (golang-*, terraform, ansible, observability, system-design, ...)
+  ai-hats-dev/                       # this repository's own maintainer/curator layer
+    <name>.yaml + <name>/prompt.md   # maintainer, role-curator, ai-hats-dev, ai-hats-gates
+    rules/<name>.md                  # rule_composition_value_contract
+    hooks/<skill>/<name>.yaml        # card gates, pre-push, skill-lint, rule-delivery, ticket-id, worktree-venv
+    skills/<name>/SKILL.md           # quality-gate, doc-protocol, d2-diagrams, red-attribution, ...
 ```
 
-The `core/` vs `usage/` split is informational; both are loaded by `Assembler._build_library_paths`. User overrides layer on top via `~/.ai-hats/`, `~/.ai-hats/library_paths.yaml`, `ai-hats.yaml: library_paths`, and `<project>/libraries/` — see [11].
+All three layers load in order `core` → `usage` → `ai-hats-dev`. User and project roots layer on top via `~/.ai-hats/library/`, `~/.ai-hats/config.yaml` (`library.paths`), project `ai-hats.yaml` (`library.paths`), `<project>/libraries/`, and `--library` — see [11].
 
-Vendored golang-* skills carry the upstream commit SHA, LICENSE, and attribution in `metadata.yaml.upstream.*` — the foundation for a future plugin system.
+Vendored `golang-*` skills carry the upstream commit SHA, LICENSE, and attribution in `metadata.yaml.upstream.*`.
 
 ### Skill template
 
@@ -275,18 +274,17 @@ One-line purpose.
 ```
 
 Patterns: `protocol`, `checklist`, `orchestrator`, `reference`, `template`.
-Metadata: `metadata.yaml` (name, description, author, tags, pattern).
+Frontmatter declares `name`, `description: >-`, `license`, and `ai_hats: {schema_version: 1, type: skill}` (single-file `SKILL.md`, no `metadata.yaml` sidecar for native skills).
 
-A skill may optionally declare **git hooks** in its `SKILL.md` frontmatter
-(under the top-level `ai_hats:` key, alongside `runtime_hooks` and `worktree`),
-installed automatically into `.githooks/` when the role is built:
+Hook bindings live as standalone `type: hook` YAML files (`hooks/<skill>/<name>.yaml`) pointing at scripts inside the skill directory via relative `run:`:
 
 ```yaml
-# <skill>/SKILL.md frontmatter
-ai_hats:
-  git_hooks:
-    pre-commit:
-      - git_hooks/check.sh   # path relative to the skill directory
+# hooks/my-skill/pre-commit-check.yaml
+schema_version: 1
+type: hook
+kind: git
+at: pre-commit
+run: ../../skills/my-skill/git_hooks/check.sh
 ```
 
 `ai-hats init` generates a dispatcher at `.githooks/<event>` and sets
@@ -363,26 +361,27 @@ back, and also carries the session's `AGENTS.md` (kimi injects
 `$KIMI_CODE_HOME/AGENTS.md` into every prompt, which is how the HITL role
 reaches the agent without touching the project tree).
 
-**Skill-declared runtime hooks.** Beyond the built-in guard, any skill can
-declare its own `PreToolUse` / `PostToolUse` hooks via `runtime_hooks:` in its
-`SKILL.md` frontmatter (`ai_hats:` key); they are rows of the composition plan
-and ride the same session wiring. See [how-to-extend.md](how-to-extend.md).
+**Runtime hook entities.** Beyond the built-in guard, any `type: hook` file
+with `kind: runtime` (`at: PreToolUse | PostToolUse`, `matcher:`, `run:`) enters
+the composition plan when named by a composite or override and rides the same
+session wiring. See [how-to-extend.md](how-to-extend.md).
 
 ### Worktree lifecycle hooks
 
-The third hook kind runs at the boundary of an `ai-hats wt` worktree rather than
-on git events or tool use. A skill declares `wt_in` / `wt_out` scripts under
-`ai_hats.worktree` in its `SKILL.md` frontmatter; they are collected and
-materialized exactly like `runtime_hooks` (ADR-0012). `wt_in` seeds gitignored
-data *into* a fresh worktree (warn-and-continue); `wt_out` drains it *out* before
-any teardown route and is **fail-closed** — a failing drain aborts the teardown so
-gitignored data is never silently destroyed, with `--skip-hooks` as the conscious
-escape. Credentials are copied *in* freely (same-user co-location) but **never
-harvested out** into a persistent backup by construction (creds boundary: ADR-0012 D5). Author-facing contract: [how-to-extend.md](how-to-extend.md#worktree-lifecycle-hooks). Engine architecture & overview: [docs/wt/](wt/README.md).
+Worktree hooks (`kind: worktree`, `at: wt_in | wt_out`) run at the boundary of
+an `ai-hats wt` worktree rather than on git events or tool use (ADR-0012,
+ADR-0034). `wt_in` seeds gitignored data *into* a fresh worktree
+(warn-and-continue); `wt_out` drains it *out* before any teardown route and is
+**fail-closed** — a failing drain aborts the teardown so gitignored data is
+never silently destroyed, with `--skip-hooks` as the conscious escape.
+Credentials are copied *in* freely (same-user co-location) but **never harvested
+out** into a persistent backup by construction (creds boundary: ADR-0012 D5).
+Author-facing contract: [how-to-extend.md](how-to-extend.md#worktree-lifecycle-hooks).
+Engine architecture & overview: [docs/wt/](wt/README.md).
 
 ```mermaid
 flowchart TD
-    compose["compose role<br/>(collect wt_in / wt_out hooks)"]
+    compose["compose plan<br/>(collect wt_in / wt_out hooks)"]
     create["ai-hats wt create"]
     wt["worktree<br/>(tracked git state only)"]
     work["agent works"]
@@ -391,7 +390,7 @@ flowchart TD
     done["torn down<br/>(nothing lost)"]
     abort["ABORT teardown<br/>worktree + branch preserved"]
 
-    compose -->|"materialize<br/>(reuses runtime-hook infra)"| create
+    compose -->|"plan hooks"| create
     create -->|"run wt_in (warn-continue)<br/>e.g. seed .env"| wt
     wt --> work --> teardown
     teardown -->|"run wt_out BEFORE removal"| drained
@@ -400,32 +399,36 @@ flowchart TD
     drained -->|"--skip-hooks (force)"| done
 ```
 
-### Sample role config.yaml
+### Sample role composite
 
 ```yaml
-name: assistant
-priorities:
-  - Reliability
-  - Cleanliness
-  - Velocity
-composition:
-  traits:
-    - trait-base
-    - trait-agent
-    - dev::python
-  rules:
-    - dev_rule_git_workflow
-  skills:
-    - hatrack
-    - git-mastery
-injection: |
-  # ROLE: PRIMARY AUTOMATION ASSISTANT
-  ...
+# assistant.yaml
+schema_version: 1
+type: composite
+tags: [role, hitl]
+summary: general-purpose development assistant
+expr: >-
+  assistant::prompt + assistant::priorities
+  + trait-base + trait-agent + trait-se-mindset
+  + dev::python + dev::shell
+```
+
+```markdown
+<!-- assistant/prompt.md -->
+---
+schema_version: 1
+type: prompt
+block: body
+---
+
+# ROLE: PRIMARY AUTOMATION ASSISTANT
+
+...
 ```
 
 ## References
 
-**[1]** — [`docs/how-to.md`](how-to.md) — `ai-hats.yaml` overlay recipes (add a skill, change provider, customizations).
+**[1]** — [`docs/how-to.md`](how-to.md) — flat-library override recipes (add a skill, change provider, project notes).
 
 **[2]** — [`tests/fixtures/real_session/audit.md`](../tests/fixtures/real_session/audit.md) — synthetic per-session audit log.
 

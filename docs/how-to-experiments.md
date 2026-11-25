@@ -32,18 +32,19 @@ experiments/
   _lib/                  # shared runner scripts (this guide)
   <name>/
     budget.usd           # USD ceiling for the whole experiment
-    arms/<arm>/          # component variant as a library dir (skills/, roles/, ...)
+    arms/<arm>/          # component variant as a flat library root (skills/, overrides/, ...)
     scenario/
-      lib/roles/exp-agent/config.yaml   # the role under test (name is a contract)
+      lib/exp-agent.yaml # the role composite under test (name is a contract)
       seed.sh            # seeds the sandbox backlog; receives the sandbox path
       task.txt           # the task prompt given to the agent
     score/               # this experiment's mechanical checks (executables)
     runs/                # collected material — gitignored, never commit
 ```
 
-- **Arms** are plain library directories wired into the sandbox via
-  `library_paths`. Resolution is last-wins, so an arm that ships
-  `skills/hatrack/SKILL.md` overrides the built-in skill of the same name — see [2].
+- **Arms** are plain flat library directories wired into the sandbox via
+  `library.paths` (or `--library`). Resolution is last-wins by full entity name,
+  so an arm that ships `skills/hatrack/SKILL.md` overrides the built-in skill of
+  the same name — see [2].
 - **`exp-agent`** is the required role name: `prepare` composes the sandbox with
   `-r exp-agent`, and `run` launches `ai-hats agent exp-agent`.
 - **`seed.sh`** gets the sandbox path as `$1` and builds the backlog state the

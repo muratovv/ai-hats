@@ -3,14 +3,14 @@ vars: @./_palette
 direction: down
 
 launch: ai-hats / ai-hats agent
-compose: Составление роли\n(composition)
+compose: Плоский processing\n→ CompositionPlan
 create: create_session\n+ recovery-свипы
 runs: sessions/runs/\nдолговечная запись {shape: cylinder}
 tree: Дерево сессии\n<cache_root>/sessions/<sid> {shape: cylinder}
 prompt: prompt.md\n(context)
-skills: Зеркало скиллов\nplugin/ | rules/ | skills/
-wiring: Проводка хуков\nsettings.json | hooks.json
-cli: Provider CLI\nclaude | agy | cline
+skills: Зеркало скиллов\nplugin/ | .agents/skills/ | skills/
+wiring: Проводка хуков и консента\nsettings.json | hooks.json | wrappers
+cli: Provider CLI\nclaude | agy | cline | codex | kimi
 exit: Выход сессии {shape: diamond}
 cleanup: cleanup: rmtree дерева
 orphan: TTL-свип сирот 24ч\nна следующем старте

@@ -1,313 +1,269 @@
-# How-To: ai-hats.yaml config examples
+# How-To: flat library & config recipes
 
-A collection of common tasks you hit when wiring ai-hats into a project: extending a role with a skill, removing an unneeded component, dropping in your own local skill, switching providers. Each example is a self-contained `ai-hats.yaml` fragment plus the commands to apply it.
+A collection of common tasks you hit when wiring ai-hats into a project: extending a role with a skill, removing an unneeded component, dropping in a local skill or project prompt, switching providers. Each example is a self-contained flat-library override or `ai-hats.yaml` fragment plus the commands to verify it.
 
 > Full CLI reference with descriptions and options — `ai-hats --tree` (or a subtree: `ai-hats --tree config`), and `rack --help` / `rack hyp --help` for the backlog CLI.
 
-> Changes to `ai-hats.yaml` apply on the next session by themselves — the config is re-read and the role re-composed at every launch (see [8]). Run `ai-hats self init` to validate the config and refresh the project scaffold, not to make the change take effect. Built-in roles (under `packages/ai-hats-library/src/ai_hats_library/core/` and `packages/ai-hats-library/src/ai_hats_library/usage/` inside the installed package) should **not** be edited directly — use `customizations` (overlay) instead. To author your own roles see [1].
->
-> Any overlay edit can be done in two ways:
->
-> 1. **CLI:** `ai-hats config customize <role> --add-skill <name> | --remove-skill <name> | --add-trait <name> | --injection-append "<text>"`. The command writes into `ai-hats.yaml` itself.
-> 2. **By hand:** edit `customizations:` in `ai-hats.yaml` (examples below).
->
-> Both ways are equivalent. Below — the resulting YAML, so you can see what you get.
+> Changes to `ai-hats.yaml`, `<project>/libraries/`, or `~/.ai-hats/library/` apply on the next session by themselves — the library is re-read and the plan re-composed at every launch (see [8]). Run `ai-hats self init` to validate config and refresh project scaffolding (or install a new `.githooks/<event>` stub), not to make a prompt/override edit take effect. Built-in components (under `packages/ai-hats-library/src/ai_hats_library/`) should **not** be edited directly — use `type: override` files under `<project>/libraries/overrides/` or `~/.ai-hats/library/overrides/` instead. To author full components see [1].
 
 ---
 
 ## 1. Add a new skill to an existing role
 
-**Scenario:** the project uses the `sre` role, but you want an extra skill (for example, `kubernetes-ops`) that's not in the base composition.
+**Scenario:** the project uses the `sre` role, and you want an extra skill (for example, `kubernetes-ops`) that is not in its base expression.
 
 ```yaml
-schema_version: 2
-provider: claude
-active_role: sre
-default_role: sre
-task_prefix: OPS
-
-customizations:
-  sre:
-    add:
-      skills:
-        - kubernetes-ops
+# <project>/libraries/overrides/sre-k8s.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ kubernetes-ops"
 ```
 
-CLI equivalent:
+Verify without starting a session:
 
 ```bash
-ai-hats config customize sre --add-skill kubernetes-ops
-ai-hats self init
+ai-hats config status
+ai-hats list tokens sre --approx
 ```
-
-Verification: after `ai-hats self init` the skill is added to the role composition and available in session executions.
 
 ---
 
 ## 2. Remove an unneeded skill from a role
 
-**Scenario:** the base `sre` role pulls in `network-documentation`, but networking is owned by another team for this project — extra noise in the prompt.
+**Scenario:** the base `sre` role pulls in `network-documentation`, but networking is owned by another team — extra noise in the prompt.
 
 ```yaml
-customizations:
-  sre:
-    remove:
-      skills:
-        - network-documentation
+# <project>/libraries/overrides/sre-no-netdoc.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "- network-documentation"
 ```
 
-If you try to remove something that's not in the base role — you get a warning `Overlay: cannot remove skill 'X' — not in base role`, but the build does not fail.
+Subtracting an absent component is a safe no-op; subtracting an unknown component name fails loud at compose time so typos are caught immediately.
 
 ---
 
 ## 3. Combine add + remove + project notes
 
-**Scenario:** trim down the `sre` role for a specific project and capture infrastructure specifics right in the injection.
+**Scenario:** trim down `sre` for this project and inject infrastructure specifics into the system prompt.
 
-```yaml
-customizations:
-  sre:
-    add:
-      skills:
-        - kubernetes-ops
-      traits: []
-      rules: []
-    remove:
-      skills:
-        - network-documentation
-    injection_append: |
-      ## PROJECT NOTES
-      - Clusters: prod-eu, prod-us, staging
-      - All infra changes go through ArgoCD PRs
-      - Secrets — only in Vault, no .env in the repo
+1. Add a `type: prompt` file in `<project>/libraries/`:
+
+```markdown
+<!-- <project>/libraries/sre-notes.md -->
+---
+schema_version: 1
+type: prompt
+block: body
+---
+
+## PROJECT NOTES
+
+- Clusters: prod-eu, prod-us, staging
+- All infra changes go through ArgoCD PRs
+- Secrets — only in Vault, no .env in the repo
 ```
 
-`injection_append` is appended **after** the base role's injection — handy for project rules without forking the role.
+2. Wire it together with an override:
+
+```yaml
+# <project>/libraries/overrides/sre-project.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ kubernetes-ops - network-documentation + sre-notes"
+```
+
+Because `sre-notes` is appended last in the expression, it lands at the tail of the `body` block — after the base role's own prompts.
 
 ---
 
-## 4. Wire a local (custom) skill from `.agent/library`
+## 4. Wire a local (custom) skill from `<project>/libraries/`
 
-**Scenario:** the skill is project-specific and doesn't belong in the shared ai-hats library.
+**Scenario:** a skill is project-specific and does not belong in the shared ai-hats library.
 
-File layout:
+File layout (auto-discovered — no `ai-hats.yaml` entry needed when it lives in `<project>/libraries/`):
 
 ```
 my-project/
 ├── ai-hats.yaml
-└── .agent/
-    └── library/
-        └── skills/
-            └── deploy-pipeline/
-                └── SKILL.md
+└── libraries/
+    ├── skills/
+    │   └── deploy-pipeline/
+    │       └── SKILL.md
+    └── overrides/
+        └── sre-deploy.yaml
 ```
 
-`ai-hats.yaml`:
+`<project>/libraries/overrides/sre-deploy.yaml`:
 
 ```yaml
-schema_version: 2
-provider: claude
-active_role: sre
-
-# Local libraries take precedence over the built-in ones
-library_paths:
-  - .agent/library
-
-customizations:
-  sre:
-    add:
-      skills:
-        - deploy-pipeline
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ deploy-pipeline"
 ```
 
-The skill name must match the directory name under `library_paths/skills/`.
+If you keep the library in a non-default directory (for example `.agent/library`), register it under `library.paths` in `ai-hats.yaml`:
+
+```yaml
+schema_version: 5
+provider: claude
+library:
+  default: sre
+  paths:
+    - .agent/library
+```
 
 ---
 
-## 4b. Global overlays for personal workflow
+## 4b. User-wide overrides for personal workflow
 
-**Scenario:** you have 5–10 projects and the same personal trait/skill/rule
-should be active in every one of them (e.g. a HILT workflow trait you wrote,
-a personal `git-mastery` skill, or a custom rule about code style). You do
-NOT want to repeat `config customize` in each project; you also don't want
-to fork the role definition.
+**Scenario:** you work across 5–10 projects and want the same personal composite, rule, or skill active in every interactive session — without repeating an override in every repo and without forking shipped roles.
 
-Use the **user-level** overlay file at `~/.ai-hats/customizations.yaml`. It
-has the same schema as `customizations:` in `ai-hats.yaml`, applies before
-the project layer, and follows you across every project.
+Put your personal components and `override` files under `~/.ai-hats/library/`. Because `apply:` matches composite tags as well as names, one file can target every interactive (`hitl`) role at once:
 
 ```yaml
-# ~/.ai-hats/customizations.yaml
-schema_version: 4
-customizations:
-  maintainer:
-    add:
-      traits:
-        - hilt-workflow
-  assistant:
-    add:
-      traits:
-        - hilt-workflow
+# ~/.ai-hats/library/overrides/personal.yaml
+schema_version: 1
+type: override
+apply: "^hitl$"
+expr: "+ personal-workflow"
 ```
 
-CLI equivalent (one-time):
+Or target specific roles by regex:
+
+```yaml
+# ~/.ai-hats/library/overrides/timeout.yaml
+schema_version: 1
+type: override
+apply: "^(assistant|dev-web|maintainer|sre)$"
+expr: "+ command-timeout"
+```
+
+To share a separate git-tracked personal library repo across machines, point `~/.ai-hats/config.yaml` at it:
+
+```yaml
+# ~/.ai-hats/config.yaml
+schema_version: 5
+library:
+  paths:
+    - ~/dev/ai-hats-custom/library
+```
+
+Nothing to run per project — new sessions compose `~/.ai-hats/library/` automatically. Verify with:
 
 ```bash
-# Put your personal trait somewhere ai-hats can find it.
-mkdir -p ~/.ai-hats/traits/hilt-workflow
-$EDITOR ~/.ai-hats/traits/hilt-workflow/config.yaml
-
-# Apply globally — runs once, affects every project.
-ai-hats config customize maintainer --add-trait hilt-workflow --global
-ai-hats config customize assistant  --add-trait hilt-workflow --global
+ai-hats list overrides
+ai-hats config status
 ```
 
-Nothing to run per project — roles are composed at session launch, so new
-sessions compose `hilt-workflow` in automatically.
-
-**Inspecting layers**:
-
-```bash
-ai-hats config customize maintainer --show              # both layers
-ai-hats config customize maintainer --show --global     # only global
-ai-hats config customize maintainer --show --project    # only project
-ai-hats config status                                   # full tree with (built-in)/(global)/(project) tags
-```
-
-**Removing**:
-
-```bash
-ai-hats config customize maintainer --reset --global    # clear global only
-```
-
-If you clear the last user-level customization, `~/.ai-hats/customizations.yaml`
-is removed automatically — no empty stub left behind.
-
-**Project overrides global on conflict.** If global adds `X` and project
-removes `X`, the trait is absent (project wins). The merge order is:
-built-in role → global overlay → project overlay → final composition. See
-[Reordering composition](#4c-reordering-composition) for the move-to-end
-semantic that uses `add: X` + `remove: X` deliberately.
+**Project overrides user on conflict.** Fold order is built-in → user (`~/.ai-hats/library/`) → project (`<project>/libraries/`) → CLI `-r`. If a user override adds `X` and a project override subtracts `- X`, `X` is removed for that project.
 
 ---
 
 ## 4c. Reordering composition
 
-**Scenario:** you want a trait/skill loaded at the **end** of composition so
-it can override or dedup-displace something earlier. The overlay schema gives
-you this for free: putting the same name in BOTH `add` and `remove` inside a
-single layer is a documented "move to layer's tail" operation.
+**Scenario:** you want a prompt or composite placed at the **end** of its block so it carries higher recency weight.
+
+In the flat expression grammar, order between `+` and `-` is preserved and repeats are legal (`A + B - A` folds left to right):
 
 ```yaml
-# Layered overlay (project-level shown; same works at global level):
-customizations:
-  maintainer:
-    remove:
-      traits: [tool-call-hygiene]    # remove from its current position
-    add:
-      traits: [tool-call-hygiene]    # re-append at the layer's tail
+# <project>/libraries/overrides/reorder-notes.yaml
+schema_version: 1
+type: override
+apply: "^maintainer$"
+expr: "- my-notes + my-notes"
 ```
 
-The composer's `_apply_overlay` runs `remove` first, then `add` (append), so
-the trait ends up last within the layer's scope. Cross-layer reorder works
-the same way: global puts `X` at the end of the global layer; project puts
-`X` at the end after both layers have applied.
-
-Note: the CLI's `--add-X` after `--remove-X` (or vice versa) *cancels* the
-previous operation as a typo-correction convenience. To express deliberate
-reorder, edit the yaml directly so both lists contain the name.
+Removing and re-adding moves the term to the tail of its prompt block. For a one-shot test, pass the same expression on the command line: `ai-hats -r "maintainer - my-notes + my-notes"`.
 
 ---
 
-## 5. Add a whole trait (e.g. dev::python)
+## 5. Add a whole composite (e.g. `dev::python`)
 
-**Scenario:** Python tooling has appeared in an SRE project, and you want to pull the entire Python rules/skills stack in one move.
+**Scenario:** Python tooling has appeared in an SRE project, and you want to pull the entire Python prompt/skills stack in one term.
 
 ```yaml
-customizations:
-  sre:
-    add:
-      traits:
-        - dev::python
+# <project>/libraries/overrides/sre-python.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ dev::python"
 ```
 
-The `<group>::<trait>` syntax points to a trait such as `packages/ai-hats-library/src/ai_hats_library/usage/dev/go-cli.yaml` (built-in) or any user library path. The trait pulls in its own rules + skills + injection.
+The `<folder>::<name>` syntax resolves to `packages/ai-hats-library/src/ai_hats_library/usage/dev/python.yaml` (or any matching file in a higher library root). That composite brings in its own prompt, rules, hooks, and skills.
 
 ---
 
 ## 6. Minimal config for a new project
 
-**Scenario:** a fresh project, no overlays — just pick a role and a provider.
+**Scenario:** a fresh project, no overrides — just pick a role and a provider.
 
 ```yaml
-schema_version: 2
+schema_version: 5
 provider: claude
-active_role: assistant
-default_role: assistant
 task_prefix: PROJ
-library_paths: []
+library:
+  default: assistant
+  paths: []
 
 feedback:
   session_retro:
     policy: smart
 ```
 
-This is equivalent to what `bootstrap.sh` generates on first install.
+This is equivalent to what `ai-hats self init` generates on first install.
 
 ---
 
 ## 7. Switch provider without losing settings
 
 ```bash
-ai-hats config set -p gemini   # switch to Gemini
-ai-hats self init              # rebuild GEMINI.md
+ai-hats config set -p agy      # switch provider (claude | agy | cline | codex | grok | kimi | opencode)
+ai-hats config status          # confirm provider and composition
 ```
 
-In `ai-hats.yaml` only `provider: gemini` changes. The role composition stays the same — both providers read the same libraries.
+Only `provider:` changes in `ai-hats.yaml`. Your role expression and library overrides stay identical across providers.
 
 ---
 
-## 8. Applying changes: checklist
+## 8. Verifying changes: checklist
 
-After any `ai-hats.yaml` edit:
-
-```bash
-ai-hats self init          # rebuild the prompt
-ai-hats config status      # confirm everything was picked up
-```
-
-If there are many changes and you just want the diff:
+After editing `ai-hats.yaml` or `<project>/libraries/`:
 
 ```bash
-git diff ai-hats.yaml
+ai-hats config status                    # confirm provider, role, overrides, health
+ai-hats config show-prompt --role <role> # inspect the rendered prompt
+ai-hats --dry-run                        # inspect the full plan (prompt, skills, hooks)
 ```
+
+Run `ai-hats self init` only if you added a git hook on an event that has no `.githooks/<event>` stub yet or want to refresh project scaffolding.
 
 ---
 
-## Overlay structure (reference)
+## Override file structure (reference)
 
 ```yaml
-customizations:
-  <role-name>:
-    add:
-      traits: [...]    # add a whole trait
-      rules:  [...]    # add individual rules
-      skills: [...]    # add individual skills
-    remove:
-      traits: [...]    # remove a trait from the base composition
-      rules:  [...]
-      skills: [...]
-    injection_append: |
-      ## ...           # text appended AFTER the role's injection
+# <project>/libraries/overrides/<effect>.yaml
+# or ~/.ai-hats/library/overrides/<effect>.yaml
+schema_version: 1
+type: override
+apply: "^sre$"                           # regex fullmatch against composite name or tags
+expr: "+ dev::python - network-documentation"
 ```
 
-Empty sections can be omitted. If `customizations.<role>` is fully empty — the overlay is not applied.
+- `apply` is a Python regex full-matched against each composite's full name and each of its `tags` (`role`, `hitl`, `automate`, or custom tags).
+- `expr` uses the single flat grammar (`+` / `-` space-separated tokens, any composite / prompt / hook / skill term).
+- Never name an override file identically to the composite it targets (use `<target>-<effect>.yaml` so bare names stay unambiguous).
 
 ---
 
-## 9. Configurable venv_path
+## 9. Configurable venv path
 
-Moved to the narrative walkthrough — see [2] §6 for default vs override, ownership invariant, and the two scenarios (shared system venv, re-use a project venv).
+Moved to the narrative walkthrough — see [2] §6 for default vs `<ai_hats_dir>/local.yaml` `venv:` override, ownership invariant, and the two scenarios (shared system venv, re-use a project venv).
 
 ---
 
@@ -339,15 +295,15 @@ Moved to the narrative walkthrough — see [2] §6 for default vs override, owne
 
 ---
 
-For deeper dives — first-time setup walkthrough [2], the reflect-session / reflect-all cycle [3], day-to-day backlog CLI [4], and retrospective pipeline architecture [5].
+For deeper dives — first-time setup walkthrough [2], the reflect-session / reflect-hypothesis cycle [3], day-to-day backlog CLI [4], and retrospective pipeline architecture [5].
 
 ## References
 
-**[1]** — [`docs/how-to-extend.md`](how-to-extend.md) — shipped library layout and recipes for your own roles / traits / rules / skills.
+**[1]** — [`docs/how-to-extend.md`](how-to-extend.md) — shipped flat library layout and recipes for your own composites, prompts, hooks, skills, and overrides.
 
-**[2]** — [`docs/how-to-configure.md`](how-to-configure.md) — narrative walkthrough for first-time setup (wizard, role pick, customization, feedback policy, venv).
+**[2]** — [`docs/how-to-configure.md`](how-to-configure.md) — narrative walkthrough for first-time setup (wizard, role pick, overrides, feedback policy, venv).
 
-**[3]** — [`docs/how-to-feedback-loop.md`](how-to-feedback-loop.md) — setup and usage of the reflect-session / reflect-all cycle (policies, hypotheses, harness validation).
+**[3]** — [`docs/how-to-feedback-loop.md`](how-to-feedback-loop.md) — setup and usage of the reflect-session / reflect-hypothesis cycle (policies, hypotheses, harness validation).
 
 **[4]** — [`docs/how-to-hatrack.md`](how-to-hatrack.md) — day-to-day `rack` / `rack hyp` / `rack proposal` recipes.
 
