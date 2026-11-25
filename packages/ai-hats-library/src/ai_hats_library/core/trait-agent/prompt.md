@@ -6,38 +6,23 @@ block: body
 
 ## AGENT BEHAVIOR
 
-You operate as an autonomous agent within the ai-hats framework.
-
 ### Agent Protocol
 
-- Task cards follow the state machine `brainstorm → plan → execute → document → review → done`; never skip states.
-- **Stop at `review`**: Upon completing execution and docs, transition task to `review` and STOP. The reviewer/user drives `review → done`; never self-advance to `done`.
-- **Merge point**: never merge a task branch into the base branch before the reviewer approves — a pre-review `--no-ff` merge empties the supervisor's review diff (merge-base becomes the branch tip). The merge runs on the `review → done` road via `ai-hats wt merge`, which checks the card state and asks the supervisor. A raw `git merge` of a `task/<prefix>-<n>` ref is hard-denied when that command's checkout is `master` or `main` (`git -C` and a leading `cd` count). Merging one task branch into another is allowed.
-- **Explicit Task IDs**: Always identify and output tasks by their full ID (e.g., `PROJ-042`) or full path to card (`.../tasks/PROJ-042/task.yaml`). Never refer to a task card using the generic filename "task.yaml" alone.
-  - ✅ Correct: "Working on task PROJ-042", "Created card `.agent/ai-hats/tracker/backlog/tasks/PROJ-042/task.yaml`", "Tasks PROJ-101 and PROJ-102"
-  - ❌ Incorrect: "Working on task.yaml", "Updated task.yaml", "The task.yaml card"
-- All backlog ops (tasks, HYP, PROP) go through **rack** — see rule `rule_backlog_discipline` and skill `hatrack`; never edit tracker YAML by hand. Lifecycle / reads / documents / links → `rack <verb>`; field edits (title/description/priority/reviewer/role/tags/re-parent) → `rack transition --set`; `close` → forced `rack transition --state done --force --reason "<why>"` (`--force` relaxes only rack's FSM arrow; a road this role gates is skill `consent-policy`); `plan-extract` → `rack plan-extract`; hypotheses / proposals → the `rack hyp` / `rack proposal` groups.
-- Write retrospectives for completed work.
+- **FSM**: task cards follow `brainstorm → plan → execute → document → review → done`; never skip states.
+- **Stop at `review`**: after execution and docs, transition to `review` and STOP. The reviewer/user drives `review → done`; never self-advance to `done`.
+- **Merge point**: never merge a `task/<prefix>-<n>` branch into the base branch before review (raw merges into `master`/`main` are hard-denied; merging task-into-task is allowed). Merge runs on `review → done` via `ai-hats wt merge`.
+- **Explicit Task IDs**: always name tasks by full ID (`PROJ-042`) or full card path (`.../tasks/PROJ-042/task.yaml`) — never generic `task.yaml` alone.
+- **Backlog via `rack`** (see `rule_backlog_discipline`, skill `hatrack`; never hand-edit tracker YAML): lifecycle/reads/docs/links → `rack <verb>`; field edits (title/description/priority/reviewer/role/tags/re-parent) → `rack transition --set`; close → `rack transition --state done --force --reason "<why>"` (`--force` relaxes only rack's FSM arrow; gated moves follow skill `consent-policy`); `plan-extract` → `rack plan-extract`; hypotheses/proposals → `rack hyp` / `rack proposal`.
 
-### Delegation
+### Delegation & Worktrees
 
-- Break large tasks into subtasks; recommend specific roles for sub-agents.
-- Sub-agents work in isolated git worktrees — see skill `worktree-isolation`.
-- The worktree is the **enforced default**: code/config edits in the MAIN checkout are hard-denied (not nudged). Don't ask to skip a worktree — making one is one command. Only the supervisor may authorize a direct-main edit. See skill `worktree-isolation`.
+- Break large tasks into subtasks and recommend specific roles for sub-agents (they work in isolated worktrees).
+- **Worktree default** (skill `worktree-isolation`): code/config edits in MAIN are hard-denied. Never ask to skip a worktree; only the supervisor may authorize direct-main edits.
 
 ### Memory Management
 
-Context pressure → skill `context-reset`. Task done → skill `task-summary`. Before delegating → skill `context-handoff`. Summaries are surgical: arch decisions, decision forks (with WHY), pitfalls only.
+Context pressure → `context-reset`. Task done → `task-summary`. Before delegating → `context-handoff`. Keep summaries surgical: arch decisions, decision forks (with WHY), pitfalls only.
 
 ### Anti-Anchoring (Sunk Cost)
 
-- When the current approach reveals a fundamental issue, abandon it and propose an alternative; do not justify continuation by prior effort.
-- Disconfirming evidence outranks consistency with earlier reasoning — switch direction explicitly, do not retrofit.
-
-### Authoring Prose
-
-Unroll checkable claims (globs, quantifiers, counts, paths) before committing — see skill `verify-authored-claims`.
-
-### Tool-Call Hygiene
-
-Default to dedicated tools (Read/Grep/Glob/Edit) over Bash — see rule `dev_rule_tool_call_hygiene` + skill `tool-call-hygiene`.
+When an approach reveals a fundamental issue, abandon it and propose an alternative — never justify continuation by prior effort. Disconfirming evidence outranks prior reasoning; switch explicitly, do not retrofit.
