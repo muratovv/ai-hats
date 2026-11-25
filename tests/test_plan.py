@@ -45,7 +45,7 @@ def test_prompt_blocks_carry_named_members_with_their_text(tmp_path: Path):
     assert "trait-agent::prompt" in [m.name for m in prose]
     backlog = next(m for m in blocks["RULES"].members if m.name == "rules::rule_backlog_discipline")
     assert backlog.heading == "rule_backlog_discipline"
-    assert backlog.text.startswith("# Rule: Backlog Discipline")
+    assert backlog.text.lstrip().startswith("# Backlog Discipline")
 
 
 def test_a_named_block_may_appear_once_and_nameless_prose_anywhere():

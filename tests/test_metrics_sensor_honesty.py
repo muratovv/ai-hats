@@ -1,6 +1,6 @@
 """``metrics.json`` sensor honesty — audit/v1 counters never lie (HATS-1374, RC-A).
 
-The pinned contract, per ``rule_composition_value_contract §3`` ("never a magic
+The pinned contract, per ADR-0005 §3 ("never a magic
 0" — the sibling ``usage/v1`` report already honors it): sensor fired → counters
 + ``measured: true``; nothing measured → counters **absent**, ``measured: false``,
 ``flags`` says why; values already in the file are never clobbered.

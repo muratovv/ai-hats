@@ -1,6 +1,6 @@
 """Rule-delivery contract checker.
 
-Invariant: every ``see rule `X` `` pointer in a shipped trait/role injection must
+Invariant: every ``see rule `X` `` pointer in a shipped prompt or composite must
 point at a rule that exists in the library.
 
 Every composed rule's body is delivered into the prompt under ## RULES.
@@ -61,15 +61,15 @@ def _is_composite_file(path: Path) -> bool:
     return isinstance(data, dict) and data.get("type") == "composite"
 
 
-def _is_trait_or_skill(name: str, roots: list[Path], project_dir: Path | None = None) -> bool:
+def _is_composite_or_skill(name: str, roots: list[Path], project_dir: Path | None = None) -> bool:
     all_roots = _get_search_roots(roots, project_dir)
     flat_rel = f"{name.replace('::', '/')}.yaml"
     for root in all_roots:
-        if (root / "traits" / name).is_dir() or (root / "skills" / name).is_dir():
+        if (root / "skills" / name).is_dir():
             return True
         if _is_composite_file(root / flat_rel):
             return True
-        if list(root.rglob(f"traits/{name}")) or list(root.rglob(f"skills/{name}")):
+        if list(root.rglob(f"skills/{name}")):
             return True
         if any(_is_composite_file(candidate) for candidate in root.rglob(flat_rel)):
             return True
@@ -119,7 +119,7 @@ def find_dangling_rule_pointers(
             # 1. Prose pointers matching see rule `X` or see `X`
             for match in _SEE_RULE.finditer(text):
                 rule = match.group(1)
-                if _is_trait_or_skill(rule, roots, project_dir):
+                if _is_composite_or_skill(rule, roots, project_dir):
                     continue
                 if not _rule_exists(rule, roots, project_dir):
                     key = (rule, rel)
@@ -168,11 +168,11 @@ def _main(argv: list[str] | None = None) -> int:
     )
     for v in violations:
         print(
-            f"  {v.source}: see rule `{v.rule}` — rule directory not found in library",
+            f"  {v.source}: see rule `{v.rule}` — rule not found in library",
             file=sys.stderr,
         )
     print(
-        "\nFix one of: create the missing rule in library/core/rules or library/usage/rules, or fix/drop the pointer.",
+        "\nFix one of: create the missing rule under rules/<name>.md in a library layer, or fix/drop the pointer.",
         file=sys.stderr,
     )
     return 1

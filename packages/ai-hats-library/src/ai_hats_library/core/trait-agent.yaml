@@ -1,7 +1,7 @@
 schema_version: 1
 type: composite
 expr: >-
-  trait-agent::prompt + rule_backlog_discipline + rule_verify_authored_claims
+  trait-agent::prompt + rule_backlog_discipline + verify-authored-claims
   + dev_rule_tool_call_hygiene + hatrack
   + rack-advanced + request-supervisor + plan-discipline + plan-gate
   + task-slicing + requirements-interview + devils-advocate + scope-guard

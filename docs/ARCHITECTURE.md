@@ -241,12 +241,11 @@ ai_hats_library/
     templates/githooks/              # dispatcher + managed hook scripts
   usage/                             # curated content catalog — opt-in
     <name>.yaml + <name>/prompt.md   # composites: assistant, dev-python, dev-web, behaviorist, architect, sre, go-dev, tech-writer, designer, trait-se-mindset, skill-engineer, dev/<lang>, env/<env>, leader, worker
-    rules/<name>.md                  # dev_rule_secure_coding, env_rule_proxmox_infra
+    rules/<name>.md                  # env_rule_proxmox_infra
     hooks/<skill>/<name>.yaml        # usage-layer runtime/git/worktree hook bindings
     skills/<name>/SKILL.md           # 55+ skills (golang-*, terraform, ansible, observability, system-design, ...)
   ai-hats-dev/                       # this repository's own maintainer/curator layer
     <name>.yaml + <name>/prompt.md   # maintainer, role-curator, ai-hats-dev, ai-hats-gates
-    rules/<name>.md                  # rule_composition_value_contract
     hooks/<skill>/<name>.yaml        # card gates, pre-push, skill-lint, rule-delivery, ticket-id, worktree-venv
     skills/<name>/SKILL.md           # quality-gate, doc-protocol, d2-diagrams, red-attribution, ...
 ```
