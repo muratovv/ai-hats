@@ -3,8 +3,9 @@ schema_version: 1
 type: prompt
 block: body
 ---
+
 ## GO TESTING (EXTENDED)
 
-stretchr/testify for assertions, mocking, and suite organization.
-Use `assert` for non-fatal checks, `require` to abort the test on
-failure. Embed `mock.Mock`, always call `AssertExpectations(t)`.
+With `testify`, use `require` for preconditions that abort the test and
+`assert` for non-fatal checks; always call `AssertExpectations(t)` on
+mocks.

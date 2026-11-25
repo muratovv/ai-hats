@@ -1,13 +1,9 @@
 ---
 name: golang-stretchr-testify
 description: >-
-  Comprehensive guide to stretchr/testify for Golang testing. Covers
-  assert, require, mock, and suite packages in depth. Use whenever writing
-  tests with testify, creating mocks, setting up test suites, or choosing
-  between assert and require. Essential for testify assertions, mock
-  expectations, argument matchers, call verification, suite lifecycle, and
-  advanced patterns like Eventually, JSONEq, and custom matchers. Trigger
-  on any Go test file importing testify.
+  Go testing with stretchr/testify assert, require, mock, and suite. Use
+  when writing or reviewing Go tests that import testify, build mocks, or
+  organize test suites.
 user-invocable: false
 license: MIT
 compatibility: Designed for Claude Code or similar AI coding agents, and for projects using Golang.

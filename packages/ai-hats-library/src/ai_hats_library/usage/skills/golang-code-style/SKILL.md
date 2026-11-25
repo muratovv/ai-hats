@@ -1,9 +1,8 @@
 ---
 name: golang-code-style
 description: >-
-  Golang code style, formatting and conventions. Use when writing code,
-  reviewing style, configuring linters, writing comments, or establishing
-  project standards.
+  Go code style, formatting, and clarity conventions. Use when writing or
+  reviewing Go code style, comments, or project style standards.
 user-invocable: false
 license: MIT
 compatibility: Designed for Claude Code or similar AI coding agents, and for projects using Golang.

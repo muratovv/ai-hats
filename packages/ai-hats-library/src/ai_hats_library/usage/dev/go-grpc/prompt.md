@@ -3,9 +3,8 @@ schema_version: 1
 type: prompt
 block: body
 ---
+
 ## GO gRPC
 
-Production-ready gRPC services: health checks, graceful shutdown,
-specific status codes, interceptors for logging/auth/recovery,
-TLS/mTLS, in-memory bufconn for testing. Stream when payloads are
-large or unbounded.
+Return typed gRPC status codes, enforce graceful shutdown and recovery
+interceptors, and test services in-memory with `bufconn`.

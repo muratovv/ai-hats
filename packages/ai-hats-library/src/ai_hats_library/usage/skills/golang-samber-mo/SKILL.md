@@ -1,12 +1,9 @@
 ---
 name: golang-samber-mo
 description: >-
-  Monadic types for Golang using samber/mo — Option, Result, Either,
-  Future, IO, Task, and State types for type-safe nullable values, error
-  handling, and functional composition with pipeline sub-packages. Apply
-  when using or adopting samber/mo, when the codebase imports
-  `github.com/samber/mo`, or when considering functional programming
-  patterns as a safety design for Golang.
+  Monadic Option, Result, and Either types in Go with samber/mo. Use when
+  using or adopting github.com/samber/mo or modeling nullable values and
+  typed error flows.
 user-invocable: false
 license: MIT
 compatibility: Designed for Claude Code or similar AI coding agents, and for projects using Golang.

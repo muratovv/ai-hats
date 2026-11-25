@@ -1,11 +1,9 @@
 ---
 name: library-change-hypothesis-protocol
 description: >-
-  After execute-stage commits land (diff finalized) and BEFORE the task
-  transitions to done, file a companion HYP with an explicit
-  verification_protocol — or record an explicit "no behavior change" note
-  for refactors at plan-stage. NEVER file the HYP at plan-stage
-  (precommitment anti-pattern).
+  Companion-hypothesis protocol for library component changes. Use when
+  planning a library edit or transitioning a library task from execute to
+  document.
 license: MIT
 ai_hats:
   schema_version: 1
