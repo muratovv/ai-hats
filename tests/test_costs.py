@@ -48,6 +48,10 @@ def plan(tmp_path):
                     "USER RULES",
                     (PromptMember("rules::house", "House style.", "house"),),
                 ),
+                PromptBlock(
+                    "CUSTOM",
+                    (PromptMember("custom::note", "Custom block text.", None),),
+                ),
             )
         ),
         skills=(Skill("skills::test_skill", skill_dir, "d", document=_SKILL_DOC),),
@@ -59,11 +63,12 @@ def plan(tmp_path):
 def test_analyze_plan_prices_every_member_and_skill(plan):
     b = analyze_plan(plan, exact=False)
     by_name = {c.name: c for c in b.components}
-    assert by_name["test-role::priorities"].category == "priorities"
-    assert by_name["trait-base::prompt"].category == "injection"
-    assert by_name["override::project::prompt"].category == "injection"
-    assert by_name["rules::test_rule"].category == "rule"
-    assert by_name["rules::house"].category == "user-rule"
+    assert by_name["test-role::priorities"].category == "prompt (PRIORITIES)"
+    assert by_name["trait-base::prompt"].category == "prompt (body)"
+    assert by_name["override::project::prompt"].category == "prompt (body)"
+    assert by_name["rules::test_rule"].category == "prompt (RULES)"
+    assert by_name["rules::house"].category == "prompt (USER RULES)"
+    assert by_name["custom::note"].category == "prompt (CUSTOM)"
     assert by_name["skills::test_skill"].category == "skill"
     assert b.errors == []
 

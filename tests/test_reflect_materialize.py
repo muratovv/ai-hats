@@ -54,6 +54,40 @@ def test_reflect_writes_rule_body_from_plan(tmp_path: Path) -> None:
     assert (target_dir / "rules" / "demo_rule.md").read_text() == RULE_BODY
 
 
+def test_reflect_writes_non_rule_prompt_blocks_and_lists_them_in_manifest(tmp_path: Path) -> None:
+    plan = CompositionPlan(
+        identity="demo-role",
+        prompt=Prompt(
+            (
+                PromptBlock(
+                    None,
+                    (
+                        PromptMember("demo-role::prompt", "# ROLE: DEMO\n", None),
+                        PromptMember("dev::shell::prompt", "## SHELL\n", None),
+                    ),
+                ),
+                PromptBlock(
+                    "GUARDRAILS",
+                    (PromptMember("demo::guard", "No force push.\n", None),),
+                ),
+            )
+        ),
+        skills=(),
+        hooks=Hooks((), ()),
+        trace=(),
+    )
+    target_dir = _materialize_plan(tmp_path / "out", plan, "demo-role")
+    assert (target_dir / "prompts" / "demo-role__prompt.md").read_text() == "# ROLE: DEMO\n"
+    assert (target_dir / "prompts" / "dev__shell__prompt.md").read_text() == "## SHELL\n"
+    assert (target_dir / "prompts" / "demo__guard.md").read_text() == "No force push.\n"
+    manifest = yaml.safe_load((target_dir / "manifest.yaml").read_text())
+    assert manifest["composition"]["prompts"] == [
+        {"name": "demo-role::prompt", "block": "body", "file": "prompts/demo-role__prompt.md"},
+        {"name": "dev::shell::prompt", "block": "body", "file": "prompts/dev__shell__prompt.md"},
+        {"name": "demo::guard", "block": "GUARDRAILS", "file": "prompts/demo__guard.md"},
+    ]
+
+
 def test_reflect_writes_skill_body_from_plan(tmp_path: Path) -> None:
     skill_dir = tmp_path / "lib" / "skills" / "demo_skill"
     skill_dir.mkdir(parents=True)

@@ -1,4 +1,4 @@
-"""`ai-hats list` — inspect roles/providers/traits/rules/skills in the library."""
+"""`ai-hats list` — inspect components in the flat library."""
 
 from __future__ import annotations
 
@@ -170,20 +170,13 @@ def list_operations() -> None:
 @list_cmd.command("tokens")
 @click.argument("name")
 @click.option(
-    "--trait",
-    "as_trait",
-    is_flag=True,
-    default=False,
-    help="Analyze as a trait/composite (accepted for compatibility; any composite works directly)",
-)
-@click.option(
     "--approx",
     is_flag=True,
     default=False,
     help="Use len//4 instead of Anthropic SDK",
 )
-def list_tokens(name: str, as_trait: bool, approx: bool):
-    """Show token cost breakdown for a role, trait, or expression."""
+def list_tokens(name: str, approx: bool):
+    """Show token cost breakdown for a composite or expression."""
     from rich.table import Table
 
     from ..composition_seam import build_preview_payload
@@ -191,7 +184,6 @@ def list_tokens(name: str, as_trait: bool, approx: bool):
     from ..diagnostics import emit_to_stderr
     from ..processing import ProcessingError
 
-    del as_trait  # in the flat library every trait is a composite
     project_dir = resolve_project().layout.root
     try:
         preview = build_preview_payload(project_dir, role=name)
