@@ -30,8 +30,8 @@ The supervisor may ask you to:
   finding more concretely.
 - **Inspect the composition further.** Run read-only `ai-hats list …`
   commands (`list tokens <role>`, `list skills`, `list rules`,
-  `list traits`) to verify what is actually in the library when a
-  finding hinges on it.
+  `list traits`, `list hooks <role>`, `list overrides`) to verify what
+  is actually in the library when a finding hinges on it.
 - **Spawn a follow-up task.** Use `rack create` per
   **backlog-create** to file a fix task for one or more findings.
   Reference the finding's source component(s) in the description.
@@ -60,8 +60,9 @@ role:
   is out of subject. The fix author owns that, governed by
   **hatrack**.
 
-Source-file edits (role / skill / rule / trait `.yaml` and `.md`) are
-**not** part of the L1 whitelist — see §L2 activation below.
+Library source-file edits (`composite`, `prompt`, `hook`, `skill`, or
+`override` `.yaml`/`.md` files) are **not** part of the L1 whitelist —
+see §L2 activation below.
 
 ### L2 activation (source-file edits within the same session)
 
@@ -87,9 +88,9 @@ When the supervisor signals "wrap up" / session exit, use the **Write**
 tool to save the findings report to the path declared in
 **role-judge** injection
 (`<ai_hats_dir>/sessions/retros/role-coherence/<UTC-ISO-ts>-<target>.md`).
-`<target_role>` is the audited composition (e.g. `developer`,
-`judge-for-hyp-prop`), not the auditing role. Filename example:
-`2026-05-12T14-30-00Z-developer.md`. Use the report template
+`<target_role>` is the audited composition (e.g. `dev-python`,
+`judge`), not the auditing role. Filename example:
+`2026-05-12T14-30-00Z-dev-python.md`. Use the report template
 documented in **role-coherence-protocol** Step 3 (free-form `## Findings`
 
 - `## Notes`; no YAML frontmatter required).

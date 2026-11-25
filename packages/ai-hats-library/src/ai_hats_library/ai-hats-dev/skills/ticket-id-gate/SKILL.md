@@ -7,8 +7,8 @@ description: >-
 ai_hats:
   schema_version: 1
   type: skill
-  # hook-carrier skill. The assembler installs the script below into
-  # `.githooks/pre-commit.d/` at composition time. Over STAGED library
+  # hook-carrier skill. Bound by `ai-hats-dev/hooks/ticket-id-gate/` and
+  # dispatched through `.githooks/pre-commit`. Over STAGED library
   # `.md`/`.yaml`/`.yml` (excluding `hooks/` and `git_hooks/`) it refuses a
   # `<PREFIX>-<digits>` tracker id, where the prefix is learned from the
   # project's own card ids. Per-commit override AI_HATS_TICKET_IDS_ACK=1.

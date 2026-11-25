@@ -7,9 +7,9 @@ description: >-
 ai_hats:
   schema_version: 1
   type: skill
-  # hook-carrier skill. The assembler installs the script below
-  # into `.githooks/pre-commit.d/` at composition time. On a staged
-  # `{ai_hats_library,library}/**/config.yaml` it runs
+  # hook-carrier skill. Bound by `ai-hats-dev/hooks/rule-delivery-gate/` and
+  # dispatched through `.githooks/pre-commit`. On a staged flat library
+  # `.yaml` / `prompt.md` under `ai_hats_library/` it runs
   # `python -m ai_hats.rule_delivery <library root>`
   # and blocks the commit if a `see rule X` pointer names an undeliverable
   # rule. Fail-open if python/ai_hats absent; override AI_HATS_RULE_DELIVERY_ACK=1.
@@ -18,22 +18,22 @@ license: MIT
 
 # Rule Delivery Gate
 
-Pure-infrastructure hook-carrier skill. It contributes one git pre-commit hook
-that enforces the rule-delivery contract: a `see rule X` pointer in a
-delivered trait/role injection must name a rule the agent can actually read.
+Pure-infrastructure hook-carrier skill. Its paired `type: hook` file contributes
+one git pre-commit hook that enforces the rule-delivery contract: a `see rule X`
+pointer in a delivered prompt must name a rule the agent can actually read.
 There is no agent-side decision logic here — the value is delivered entirely
 through composition.
 
 ## What it gates
 
-- **Scope:** fires only when a commit stages a trait/role injection —
-  `{ai_hats_library,library}/**/config.yaml`: the monorepo package, or the
-  pre-monorepo `library/` the e2e fixtures use. The check then scans that
+- **Scope:** fires only when a commit stages a library prompt or composite
+  (`ai_hats_library/**` `.yaml` / `prompt.md`). The check then scans that
   library root at the checkout, because a pointer's validity depends on rule
   existence across the library, not a single diff. With no library root at the
   checkout the gate is a loud, journalled skip.
-- **Not a consumer's `libraries/`:** this skill ships in the `ai-hats-dev`
-  layer, which is addressed to the ai-hats repository, not to a consuming project.
+- **Not a consumer's `<project>/libraries/`:** this skill ships in the
+  `ai-hats-dev` layer, which is addressed to the ai-hats repository, not to a
+  consuming project.
 - **Invariant:** every `see rule X` must resolve to a rule that exists in the library.
   A pointer to a non-existent rule blocks the commit.
 - **Effect:** the same pure function the G2 unit test uses
@@ -41,13 +41,13 @@ through composition.
   blocked with the offending `source: see rule X` lines.
 
 Because the scope is the changed files, the gate only fires on commits that
-touch an injection — it never retro-blocks the pre-existing library.
+touch a prompt or composite — it never retro-blocks the pre-existing library.
 
 ## Who gets it
 
-Whatever composes this skill, and nothing else: the hook is written into
-`.githooks/pre-commit.d/` at composition time, so a role that does not carry
-it never sees the gate. The server-side counterpart is the G2 unit test, run by CI on every PR/push to master.
+Whatever composes its `type: hook` entity, and nothing else: `.githooks/pre-commit`
+resolves the composed git hooks at commit time, so a role that does not carry
+it never runs the gate. The server-side counterpart is the G2 unit test, run by CI on every PR/push to master.
 
 ## How to bypass
 

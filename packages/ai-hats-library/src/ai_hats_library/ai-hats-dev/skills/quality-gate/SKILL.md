@@ -19,8 +19,8 @@ license: MIT
 
 **This directory is machinery, not prose.** It carries the gates that guard the
 ai-hats codebase — one thin script per edge in `hooks/`, and the git one in
-`git_hooks/` — and the role binds each by path (`ai-hats-dev/roles/maintainer/config.yaml`).
-Delete it and the gates stop being installed.
+`git_hooks/` — while `type: hook` files under `ai-hats-dev/hooks/quality-gate/`
+bind each script by relative path. Delete it and the gates stop running.
 
 **A gate is a few lines: the stages it requires, and a call into `lib/gate.sh`.**
 `hooks/done-gate.sh --stages` prints the list. How a stage runs, and how a marker

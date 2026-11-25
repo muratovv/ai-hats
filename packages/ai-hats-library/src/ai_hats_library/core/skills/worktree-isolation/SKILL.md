@@ -18,7 +18,7 @@ Isolated development using git worktrees. Each task gets its own working copy �
 > **Worktree Python Environment & Interpreter Trap.** The main venv's editable install points at the MAIN checkout, so **any** command run with that interpreter observes the main checkout — not only tests. `ai-hats` CLI invocations and compose smokes count, and so does anything else you would call verification.
 >
 > - **Run everything through the worktree's own interpreter**: `./.venv/bin/python -m pytest …`, where a project provisions one per worktree. If it is missing, mint it: `uv venv .venv && VIRTUAL_ENV=.venv uv pip install -e .` (plus any workspace sub-packages `-e packages/...`).
-> - **Verifying a library-DATA change is the dangerous case.** For a code change the session tripwire (`tests/conftest.py`) refuses the run, so the trap is loud. For `SKILL.md` / trait / role `config.yaml` there is no tripwire: a compose smoke run against the main venv succeeds, exits 0, and validates a tree your change never touched. Validate the worktree file directly, or put the worktree venv on PATH.
+> - **Verifying a library-DATA change is the dangerous case.** For a code change the session tripwire (`tests/conftest.py`) refuses the run, so the trap is loud. For `SKILL.md` / composite `.yaml` / `prompt.md` there is no tripwire: a compose smoke run against the main venv succeeds, exits 0, and validates a tree your change never touched. Validate the worktree file directly, or put the worktree venv on PATH.
 
 ## Workflow
 
