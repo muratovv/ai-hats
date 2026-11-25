@@ -87,14 +87,28 @@ directory you mean, in the step that invokes it: `scripts/<name>` **resolved
 against this skill's own directory**. `references/` paths are read, not
 executed, and carry no such collision.
 
-## Declaring a hook from a skill
+## Declaring a hook
 
-This is how the ladder's top rung is actually built: a skill's `SKILL.md`
-frontmatter declares **hooks** under a top-level `ai_hats:` key — `git_hooks`
-(git events), `runtime_hooks` (`PreToolUse` / `PostToolUse`), and `worktree`
-(`wt_in` / `wt_out` lifecycle). The skill directory carries the script:
+This is how the ladder's top rung is actually built: in the flat library, each
+hook is a standalone `type: hook` YAML file under `hooks/<skill>/<name>.yaml`
+pointing at a script inside the skill directory (`run: ../../skills/<skill>/hooks/<script>`).
+Supported kinds are `git` (git events), `runtime` (`PreToolUse` / `PostToolUse`),
+`workflow` (`app`, `object`, `at`, `on_error`), `worktree` (`wt_in` / `wt_out`),
+and `consent` (`operation`, `at`). A composite or override then names both the
+skill and its hook(s) in `expr`:
 
 ```yaml
+# hooks/migration-freeze/guard.yaml
+schema_version: 1
+type: hook
+kind: runtime
+at: PreToolUse
+matcher: Bash                                  # tool name or regex
+run: ../../skills/migration-freeze/hooks/guard.sh
+```
+
+```yaml
+# skills/migration-freeze/SKILL.md frontmatter
 ---
 name: migration-freeze
 description: >-
@@ -102,13 +116,9 @@ description: >-
   branch is open, and records the attempt. Use when diagnosing why a
   migration edit was blocked.
 ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash             # tool name or regex
-        script: hooks/guard.sh    # path relative to THIS skill's directory
-    PostToolUse:
-      - matcher: Edit|Write|MultiEdit
-        script: hooks/audit.py
+  schema_version: 1
+  type: skill
+license: MIT
 ---
 ```
 
@@ -121,19 +131,18 @@ Two rules that are not guessable:
   `tool_input.file_path`. Do not add a second reading for another surface's
   payload shape; the adapter has already mapped it.
 
-A shipped example to copy: `usage/skills/py-security-lint/` — frontmatter plus
-`hooks/`. Fuller contract, when you have the ai-hats checkout at hand:
-`docs/how-to-extend.md` § "Declaring hooks from a skill".
+A shipped example to copy: `usage/skills/py-security-lint/` paired with
+`usage/hooks/py-security-lint/`. Fuller contract, when you have the ai-hats
+checkout at hand: `docs/how-to-extend.md` § "Declaring hooks".
 
 ## When your edit takes effect
 
-**No command.** Roles are composed fresh at every session launch, so editing a
-`SKILL.md` body is live for the next session. The same holds for `ai-hats.yaml`
-— it is re-read at launch, so adding your skill to a trait or role also lands on
-its own. `ai-hats self init` validates the config and refreshes the project
+**No command.** Compositions are built fresh at every session launch, so editing
+a `SKILL.md` body, composite `.yaml`, or `overrides/*.yaml` is live for the
+next session. `ai-hats self init` validates the config and refreshes the project
 scaffold; it is not how composition changes take effect — with one exception, a
-skill declaring a git hook on an event that has no `.githooks/<event>`
-dispatcher yet (`library-editing` §4).
+`kind: git` hook on an event that has no `.githooks/<event>` dispatcher yet
+(`library-editing` §4).
 
 Skills materialize into the per-session cache under
 `<cache_root>/sessions/<sid>/` — outside the project, default
@@ -191,8 +200,10 @@ writing-skills, MIT.)
 - [ ] Main body uses the correct heading for its pattern
 - [ ] `## Completion` present (unless reference/template pattern)
 - [ ] `## Anti-Patterns` present (unless trivially small)
-- [ ] Frontmatter declares `name` + `description` (single-file SKILL.md — no
-      `metadata.yaml` sidecar; any hooks go under a top-level `ai_hats:` key)
+- [ ] Frontmatter declares `name`, `description`, `license`, and
+      `ai_hats: {schema_version: 1, type: skill}` (single-file `SKILL.md` —
+      no `metadata.yaml` sidecar; any hooks live as `type: hook` files under
+      `hooks/<skill>/`)
 - [ ] **References one level deep** — `SKILL.md → references/*.md`, never
       `references/*.md → references/sub/*.md`. No reference pyramids.
 - [ ] **Length policy:** `≤50` lines ideal · `50–150` warning (justify in

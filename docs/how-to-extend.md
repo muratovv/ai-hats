@@ -18,81 +18,94 @@ Deciding which layer a *new* component belongs to is `CONTRIBUTING.md` § "Libra
 
 When resolving a component by name, ai-hats walks these paths in order; **later paths win** over earlier ones:
 
-| # | Path                                         | Owner               |
-| - | -------------------------------------------- | ------------------- |
-| 1 | `<pkg>/ai_hats_library/core/`                | built-in (shipped)  |
-| 2 | `<pkg>/ai_hats_library/usage/`               | built-in (shipped)  |
-| 3 | `<pkg>/ai_hats_library/ai-hats-dev/`         | built-in (shipped)  |
-| 4 | `ai_hats.skills` entry-point packages        | out-of-tree plugins |
-| 5 | `~/.ai-hats/`                                | user-global         |
-| 6 | each path in `~/.ai-hats/library_paths.yaml` | user-global config  |
-| 7 | each path in `ai-hats.yaml: library_paths:`  | project-config      |
-| 8 | `<project>/libraries/`                       | project-local       |
-| 9 | CLI `--library-path` extras (rarely used)    | session-scoped      |
+| # | Path                                                    | Owner               |
+| - | ------------------------------------------------------- | ------------------- |
+| 1 | `<pkg>/ai_hats_library/core/`                           | built-in (shipped)  |
+| 2 | `<pkg>/ai_hats_library/usage/`                          | built-in (shipped)  |
+| 3 | `<pkg>/ai_hats_library/ai-hats-dev/`                    | built-in (shipped)  |
+| 4 | `ai_hats.skills` entry-point packages                   | out-of-tree plugins |
+| 5 | `~/.ai-hats/library/`                                   | user-global         |
+| 6 | each path in `~/.ai-hats/config.yaml` (`library.paths`) | user-global config  |
+| 7 | each path in `ai-hats.yaml` (`library.paths`)           | project-config      |
+| 8 | `<project>/libraries/`                                  | project-local       |
+| 9 | CLI `--library` extras (rarely used)                    | session-scoped      |
 
-So a `~/.ai-hats/roles/my-role/` is visible to every project on your machine; a `<project>/libraries/roles/my-role/` is visible only to that project; both override anything with the same name in the built-in layers.
+So `~/.ai-hats/library/my-role.yaml` is visible to every project on your machine; `<project>/libraries/my-role.yaml` is visible only to that project; both override anything with the same full entity name in the shipped layers.
 
-> **Composition layer vs library layer.** The table above is about *where
-> ai-hats finds component definitions* (the body of a trait, the markdown
-> of a skill, the yaml of a role). Separately, there's a **composition
-> overlay** mechanism (`customizations:`) that lets you add/remove
-> components from a role without forking it; that overlay is also
-> layered — global (`~/.ai-hats/customizations.yaml`) before project
-> (`<project>/ai-hats.yaml`). See `docs/how-to.md` §4b for global
-> overlays and `docs/how-to-configure.md` §4 for full CLI reference. Use
-> the library layers below for new components; use the composition
-> overlays when you only need to tweak which existing components a role
-> pulls in.
+> **Redefinition vs `type: override`.** The table above is the root order for
+> **entity definitions** (composites, prompts, hooks, operations, skills) and
+> for **override files** (`overrides/*.yaml`). Put a same-named file in a higher
+> root only when you want to **redefine** (own) that entity completely —
+> including its `tags`. When you only want to add or subtract terms on a shipped
+> role without forking it, add a `type: override` file under
+> `<project>/libraries/overrides/` or `~/.ai-hats/library/overrides/` (see [1]).
 
 ## Worked example: add your own role
+
+Every library root follows three flat rules (ADR-0034): a folder is a namespace
+(`::`), a filename without extension is the entity name, and every entity
+declares `schema_version: 1` and `type:`. A "role" is any `type: composite`
+tagged `role`.
 
 Add `code-reviewer` to one project:
 
 ```bash
-mkdir -p libraries/roles/code-reviewer
-cat > libraries/roles/code-reviewer/config.yaml <<'YAML'
-name: code-reviewer
-priorities:
-  - Specificity
-  - Constructive-tone
-  - Brevity
-composition:
-  traits:
-    - trait-base
-    - trait-agent
-    - trait-se-mindset
-  rules: []
-  skills:
-    - audit-reviewer
-    - systematic-debugging
-  hooks: {}
-injection: |
-  # ROLE: CODE REVIEWER
+mkdir -p libraries/code-reviewer
+cat > libraries/code-reviewer/prompt.md <<'MD'
+---
+schema_version: 1
+type: prompt
+block: body
+---
+# ROLE: CODE REVIEWER
 
-  You review code for correctness, security, and clarity. Quote exact
-  lines with file:line refs. Lead with the finding, not the methodology.
+You review code for correctness, security, and clarity. Quote exact
+lines with file:line refs. Lead with the finding, not the methodology.
 
-  ## Guardrails
-  - Do not rewrite the author's code — propose; the author applies.
-  - Flag, don't fix: a review that silently edits is not a review.
+## Guardrails
+- Do not rewrite the author's code — propose; the author applies.
+- Flag, don't fix: a review that silently edits is not a review.
+MD
+
+cat > libraries/code-reviewer/priorities.md <<'MD'
+---
+schema_version: 1
+type: prompt
+block: PRIORITIES
+---
+1. Specificity
+2. Constructive-tone
+3. Brevity
+MD
+
+cat > libraries/code-reviewer.yaml <<'YAML'
+schema_version: 1
+type: composite
+tags: [role, hitl]
+summary: code reviewer focusing on correctness, security, and clarity
+expr: >-
+  code-reviewer::prompt + code-reviewer::priorities
+  + trait-base + trait-agent + trait-se-mindset
+  + systematic-debugging
 YAML
 
 ai-hats config set -r code-reviewer
-ai-hats self init
+ai-hats config status
 ```
 
 `ai-hats list roles` will now show `code-reviewer` alongside the built-in roles.
 
-To make the role visible to **every** project on the machine, put the same file under `~/.ai-hats/roles/code-reviewer/config.yaml` instead.
+To make the role visible to **every** project on the machine, put the same files under `~/.ai-hats/library/code-reviewer.yaml` and `~/.ai-hats/library/code-reviewer/` instead.
 
 ### The `## Guardrails` convention
 
-A role injection MAY carry a `## Guardrails` section: role-specific constraints —
+A role prompt MAY carry a `## Guardrails` section: role-specific constraints —
 what this role must NOT do and where it is weak (`Do not… / Never… / Delegate… /
 Weak at…`).
 
-- **Role-level, not trait/skill.** Guardrails live in the role's own `injection`.
-  They express the boundaries of *this role*, not behavior shared via traits/skills.
+- **Role-level, not shared composite/skill.** Guardrails live in the role's own
+  `prompt.md`. They express the boundaries of *this role*, not behavior shared
+  via helper composites or skills.
 - **Place it early** — right after the identity paragraph, before `## Workflow`.
   LLMs attend most strongly to the start and end of the context and recall
   middle content measurably worse — the "lost-in-the-middle" / U-shaped attention
@@ -105,37 +118,40 @@ Weak at…`).
 - **Minimal.** A handful of imperative bullets, not prose. A role with nothing
   role-specific to add omits the section entirely.
 
-## Adding your own trait
+## Adding your own reusable composite (trait)
 
-A trait bundles rules + skills + an injection text. Same layout, under `traits/` instead of `roles/`:
+A reusable composite bundles prompts, hooks, skills, and other composites
+(nesting is unlimited; cycles fail loud). Same `type: composite` format, without
+the `role` tag:
 
 ```bash
-mkdir -p libraries/traits/my-domain
-cat > libraries/traits/my-domain/config.yaml <<'YAML'
-name: my-domain
-composition:
-  traits: []        # traits cannot include other traits
-  rules: []
-  skills:
-    - my-skill      # name resolved via the same precedence chain
-  hooks: {}
-injection: |
-  ## MY-DOMAIN BEHAVIOR
+mkdir -p libraries/my-domain
+cat > libraries/my-domain/prompt.md <<'MD'
+---
+schema_version: 1
+type: prompt
+block: body
+---
+## MY-DOMAIN BEHAVIOR
 
-  <text injected into the role's prompt when this trait is composed>
+<text injected into the prompt when this composite is included>
+MD
+
+cat > libraries/my-domain.yaml <<'YAML'
+schema_version: 1
+type: composite
+expr: my-domain::prompt + my-skill
 YAML
 ```
 
-Reference it from a role's `composition.traits`:
+Reference it in any composite's `expr:` or an `override`:
 
 ```yaml
-composition:
-  traits:
-    - trait-base
-    - my-domain
+expr: trait-base + my-domain
 ```
 
-Trait names can use the `<group>::<name>` syntax (e.g. `dev::go-grpc`). On disk, that maps to `traits/dev/go-grpc/config.yaml`.
+Namespaced composites use folders: `dev::go-grpc` maps to `dev/go-grpc.yaml` on
+disk.
 
 ## Adding your own rule
 
@@ -143,47 +159,44 @@ Before you do: a rule is the most expensive mechanism available. Its body sits i
 the prompt on every turn of every role that composes it, while a skill keeps only
 its description resident and a hook costs nothing at all. If the invariant can be
 checked by a machine — a PreToolUse hook, a git hook, a CLI gate — write that
-instead. Re-derive the numbers for your own library with `ai-hats list tokens <role>`.
+instead. Re-derive the numbers for your own library with `ai-hats list tokens <role> --approx`.
 
 Making that choice — and proving it reached the prompt afterwards — is what the
 `behaviorist` role is for: `ai-hats -r behaviorist`. It carries the authoring
 craft, the verification procedure, and the shell and Python gear a hook needs,
 because the first answer to a misbehaving agent is automation and only the
-second is prose. To stay in the role you are already wearing,
-`ai-hats config customize <role> --add-trait skill-engineer` brings the craft
-without the gear.
+second is prose. To stay in the role you are already wearing, run
+`ai-hats -r "<role> + skill-engineer"` (or add a `type: override` under
+`<project>/libraries/overrides/`) — knowing it brings the craft without the gear.
 
-A rule is pure behavioral constraint — no decision logic, no procedure. One file:
-
-```
-libraries/rules/my-rule/
-└── rule.md           # the rule body (1-2 paragraphs)
-```
-
-`rule.md` is the whole rule — its body is the only thing delivered, and the only
-description of itself it carries. A rule takes no sidecar: `metadata.yaml` used
-to hold a `description` for `ai-hats list rules`, but a second copy of a rule's
-meaning drifts from the body that governs, so rules are catalogued
-by name alone.
+In the flat model, a rule is a `type: prompt` file with `block: RULES` and an
+optional `heading:`:
 
 ```bash
-mkdir -p libraries/rules/my-rule
-cat > libraries/rules/my-rule/rule.md <<'MD'
+mkdir -p libraries/rules
+cat > libraries/rules/my-rule.md <<'MD'
+---
+schema_version: 1
+type: prompt
+block: RULES
+heading: my-rule
+---
 # Rule: My Rule
 
 Use this rule when you need to constrain X. Do not do Y unless Z holds.
 MD
 ```
 
-Attach it via a role or trait `composition.rules`.
+Attach it by adding `+ my-rule` to a composite or `override` expression.
 
 ## Adding your own skill
 
-A skill is a procedure or checklist (something with decision logic or steps). One file — `SKILL.md` with YAML frontmatter:
+A skill is a procedure or checklist (something with decision logic or steps).
+It is the one folder-shaped entity (owned by the Agent Skills spec):
 
 ```
 libraries/skills/my-skill/
-└── SKILL.md          # frontmatter (name + description) + the procedure body
+└── SKILL.md          # frontmatter (name, description, license, ai_hats) + procedure body
 ```
 
 ```bash
@@ -191,11 +204,16 @@ mkdir -p libraries/skills/my-skill
 cat > libraries/skills/my-skill/SKILL.md <<'MD'
 ---
 name: my-skill
-description: When to invoke and what it does.
+description: >-
+  Short capability statement. Use when <trigger>.
+license: MIT
+ai_hats:
+  schema_version: 1
+  type: skill
 ---
 # Skill: My Skill
 
-## When to use
+## When to Use
 - ...
 
 ## Procedure
@@ -204,67 +222,52 @@ description: When to invoke and what it does.
 MD
 ```
 
-Attach via `composition.skills` in a role or trait.
+Attach it by adding `+ my-skill` to a composite or `override` expression.
 
-## Declaring hooks from a skill (advanced)
+## Declaring hooks
 
-Beyond prose, a skill can declare three kinds of hook in its `SKILL.md`
-frontmatter under a top-level `ai_hats:` key, all materialized during
-`ai-hats self init`:
+Every hook kind in the flat model uses one entity type — `type: hook` YAML files
+under `hooks/<skill>/<name>.yaml` (the script payload lives beside its skill and
+is referenced via a relative `run:` path inside the same root):
 
-- **`git_hooks`** — gate scripts run on a git event (e.g. `pre-commit`,
-  `post-merge`). The value is a bare list of script paths. They are never
-  copied: `init` installs only a `.githooks/<event>` dispatcher, which resolves
-  the composed role's gates at commit time and runs them from the skill
-  directory — so files shipped beside a gate are simply there.
-- **`worktree`** — worktree **lifecycle** hooks (`wt_in` / `wt_out`) run when an
-  `ai-hats wt` worktree is created or torn down — the carry-in / carry-out
-  mechanism (ADR-0012). Full contract in [Worktree lifecycle hooks](#worktree-lifecycle-hooks) below.
-- **`runtime_hooks`** — provider runtime hooks (Claude Code `PreToolUse` /
-  `PostToolUse`). Each entry carries a tool `matcher` and a `script`:
-
-```yaml
-# libraries/skills/my-skill/SKILL.md frontmatter
----
-name: my-skill
-description: When to invoke and what it does.
-ai_hats:
-  runtime_hooks:
-    PreToolUse:
-      - matcher: Bash            # Claude tool name or regex (e.g. Edit|Write)
-        script: hooks/guard.sh   # path relative to the skill directory
-    PostToolUse:
-      - matcher: Edit|Write
-        script: hooks/audit.sh
----
-```
-
-**A matcher may carry several scripts.** One skill can guard the same tool
-surface twice — declare a row per script:
+- **`kind: git`** — gate script run on a git event (`at: pre-commit`,
+  `pre-push`, `post-commit`, …). Never copied: `ai-hats self init` installs a
+  `.githooks/<event>` dispatcher that resolves the composed plan's hooks at
+  commit time and runs each script in place.
+- **`kind: runtime`** — provider runtime hook (`at: PreToolUse | PostToolUse`,
+  `matcher: <Claude tool regex>`, `run: <script>`).
+- **`kind: workflow`** — FSM edge / app hook (`app: rack | wt`, `object:`,
+  `at: '->done' | pre-merge`, `run: <script>`, `on_error: refuse | warn`).
+- **`kind: worktree`** — worktree lifecycle hook (`at: wt_in | wt_out`, optional
+  `"on": [merge, discard, cleanup]` for `wt_out`, `run: <script>`). Full
+  contract in [Worktree lifecycle hooks](#worktree-lifecycle-hooks) below.
+- **`kind: consent`** — consent guard on a declared `type: operation`
+  (`operation: rack.transition`, `at: '->done'`).
 
 ```yaml
-PreToolUse:
-  - matcher: Bash
-    script: hooks/interpreter_gate.py   # nudges on the wrong interpreter
-  - matcher: Bash
-    script: hooks/git_gate.py           # denies a destructive git command
+# libraries/hooks/my-skill/guard.yaml
+schema_version: 1
+type: hook
+kind: runtime
+at: PreToolUse
+matcher: Bash                              # Claude tool name or regex (e.g. Edit|Write)
+run: ../../skills/my-skill/hooks/guard.sh  # relative path inside the same root
 ```
 
-Two shapes are still refused at load, both loudly:
+Wire both the skill and its hook(s) in a composite or override:
 
-- the **same** script twice on one matcher — it would be wired, and fire, twice
-  on one call;
-- two **different** scripts sharing a basename, whatever their matchers — give
-  them distinct filenames.
+```yaml
+expr: "+ my-skill + hooks::my-skill::guard"
+```
 
-What the runtime does with several rows is worth knowing before you split a
-guard in two. **Every matched script runs**: a row is not skipped because an
-earlier one objected, so each one's side effects — its journal writes included —
-happen either way. Row order decides only the **verdict**, which is the first
-objector's. So a script may not assume it is the only voice, and each one wants
-its own kill switch and its own journal call: the row's tag carries the script
-name, and that tag is what a catch record and a broken-gate notice use to say
-which gate acted.
+(Or bare `+ guard` when unique across the library.)
+
+**Several hooks may share a matcher.** Create one `type: hook` YAML per binding;
+each script should have a distinct filename so materialized runtime hook names
+never collide. **Every matched runtime hook runs**: a hook is not skipped
+because an earlier one objected, so each one's side effects — journal writes
+included — happen either way. Order decides only the **verdict**, which is the
+first objector's.
 
 **Name the tool in Claude's vocabulary, always.** `matcher: Bash`,
 `matcher: Edit|Write|MultiEdit` — even for a project that runs on another
@@ -277,16 +280,7 @@ names in your `matcher` is not needed and does not help — a row that says
 
 Your script therefore reads ONE dialect: `tool_input.command`,
 `tool_input.file_path`, `tool_name`. Do not add a second reading for
-`toolCall.args` or `CommandLine` — four shipped hooks used to carry one each,
-no two spelled alike, and two other hooks carried none and silently allowed
-whatever they could not parse.
-
-The `ai_hats:` key is framework wiring only — never prose — and sits at the
-frontmatter top level, not under the Agent-Skills `metadata:` field (a flat
-string map that rejects nested values). A leftover `metadata.yaml` carrying
-`git_hooks` / `runtime_hooks` is a hard error at compose time
-(`LeftoverSidecarHooksError`): move the keys into frontmatter and delete the
-sidecar.
+`toolCall.args` or `CommandLine`.
 
 ## What every hook is told about the call
 
@@ -353,10 +347,10 @@ a scan of the card's children, and a script that needs it can run that scan
 itself against `tasks_dir`. Whether a human or an agent is driving: that is a
 property of the *session*, and `AI_HATS_SESSION_IDENTITY` already carries it.
 
-A hook of a `-re` session also inherits `AI_HATS_LIBRARY_DIR`: the session
-catalog, raw files of the terms that survived the fold, at the paths they
-have in the library. The hook chooses which of those files it reads. The host
-does not choose for it, and a `-r` session does not set the variable.
+Every session also inherits `AI_HATS_LIBRARY_DIR`: the session catalog, raw
+files of the entities that survived the fold, at the paths they have in the
+library. The hook chooses which of those files it reads; the host does not
+filter them (ADR-0040).
 
 ## Declaring tool dependencies from a skill (`requires`)
 
@@ -393,36 +387,20 @@ On session creation, the assembler resolves skill scripts into the session tree
 
 Two behaviours worth knowing:
 
-- **Fail-loud validation.** The `runtime_hooks` block is validated at load and
-  rejects (naming the offending skill) any of:
-  - an unknown event — only `PreToolUse` / `PostToolUse` are allowed;
-  - a row missing `matcher` or `script`;
-  - the same `script` declared twice on one `matcher` — it would be wired, and
-    fire, twice on one call. Two *different* scripts on one matcher are fine:
-    each row is its own entry in the session's hook manifest, so there is
-    nothing for a second one to collapse onto;
-  - two *distinct* scripts whose filenames share a basename — they would
-    collide on the materialized filename (reusing the *same* script across
-    events is fine). The flattened `<skill>-<basename>` form that made this
-    a collision is retired; the validation stays because the
-    declaration is still keyed by basename.
-
-  A silently dropped runtime hook could be a safety hole (a guard that never
-  fires), so these are hard errors — unlike `git_hooks`, which skips unknown
-  events silently.
-- **Provider asymmetry.** Claude Code consumes runtime hooks; the Gemini
-  provider is a no-op (no native `PreToolUse` channel), so do not rely on a
-  `runtime_hooks` guard under Gemini.
+- **Fail-loud validation.** `type: hook` files with `kind: runtime` are
+  validated at parse/join time and reject (naming the offending hook file) an
+  unknown event (`PreToolUse` / `PostToolUse` only), a missing `matcher` or
+  `run` path, a payload escaping its library root, or colliding hook basenames.
+- **Surface wiring.** Every surface with a runtime-hook channel (`claude`,
+  `agy`, `codex`, `cline`, `grok`, `kimi`, `opencode`) translates the plan's
+  runtime hooks into its native session hook wiring.
 
 Events recognised today are `PreToolUse` and `PostToolUse` (the set is open).
 Materialized scripts run on tool use — treat them as a security surface (see
 `SECURITY.md`). The shipped shared-state guard is the canonical example
-of a wired `PreToolUse` hook (package data, always materialized); the
-`tool-call-hygiene` skill is the first **skill-declared** runtime hook — a
-non-blocking `PreToolUse` Bash guard that emits an `additionalContext` nudge
-toward Grep/Glob/Read/Edit and never blocks or prompts. The `py-security-lint`
-skill is the `PostToolUse` counterpart — on each `.py` edit it runs `ruff
---select S` and forwards any security findings via `additionalContext`.
+of a wired `PreToolUse` hook; `tool-call-hygiene` pairs a non-blocking
+`PreToolUse` Bash nudge with its skill; `py-security-lint` pairs a
+`PostToolUse` `.py` ruff security check with its skill.
 
 > **Write-path discipline — never derive a WRITE path from `__file__` depth.**
 > Since 2026-08-08 the session mirror copies the *whole* skill directory, so
@@ -478,21 +456,25 @@ hooks** are the escape hatch: component-declared scripts that run at the two end
 that lifecycle, so a skill can seed gitignored data *in* at create and drain it *out*
 before teardown (ADR-0012).
 
-A skill declares them under `ai_hats.worktree`:
+Declare them as `type: hook` files with `kind: worktree`:
 
 ```yaml
-# libraries/skills/my-skill/SKILL.md frontmatter
----
-name: my-skill
-description: When to invoke and what it does.
-ai_hats:
-  worktree:
-    wt_in:
-      - script: hooks/seed-env.sh        # runs after the worktree is created
-    wt_out:
-      - script: hooks/drain.sh           # runs before the worktree is torn down
-        on: [merge, discard, cleanup]    # which teardown routes; omit = all
----
+# libraries/hooks/my-skill/seed-env.yaml
+schema_version: 1
+type: hook
+kind: worktree
+at: wt_in
+run: ../../skills/my-skill/hooks/seed-env.sh
+```
+
+```yaml
+# libraries/hooks/my-skill/drain.yaml
+schema_version: 1
+type: hook
+kind: worktree
+at: wt_out
+"on": [merge, discard, cleanup]          # quote "on" in YAML 1.1; omit = all
+run: ../../skills/my-skill/hooks/drain.sh
 ```
 
 **Whose hooks.** The set is collected once, at create, from the composition of the
@@ -559,14 +541,11 @@ carries **secrets** you don't want duplicated verbatim.
 > the OS keychain) live outside the repo, are never seeded, and are used in place. See
 > ADR-0012 D5 [4] for the full creds boundary.
 
-**Validation.** Like `runtime_hooks`, a malformed `worktree` block **fails loud** at
-load (a silently dropped `wt_out` hook is the exact data-loss hole this mechanism
-closes), naming the offending skill: a `wt_out` `on:` value outside
-`merge` / `discard` / `cleanup`, two scripts sharing a basename (they collide on the
-materialized `<skill>-<basename>` filename), or a row missing its `script`. The
-`worktree` *container* itself is forward-compatible — an unknown carry key (a newer
-ai-hats's future hook kind) is ignored with a WARN, not a hard error, so a newer skill
-does not break an older engine.
+**Validation.** Like runtime hooks, malformed `kind: worktree` hooks **fail loud**
+at parse/join time (a silently dropped `wt_out` hook is the exact data-loss hole
+this mechanism closes), naming the offending hook file: an `"on"` value outside
+`merge` / `discard` / `cleanup`, a missing `run` target, or a payload escaping
+its library root.
 
 > **Path-list sugar is shelved.** ADR-0012 also designs a declarative
 > `seed_in:` / `harvest_out:` path-list form (sugar over a built-in `capture` hook).
@@ -670,20 +649,20 @@ is in flight.
 
 ### Worked example: `rebalance long` for a finance plugin
 
-**1. Plugin layout** (project-local, but `~/.ai-hats/` works the same):
+**1. Plugin layout** (project-local, `~/.ai-hats/library/` works the same):
 
 ```
 libraries/
-  roles/
-    fin_consult/
-      config.yaml                # composition: traits, rules, skills, injection
+  fin_consult.yaml                 # composite: expr, tags: [role, hitl]
+  fin_consult/
+    prompt.md                      # role prompt (block: body)
   initial_injections/
-    rebalance-long.md            # startup checklist for long-strategy rebalance
-    rebalance-short.md           # ditto for short
+    rebalance-long.md              # startup checklist for long-strategy rebalance
+    rebalance-short.md             # ditto for short
 ```
 
 The `--prompt <name>` flag resolves `initial_injections/<name>.md` across the
-**full `library_paths` chain** (built-in core → usage → ai-hats-dev → entry-point packages → `~/.ai-hats/` → `~/.ai-hats/library_paths.yaml` → `cfg.library_paths` → `<project>/libraries/`), last-wins. So your plugin's
+**full library root chain** (`core` → `usage` → `ai-hats-dev` → entry-point packages → `~/.ai-hats/library/` → `~/.ai-hats/config.yaml` `library.paths` → project `library.paths` → `<project>/libraries/`), last-wins. So your plugin's
 prompts are discoverable by short name without any package fork.
 
 **2. Shell wrapper** (in `~/.zshrc` or `~/.bashrc`):
@@ -735,129 +714,106 @@ when:
 
 ## Replacing a system role (e.g. your own auditor)
 
-Some built-in roles are reached by name: `session-reviewer` from engine code and `role-judge` from `ai-hats reflect role`. Their **content** is overrideable — drop a file with the same name in any later-precedence path:
+Some built-in roles are reached by name: `session-reviewer` from engine code and `role-judge` from `ai-hats reflect role`. Their **content** is overrideable — drop a file with the same name in any later-precedence root:
 
 ```bash
 # 1. Inspect the default (read-only — don't edit the installed file)
-python -c "from importlib.resources import files; print(files('ai_hats_library') / 'core' / 'roles' / 'session-reviewer')"
+python -c "from importlib.resources import files; print(files('ai_hats_library') / 'core' / 'session-reviewer.yaml')"
 
-# 2. Copy as a starting point
-mkdir -p libraries/roles/session-reviewer
-cp "$(python -c 'from importlib.resources import files; print(files("ai_hats_library") / "core" / "roles" / "session-reviewer" / "config.yaml")')" \
-   libraries/roles/session-reviewer/config.yaml
+# 2. Copy the composite (or its prompt) as a starting point
+mkdir -p libraries/session-reviewer
+cp "$(python -c 'from importlib.resources import files; print(files("ai_hats_library") / "core" / "session-reviewer" / "prompt.md")')" \
+   libraries/session-reviewer/prompt.md
 
-# 3. Edit injection / traits / skills as needed
-$EDITOR libraries/roles/session-reviewer/config.yaml
+# 3. Edit the prompt (or add libraries/overrides/session-reviewer-extra.yaml)
+$EDITOR libraries/session-reviewer/prompt.md
 
-# 4. Apply
-ai-hats self init
+# 4. Verify
+ai-hats config show-prompt --role session-reviewer
 ```
 
-The next time a reflect pipeline invokes `session-reviewer` (by name), the resolver finds your version first (last-wins) and uses it.
+The next time a reflect pipeline invokes `session-reviewer` (by name), flat processing picks your file (last-wins by full entity name) and uses it.
 
 ### Limitations
 
 - **You cannot rename a system role.** The engine looks up `session-reviewer`, `role-judge`, `hypothesis-intake`, etc. by literal string. Override the content, not the name.
 - **You cannot run a parallel auditor.** If you want a second auditor alongside the default, file a feature request — the engine currently invokes one role per pipeline step.
-- **Verify after editing.** Some pipelines pass structured marker contracts (e.g. `BEGIN_REFLECT` / `END_REFLECT`). If your override breaks the contract, the parser downstream will fail. Keep the marker block and the role's `priorities` consistent with the default unless you know what you're doing.
+- **Verify after editing.** Some pipelines pass structured marker contracts (e.g. `BEGIN_REFLECT` / `END_REFLECT`). If your override breaks the contract, the parser downstream will fail. Keep the marker block consistent with the default unless you know what you're doing.
 
 ## Pointing ai-hats at extra library paths
 
-If you keep a shared library outside the project (e.g. on a team-wide volume or another git repo), add it to `ai-hats.yaml`:
+If you keep a shared flat library outside the project (e.g. on a team-wide volume or another git repo), add it under `library.paths` in `ai-hats.yaml` (or `~/.ai-hats/config.yaml` for user-wide):
 
 ```yaml
-schema_version: 2
+schema_version: 5
 provider: claude
-active_role: assistant
-library_paths:
-  - /opt/team-shared/ai-hats-lib
-  - ~/work/ai-hats-private/library
+library:
+  default: assistant
+  paths:
+    - /opt/team-shared/ai-hats-lib
+    - ~/work/ai-hats-private/library
 ```
 
-Paths are expanded (`~` → `$HOME`) and walked in order. Each path is treated as a library root — meaning ai-hats expects `roles/`, `traits/`, `rules/`, `skills/` subdirectories inside it.
+Paths are expanded (`~` → `$HOME`) and walked in order. Each path is treated as a flat library root (any entity file declaring `schema_version: 1` and `type:`).
 
 ## Inspecting what's resolved
 
-After `ai-hats self init`, the composed role is materialized into your project. To see what got pulled in:
+Composition happens fresh at every launch. Inspect what a launch will deliver without starting a session:
 
-- `ai-hats list rules` / `ai-hats list skills` / `ai-hats list traits` / `ai-hats list roles` — flat list of everything visible.
-- `ai-hats tree` (or `ai-hats list roles --tree`) — composition graph for the active role.
-- Inspect `<project>/.agent/ai-hats/` — the assembled rules/skills/imports that the provider reads at runtime.
+- `ai-hats list roles` / `list traits` / `list rules` / `list skills` / `list overrides` / `list operations` — catalog of everything visible across roots.
+- `ai-hats list hooks "<expr>"` — runtime and external hooks armed by an expression.
+- `ai-hats list tokens "<expr>" --approx` — per-member always-on vs on-demand token breakdown by flat entity kind (`prompt`, `skill`).
+- `ai-hats config status` / `ai-hats config show-prompt --role "<expr>"` / `ai-hats --dry-run` — resolved composition, rendered prompt, and full materialization plan.
 
 ## Cookbook entries
 
-- **Add a project-specific rule that bans `git push --force`** — make `<project>/libraries/rules/no-force-push/rule.md` with the constraint, then `ai-hats config customize <role> --add-rule no-force-push`.
-- **Tweak the injection of a built-in trait** — copy `packages/ai-hats-library/src/ai_hats_library/core/trait-base.yaml` into your project library, edit its prompt, `ai-hats self init`. Same last-wins rule applies to traits.
-- **Share a private skill across projects** — put it under `~/.ai-hats/skills/<name>/`. Every project on your machine sees it without further config.
+- **Add a project-specific rule that bans `git push --force`** — write `<project>/libraries/rules/no-force-push.md` (`type: prompt`, `block: RULES`, `heading: no-force-push`) and add `<project>/libraries/overrides/no-force-push.yaml` (`apply: ".*"`, `expr: "+ no-force-push"`).
+- **Tweak the prompt of a built-in composite** — copy `packages/ai-hats-library/src/ai_hats_library/core/trait-base/prompt.md` into `<project>/libraries/trait-base/prompt.md` and edit it. Same last-wins rule applies to every entity.
+- **Share a private skill across projects** — put it under `~/.ai-hats/library/skills/<name>/SKILL.md` and attach it from `~/.ai-hats/library/overrides/<effect>.yaml`. Every project on your machine sees it automatically.
 
 ## Migrating from a removed built-in component
 
-Sometimes ai-hats removes a component that previous releases shipped (the
-v0.7 example: `personal-workflow` trait). The component moves
-into user-scope; you re-instate it for yourself in two steps. Use this
-recipe whenever you see a `BREAKING` entry pointing at a component you relied on.
+Sometimes ai-hats removes a component that previous releases shipped (for example, `personal-workflow`). You can re-instate it in your user library in two steps whenever a `BREAKING` release note points at a component you relied on.
 
-**1. Re-create the component locally.** Read the deleted file from the
-git history of `ai-hats` at the previous tag, copy its body to your
-user-scope library:
+**1. Re-create the component in your user library (`~/.ai-hats/library/`).** Read the deleted files from the git history of `ai-hats` at the previous tag and place them under `~/.ai-hats/library/` (e.g. `~/.ai-hats/library/personal-workflow.yaml` + `~/.ai-hats/library/personal-workflow/prompt.md`).
 
-```bash
-# Find the last commit that had the file:
-cd $(python -c 'import ai_hats, os; print(os.path.dirname(ai_hats.__file__))')
-git log --diff-filter=D --name-only --oneline -- library/usage/traits/personal-workflow
+**2. Re-attach via a user-wide `override`** so every interactive role loads it:
 
-# (Outside the package, in your shell:)
-mkdir -p ~/.ai-hats/traits/personal-workflow
-# … paste the recovered config.yaml content into the file …
+```yaml
+# ~/.ai-hats/library/overrides/personal.yaml
+schema_version: 1
+type: override
+apply: "^hitl$"
+expr: "+ personal-workflow"
 ```
 
-**2. Re-attach via a global overlay** so every project keeps loading it:
-
-```bash
-ai-hats config customize maintainer --add-trait personal-workflow --global
-ai-hats config customize assistant  --add-trait personal-workflow --global
-
-# In each project that uses these roles:
-ai-hats self init
-```
-
-Verify with `ai-hats config status` — the trait should appear under the
-role's `traits` branch with a `(global)` source-tag.
-
-This pattern works for any removed trait / skill / rule: re-create under
-`~/.ai-hats/{traits,skills,rules}/<name>/` and re-attach via the
-`--global` overlay. No fork of the role required.
+Verify with `ai-hats config status` and `ai-hats list overrides` — no fork of any shipped role required.
 
 ## Engine internals, for verifying a composition
 
-Written for the `role-curator` / `maintainer` roles; moved out of the
-`library-curator` injection on 2026-08-26, where it cost ~870 resident tokens a
-turn to answer a question that arises only while verifying a change.
+Written for the `role-curator` / `maintainer` / `behaviorist` roles; kept out of always-on prompt injections so it costs zero resident tokens until needed.
 
 ### The objects
 
-- `class ComponentConfig` in `src/ai_hats/libraries/models.py` — a trait's or
-  role's parsed `config.yaml`: `name`, `composition`, `injection`, `priorities`.
-  (`src/ai_hats/models.py` re-exports it; the definition is not there.)
-- `class Composition`, same file — the four keys under `composition:` are
-  `traits`, `rules`, `skills`, `apps`. It is `extra="forbid"`, and an unknown key
-  is stripped with one stderr WARN each (`_strip_unknown_composition_keys`) —
-  not silently.
+- `src/ai_hats/processing/` — the flat pipeline (`parse.py` for the six entity
+  types `composite`, `prompt`, `hook`, `operation`, `skill`, `override`;
+  `roots.py` for walking flat roots; `names.py` for last-wins merge and suffix
+  resolution; `fold.py` for expression expansion and override application;
+  `prompt.py` / `hooks.py` / `emit.py` for assembling the plan).
 - `class CompositionPlan` in `src/ai_hats/surfaces/plan.py` — what flat
-  processing (`src/ai_hats/processing/`) returns from `compose()`. Carries
-  `prompt` (ordered `PromptBlock` entries rendered as `plan.prompt.text`),
-  `skills`, `hooks` (runtime + external), and `trace`. Rules render into the
-  `RULES` prompt block, while skill bodies stay on disk for harness discovery.
+  processing returns from `compose()`. Carries `prompt` (ordered `PromptBlock`
+  entries rendered as `plan.prompt.text`), `skills`, `hooks` (runtime +
+  external), and `trace`. `RULES` prompts render into the `RULES` prompt block,
+  while skill bodies stay on disk for harness discovery.
 - `builtin_library_root` / `builtin_library_layers` in
-  `src/ai_hats/paths/library.py` (`paths` is a package, not `paths.py`;
-  `assembler.py` only imports the layers helper under an alias). Precedence:
-  `AI_HATS_LIBRARY_ROOT` → cwd source-checkout **only under `prefer_cwd`, which
-  read-only composition passes and writers never do** →
-  `project_dir` → `importlib.resources`. Full layer order (lowest → highest):
-  builtin/core, builtin/usage, builtin/ai-hats-dev, `~/.ai-hats`, project config-specified,
-  project-local `libraries/`, explicit extras. Resolution is **last-wins**
-  throughout (`find_component_dir` returns the LAST match), so a later layer
-  overrides an earlier one — there is one search, not two.
+  `src/ai_hats/paths/library.py` (`paths` is a package, not `paths.py`).
+  Precedence: `AI_HATS_LIBRARY_ROOT` → cwd source-checkout **only under
+  `prefer_cwd`, which read-only composition passes and writers never do** →
+  `project_dir` → `importlib.resources`. Full root order (lowest → highest):
+  `core`, `usage`, `ai-hats-dev`, entry-point packages, `~/.ai-hats/library/`,
+  `~/.ai-hats/config.yaml` `library.paths`, project `ai-hats.yaml`
+  `library.paths`, `<project>/libraries/`, and `--library` extras. Resolution is
+  **last-wins** by full entity name throughout.
 
 ### Verifying a composition from a worktree
 
@@ -873,7 +829,7 @@ from `importlib`, not from the resolver — so it can disagree with the tree the
 command just composed from, and is not the line to read when diagnosing which
 library answered.
 
-A command that **writes** — init, sync, anything materializing into `.agent/` —
+A command that **writes** — init, anything materializing into `.agent/` —
 deliberately still keys off the project, which for a linked worktree is the MAIN
 checkout (`_project_dir` hops there so tracker ops reach the one live backlog).
 Composing one checkout's library into another project's `.agent` is
@@ -885,36 +841,31 @@ To force either way explicitly:
 export AI_HATS_LIBRARY_ROOT=<wt>/packages/ai-hats-library/src/ai_hats_library
 ```
 
-In-process, construct the Assembler with the worktree path:
+In-process, call `build_preview_payload` with the worktree path:
 
 ```python
 from pathlib import Path
-from ai_hats.assembler import Assembler
+from ai_hats.composition_seam import build_preview_payload
 
 wt = Path(".").resolve()   # run this FROM inside the worktree
-a = Assembler(wt)          # wt passed explicitly IS what resolves the library
-# ALWAYS pass overlays — without them, user-global customizations
-# (~/.ai-hats/customizations.yaml) and project ai-hats.yaml overlays are
-# silently skipped, leading to false "rule absent" diagnoses.
-overlays = a._get_overlays("role-curator")
-result = a.composer.compose("role-curator", overlays=overlays)
-assert result.errors == []
+payload = build_preview_payload(wt, role="role-curator")
+assert payload.plan is not None
+assert not payload.diagnostics
 ```
 
-Passing `wt` explicitly is what makes the worktree's library win here — this
-path never consulted cwd, before the fix or after.
+Passing `wt` explicitly is what makes the worktree's library win here.
 
 ### Positive control, always
 
 When verifying that a NEW rule or skill is present, assert in the same run that
-an EXISTING one from the same trait still composes. Both "MISSING" means the
+an EXISTING one from the same composite still composes. Both "MISSING" means the
 verification method is broken; only the new one missing means the change is.
 Without the control the two are indistinguishable. The general technique is the
 **positive-control** skill.
 
 ## References
 
-**[1]** — [`docs/how-to.md`](how-to.md) — `ai-hats.yaml` overlay recipes (add a skill, change provider, switch role, project-local libraries).
+**[1]** — [`docs/how-to.md`](how-to.md) — flat-library override recipes (add a skill, change provider, switch role, project-local libraries).
 
 **[2]** — [`docs/how-to-advanced.md`](how-to-advanced.md) — advanced flows: custom pipeline steps (§1), worktree workflow (§2).
 

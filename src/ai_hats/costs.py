@@ -1,4 +1,4 @@
-"""Token cost estimation for composed roles and traits."""
+"""Token cost estimation for composed plans."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ if TYPE_CHECKING:
 @dataclass
 class ComponentCost:
     name: str
-    category: str  # "injection", "rule", "skill"
+    category: str  # "prompt", "skill"
     tokens: int  # full-text tokens
     chars: int
-    # rule/injection bodies are inlined in the base prompt (always-on);
+    # prompt bodies are inlined in the base prompt (always-on);
     # a skill keeps only its name+description resident, its body loads on demand.
     always_on_tokens: int = 0
     on_demand_tokens: int = 0
@@ -83,13 +83,6 @@ def _skill_always_on_text(skill_name: str, skill_md_text: str) -> str:
     return f"{skill_name}: {desc}" if desc else skill_name
 
 
-# A block's name says what its members are; the nameless block is the injections.
-_BLOCK_CATEGORY = {
-    None: "injection",
-    "PRIORITIES": "priorities",
-    "RULES": "rule",
-    "USER RULES": "user-rule",
-}
 _SKILLS_NS = "skills::"
 
 
@@ -97,14 +90,13 @@ def analyze_plan(plan: CompositionPlan, *, exact: bool = True) -> CostBreakdown:
     """Price the plan a session would render: every prompt member is always-on,
     every skill keeps its name+description resident and its body on demand.
 
-    Overlays are already in the plan, so the figure is the composed role's, not
+    Overrides are already in the plan, so the figure is the composed role's, not
     the declared one's — the answer ``show-prompt`` renders, priced.
     """
     components: list[tuple[str, str, str, str]] = []
     for block in plan.prompt.blocks:
-        category = _BLOCK_CATEGORY.get(block.name, "injection")
         for member in block.members:
-            components.append((category, member.name, member.text, member.text))
+            components.append(("prompt", member.name, member.text, member.text))
     for skill in plan.skills:
         text = skill.document or ""
         bare = skill.name.removeprefix(_SKILLS_NS)

@@ -4,6 +4,7 @@ type: prompt
 block: RULES
 heading: dev_rule_comment_discipline
 ---
+
 # Rule: Comment Discipline
 
 A comment or docstring carries the one thing the code can't — the **WHY** — in the
@@ -48,22 +49,24 @@ rows = fetch_all()  # TODO(PROJ-123): stream once the cursor API lands
 
 ## A composition file is code too
 
-A comment in a `roles/` or `traits/` `config.yaml` is held to everything above,
+A comment in a `composite` or `override` `.yaml` is held to everything above,
 plus the one thing that exists only here — which way the reference points:
 
 ```yaml
-# ✅ a role saying why it takes a trait — the reference points DOWN
-traits:
-  - shell  # this role ships install scripts
+# ✅ a role composite saying why it takes a mixin — the reference points DOWN
+# dev-python.yaml
+expr: >-
+  dev-python::prompt + dev::shell  # this role ships install scripts
 
-# ❌ a trait naming the role that takes it — the reference points UP: the trait
-#    needs an edit whenever a role takes it, and rots when one drops it
-skills:
-  - deploy-gate  # the release role installs its pre-push hook
+# ❌ a mixin composite naming the role that takes it — the reference points UP:
+#    the mixin needs an edit whenever a role takes it, and rots when one drops it
+# release-gates.yaml
+expr: >-
+  deploy-gate  # the release role installs its pre-push hook
 ```
 
 Who composes a component is the composition graph's to know. The WHY belongs in
-the role that takes it.
+the composite that takes it.
 
 ## Before typing, ask
 

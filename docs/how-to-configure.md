@@ -1,30 +1,24 @@
 # How-To: configure ai-hats in a project
 
-End-to-end walkthrough for wiring ai-hats into a project: provider, role, customizations, feedback policy, venv. Start here after installing the bash launcher and running `ai-hats self init` (or `uvx ai-hats self init`) on the project.
+End-to-end walkthrough for wiring ai-hats into a project: provider, role, overrides, feedback policy, venv. Start here after installing the bash launcher and running `ai-hats self init` (or `uvx ai-hats self init`) on the project.
 
-> Core terms (role, provider, session, …) are defined in [1]. This doc is the practical narrative — pair it with [2] for the cookbook of overlay snippets and with [3] when you need to ship your own roles or skills.
+> Core terms (role, composite, override, provider, session, …) are defined in [1]. This doc is the practical narrative — pair it with [2] for the cookbook of override snippets and with [3] when you need to ship your own components.
 
 ---
 
 ## 1. What's in `ai-hats.yaml`
 
-The single config file at the repo root, written by `ai-hats self init` and edited via `ai-hats config …`. Never hand-edit it during a wizard session — but reading it is fine, and direct edits work outside of init.
+The project config file at the repo root (schema version 5), written by `ai-hats self init` and edited via `ai-hats config …`. It holds shared project settings and library root paths — **not** composition overlays (those live as `type: override` files under `<project>/libraries/overrides/`). Machine-local selections (`active` expression and custom `venv`) live in gitignored `<ai_hats_dir>/local.yaml`.
 
 ```yaml
-schema_version: 2
-provider: claude               # claude | gemini
-active_role: assistant         # the role used for the next `ai-hats` session
-default_role: assistant        # fallback when `--role` is omitted
+schema_version: 5
+provider: claude               # claude | agy | cline | codex | grok | kimi | opencode
 task_prefix: ACME              # task ids → ACME-001, ACME-002, …
 
-customizations:                # per-role overlays (add / remove / inject)
-  assistant:
-    add:
-      skills:
-        - kubernetes-ops
-    injection_append: |
-      ## PROJECT NOTES
-      - All infra changes go through ArgoCD PRs.
+library:
+  default: assistant           # fallback expression when local active and -r are unset
+  paths:                       # extra flat library roots (last wins)
+    - .agent/library
 
 feedback:
   session_retro:
@@ -33,28 +27,23 @@ feedback:
     threshold:
       turns: 5
       tool_calls: 10
-
-library_paths:                 # extra component sources (last wins)
-  - .agent/library
-# venv_path: /opt/shared/ai-hats-venv   # optional override (see §6)
 ```
 
 | Field              | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schema_version`   | Config schema version (yaml format). Set by init; do not edit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `schema_version`   | Config schema version (`5` for flat library). Set by init; do not edit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `migration_step`   | Counter for one-shot migrations replayed at bump time. Set by init / advanced automatically by `ai-hats self update`; do not edit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `provider`         | Target LLM CLI — see [1].                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `active_role`      | Role injected on the next `ai-hats` launch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `default_role`     | Role used when `--role` is omitted (usually identical to `active_role`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `library.default`  | Default role composite or expression when `<ai_hats_dir>/local.yaml` `active` and `-r` are omitted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `library.paths`    | Extra flat library directories ai-hats walks for components — see [3] for full precedence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `task_prefix`      | Prefix for `rack create` IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `ai_hats_dir`      | Framework state directory (library, tracker, sessions, STATE.md). Default `.agent/ai-hats`. To relocate post-init: `ai-hats config set --ai-hats-dir <PATH>` — do **not** hand-edit (it leaves orphaned files).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `customizations`   | Per-role overlays — see §4.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ai_hats_dir`      | Framework state directory (tracker, sessions, `local.yaml`, `STATE.md`). Default `.agent/ai-hats`. To relocate post-init: `ai-hats config set --ai-hats-dir <PATH>` — do **not** hand-edit (it leaves orphaned files).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `feedback`         | Session-retro policy and threshold — see §5.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `library_paths`    | Extra directories ai-hats walks for components — see [3] for full precedence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `venv_path`        | Override the framework-managed venv — see §6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `manage_gitignore` | When `true` (default) ai-hats adds `<ai_hats_dir>/` to `.gitignore` once at init. Toggle via `ai-hats config set --no-manage-gitignore`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `harness`          | Install-source channel `ai-hats self update` pulls from: `channel: local` (editable working tree, `path:`), `edge` (own repo HEAD, `repo:`), or `stable` (latest PyPI release — the default; omitted from yaml when unset). Set via `ai-hats config set --channel {local\|edge\|stable} [--repo URL] [--path DIR]` — do **not** hand-edit. On a dev host whose ai-hats is an editable clone, `ai-hats self init` auto-seeds `channel: local` (override with `self init --channel …`). A `local` block with no `path` resolves to the editable install `self update` runs from, else the project root; a source that is not the ai-hats checkout (its `pyproject.toml` must name `ai-hats` — installable is not enough) shows `BROKEN harness` in the triage and names `config set --channel local --path <checkout>` as the fix: a non-editable install is healed from edge for that run, an editable one is refused rather than overwritten. An edge `repo` given as a path is judged the same way. `AI_HATS_REPO_URL` overrides the edge repo. See [1]. |
-| `worktree`         | Base ≠ merge-target for the worktree FSM (fork/dogfood workflows). Optional; unset ⇒ today's `master`/`main` behavior. See [The `worktree` block](#1a-the-worktree-block--fork-workflows-base--merge-target) below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `worktree`         | Base ≠ merge-target for the worktree FSM (fork/dogfood workflows). Optional; unset ⇒ default `master`/`main` behavior. See [The `worktree` block](#1a-the-worktree-block--fork-workflows-base--merge-target) below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+Machine-local overrides sit in `<ai_hats_dir>/local.yaml` (`active` for your current role expression, `venv` for a custom venv path — managed via `ai-hats config set -r` / `--venv`).
 
 ---
 
@@ -68,7 +57,7 @@ worktree:
   merge_target: fork-main  # `wt merge` / `rack transition <id> done` land HERE
 ```
 
-- **`base_branch`** — the `git worktree add` start-point. Unset ⇒ cut from the main-repo HEAD (today's behavior).
+- **`base_branch`** — the `git worktree add` start-point. Unset ⇒ cut from the main-repo HEAD.
 - **`merge_target`** — where `wt merge` lands, and the branch the create-time HEAD guard requires. Unset ⇒ falls back to `base_branch`, else the `master`/`main` set-membership.
 - **Operating rule.** Stay on `merge_target` (`fork-main`) for the whole task lifecycle — both the create-time and merge-time guards require HEAD there. `base_branch` (`main`) is only read as a start-point; you never check it out for dev, so it stays a clean mirror.
 - **Contract.** Both keys optional; **both unset ⇒ behavior byte-identical to the historical hardcoded `("master","main")`**. A configured branch that does not exist in the repo fails loud.
@@ -88,15 +77,15 @@ ai-hats self init
 
 The CLI asks for the provider, writes a minimal `ai-hats.yaml` (provider, `ai_hats_dir`, `schema_version`, `task_prefix=TASK`), runs `ai-hats self update` to provision the venv, then hands off to the `initial-wizard` LLM session for seven steps:
 
-| Step | What the wizard does                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | **Language.** Asks English / Russian / other; mirrors that for the rest of the session.                                                                                                                                                                                                                                                                                                                                     |
-| 2    | **Workspace setup (optional).** Single y/N gate; on `y` walks through `ai_hats_dir`, `venv_path`, `manage_gitignore` with trade-off explanations and applies via `ai-hats config set --ai-hats-dir / --venv / --no-manage-gitignore`. Most users skip.                                                                                                                                                                      |
-| 3    | **Stack detection + role recommendation.** Reads `go.mod`, `pyproject.toml`, `setup.py`, `package.json`, `Cargo.toml`, `Makefile`. Mapping: `go.mod` → `go-dev`, `pyproject.toml`/`setup.py` → `dev-python` (clean Python baseline), others → `assistant` (safe default).                                                                                                                                                   |
-| 4    | **Customization (optional).** Shows the role's composition (`ai-hats config status`). When Step 3 detected a stack, follows the stack-fit skill for it — for Go that is `go-trait-fit`, whose script reads `go.mod` and prints a ready `config customize <role> --remove-trait …` line for every Go domain the module requires nothing from. Offers to add / remove traits, rules, skills via `ai-hats config customize …`. |
-| 5    | **Task-id prefix.** Asks for 3–6 uppercase letters (e.g. `ACME`). Default is `TASK`.                                                                                                                                                                                                                                                                                                                                        |
-| 6    | **Feedback policy.** Walks the four policies (`off` / `hint` / `smart` / `always`) — see §5. Recommends `smart`.                                                                                                                                                                                                                                                                                                            |
-| 7    | **Finalize.** Runs `ai-hats config status` and summarizes what's in the yaml.                                                                                                                                                                                                                                                                                                                                               |
+| Step | What the wizard does                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | **Language.** Asks English / Russian / other; mirrors that for the rest of the session.                                                                                                                                                                                                                                                                                                                         |
+| 2    | **Workspace setup (optional).** Single y/N gate; on `y` walks through `ai_hats_dir`, `venv`, `manage_gitignore`, and harness source with trade-off explanations and applies via `ai-hats config set …`. Most users skip.                                                                                                                                                                                        |
+| 3    | **Stack detection + role recommendation.** Reads `go.mod`, `pyproject.toml`, `setup.py`, `package.json`, `Cargo.toml`, `Makefile`. Mapping: `go.mod` → `go-dev`, `pyproject.toml`/`setup.py` → `dev-python` (clean Python baseline), others → `assistant` (safe default).                                                                                                                                       |
+| 4    | **Customization (optional).** Shows the role's composition (`ai-hats config status`). When Step 3 detected a stack, follows the stack-fit skill for it — for Go that is `go-trait-fit`, whose script reads `go.mod` and prints a ready `<project>/libraries/overrides/go-trait-fit.yaml` snippet plus a one-shot `-r` expression. Offers to add or remove components via project/user `override` files or `-r`. |
+| 5    | **Task-id prefix.** Asks for 3–6 uppercase letters (e.g. `ACME`). Default is `TASK`.                                                                                                                                                                                                                                                                                                                            |
+| 6    | **Feedback policy.** Walks the four policies (`off` / `hint` / `smart` / `always`) — see §5. Recommends `smart`.                                                                                                                                                                                                                                                                                                |
+| 7    | **Finalize.** Runs `ai-hats config status` and summarizes what is configured.                                                                                                                                                                                                                                                                                                                                   |
 
 > Authoritative source for the steps above is [7]. If the wizard drifts from this doc, the wizard is right — open a PR to sync the doc.
 
@@ -117,144 +106,113 @@ ai-hats self init -p claude -r go-dev --no-wizard \
 
 ### Re-running
 
-Wizard is one-shot — to change provider / role / prefix later use `ai-hats config set` and `ai-hats config customize`. To restart cleanly: `rm ai-hats.yaml` and rerun `ai-hats self init`.
+Wizard is one-shot — to change provider / role / prefix later use `ai-hats config set`, and to tweak composition edit or add a `type: override` file under `<project>/libraries/overrides/` or `~/.ai-hats/library/overrides/`. To restart cleanly: `rm ai-hats.yaml` and rerun `ai-hats self init`.
 
 ---
 
 ## 3. Pick a role
 
-A role is a composition of traits + rules + skills + injection — definition in [1]. The shipped library is layered:
+In the flat library model, a **role** is any composite tagged `role` (or any expression that yields a valid plan) — definition in [1]. The shipped library is layered:
 
-| Layer                                                 | Roles                                                                                                          | When to pick                                       |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `packages/ai-hats-library/src/ai_hats_library/usage/` | `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`               | Curated user-facing — pick one.                    |
-| `packages/ai-hats-library/src/ai_hats_library/core/`  | `initial-wizard`, `session-reviewer`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent` | Engine-internal — do **not** pick as your primary. |
+| Layer                                                 | Roles                                                                                                                           | When to pick                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `packages/ai-hats-library/src/ai_hats_library/usage/` | `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`                    | Curated user-facing — pick one.                    |
+| `packages/ai-hats-library/src/ai_hats_library/core/`  | `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent` | Engine-internal — do **not** pick as your primary. |
 
-Bring-your-own roles go under `~/.ai-hats/roles/<name>/` or `<project>/libraries/roles/<name>/`. Override precedence and full library layout — see [3].
+Bring-your-own composites go under `~/.ai-hats/library/<name>.yaml` or `<project>/libraries/<name>.yaml`. Override precedence and full library layout — see [3].
 
 ```bash
-ai-hats config set -r assistant       # change role
-ai-hats list roles                    # see all available
-ai-hats config status                 # show the composition that will be injected
+ai-hats config set -r assistant       # set active role expression
+ai-hats list roles                    # see all composites tagged role
+ai-hats config status                 # show resolved composition and health
 ```
 
 ---
 
 ## 4. Customize a role
 
-You can overlay add / remove / inject without forking the base role. Two equivalent forms — CLI and YAML.
+You customize a shipped role **without forking it** by writing a `type: override` file (persistent) or passing an expression to `-r` (one session). Both use the same `+` / `-` expression grammar.
 
-**Scenario.** Project uses `sre` but needs an extra `kubernetes-ops` skill, doesn't need the default `network-documentation`, and has its own infra notes that should land in the system prompt.
+**Scenario.** Project uses `sre`, wants an extra `kubernetes-ops` skill, wants to drop `network-documentation`, and wants project-specific infra notes appended to the prompt.
 
-**CLI form:**
+Create two tracked files under `<project>/libraries/`:
 
-```bash
-ai-hats config customize sre --add-skill kubernetes-ops
-ai-hats config customize sre --remove-skill network-documentation
-ai-hats config customize sre --injection-append "All infra changes via ArgoCD PRs."
-ai-hats self init
+```markdown
+<!-- <project>/libraries/project-notes.md -->
+---
+schema_version: 1
+type: prompt
+block: body
+---
+
+## PROJECT NOTES
+
+- All infra changes go through ArgoCD PRs.
 ```
-
-**YAML form** (same end state):
 
 ```yaml
-customizations:
-  sre:
-    add:
-      skills:
-        - kubernetes-ops
-    remove:
-      skills:
-        - network-documentation
-    injection_append: |
-      All infra changes via ArgoCD PRs.
+# <project>/libraries/overrides/sre-project.yaml
+schema_version: 1
+type: override
+apply: "^sre$"
+expr: "+ kubernetes-ops - network-documentation + project-notes"
 ```
 
-Inspect or reset:
+Verify the merged plan immediately (no sync command needed):
 
 ```bash
-ai-hats config customize sre --show
-ai-hats config customize sre --reset
+ai-hats config status
+ai-hats config show-prompt --role sre
+ai-hats list overrides
 ```
 
-> If `--remove-skill X` references a skill not in the base composition, ai-hats emits an `Overlay: cannot remove ...` warning and continues. Not an error — just an alert that the overlay is silently inert.
+> Name override files after their **effect** (`sre-project.yaml`), never the target composite's bare name (`overrides/sre.yaml` makes bare `sre` ambiguous). If an override's `apply:` regex selects no composite in the tree, ai-hats emits a startup warning rather than staying silent.
 
-### Two layers: project and global
+### Two persistent layers: user and project
 
-Every `customize` flag accepts an optional `--global` to route the edit
-into `~/.ai-hats/customizations.yaml` instead of the project's
-`ai-hats.yaml`. Same flags, same schema, different file. The user-level
-overlay applies to **every** project you open.
+- **User-wide (`~/.ai-hats/library/overrides/<slug>.yaml`)** — applies to **every** project you open (e.g. adding your personal workflow composite to every `hitl`-tagged role with `apply: "^hitl$"`).
+- **Project-local (`<project>/libraries/overrides/<slug>.yaml`)** — tracked in git with the repository, so every contributor and worktree gets the same gates and notes.
 
-```bash
-ai-hats config customize sre --add-skill kubernetes-ops              # project
-ai-hats config customize sre --add-skill kubernetes-ops --global     # user-wide
-```
+**Fold order:** built-in layers (`core` → `usage` → `ai-hats-dev`) → entry-point packages → user roots (`~/.ai-hats/library/`, `~/.ai-hats/config.yaml` `library.paths`) → project roots (`ai-hats.yaml` `library.paths`, `<project>/libraries/`, `--library`) → CLI `-r`. Composite definitions resolve first; overrides apply afterwards in `(layer, path)` order, so later layers win:
 
-### Ephemeral runtime composition (`-r "role + trait"`)
+| user override | project override | result                             |
+| ------------- | ---------------- | ---------------------------------- |
+| `+ X`         | `- X`            | no `X`                             |
+| `- X`         | `+ X`            | `X` re-added at the later position |
+| `+ X`         | `+ X`            | `X` (idempotent)                   |
 
-When testing an ad-hoc hypothesis or temporary behavior override, pass a **role spec** in `-r` instead of writing persistent customizations:
+### Ephemeral runtime composition (`-r "<expr>"`)
+
+When testing an ad-hoc hypothesis or temporary tweak, pass an expression directly in `-r` without writing any file:
 
 ```bash
 ai-hats -r "maintainer + leader"
-ai-hats -r "maintainer - trait-base + trait-base-star"
+ai-hats -r "maintainer - trait-base + custom-base"
 ```
 
-- **Ephemeral layer:** The runtime expression becomes a third overlay layer (`[global, project, runtime]`) for that session only and is never persisted to `ai-hats.yaml`.
-- **Syntax:** Base role first, followed by `+` and `-` operations. Quotes are required when spaces are used (`-r "maintainer + leader"` or compact `-r maintainer+leader`). Hyphenated names like `trait-base` stay identifiers; `-` is an operator only when surrounded by spaces.
-- **Injections & Rules:** Injection blocks are deduplicated first-wins. Removing a rule brought by a trait (`- rule-name`) resolves against the composed set (both in runtime specs and in persistent `customizations` with `remove: rules: [name]`).
-
-> **Note on deferred rule removals:** Previously, removing a rule in an overlay or customization required the rule to be explicitly listed in the base role's `composition.rules`. As of 2026-08-04, rule removals are deferred and resolve against the full composed set (matching skill removal behavior).
+- **Ephemeral:** never written to `ai-hats.yaml` or `<ai_hats_dir>/local.yaml`.
+- **Syntax:** `[op] term (op term)*`. Operators `+` and `-` are space-separated tokens (`trait-base` is one name; `- trait-base` subtracts it). Order between `+` and `-` is preserved and repeats are legal (`A + B - A` folds left to right). Any composite, prompt, hook, or skill works as a term; a leading `+` or `-` appends to the configured default/active expression.
+- **Prompt order & subtractions:** later terms win inside each prompt block; subtracting a composite removes every member it brought, while subtracting a single rule/skill/hook removes only that term.
 
 #### Paired sessions: `leader` + `worker`
 
-The two traits shipped for this are `leader` and `worker` — the same base role, split into two live sessions that hand a card back and forth through its state and `work_log`, sleeping on `ai-hats wait` in between:
+The two composites shipped for this are `leader` and `worker` — the same base role, split into two live sessions that hand a card back and forth through its state and `work_log`, sleeping on `ai-hats wait` in between:
 
 ```bash
 # window 1 — worker (cheaper model); start this one FIRST, it goes to sleep
 ai-hats -p agy -r "maintainer + worker"
 
-# window 2 — leader; he takes `plan -> execute` and the merge, and answers in chat
+# window 2 — leader; takes `plan -> execute` and the merge, and answers in chat
 ai-hats -r "maintainer + leader" --model opus
 ```
 
-**No ack is exported there, on purpose.** The leader window is the one with a human in it, so every operation the role declares under `apps.consent_gate` — `plan → execute`, every road into `done`, and a direct `ai-hats wt merge` — is raised in that window as a question in chat. A session-local wrapper checks the answer before launching the original command; the click on `review → done` also covers its nested merge. Details in [how-to-hatrack.md](how-to-hatrack.md#a-create-a-task-and-walk-it-to-done).
+**No ack is exported there, on purpose.** The leader window is the one with a human in it, so every operation armed by `kind: consent` hooks in the composition — `plan → execute`, every road into `done`, and a direct `ai-hats wt merge` — is raised in that window as a question in chat. A session-local wrapper checks the answer before launching the original command; the click on `review → done` also covers its nested merge. Details in [how-to-hatrack.md](how-to-hatrack.md#a-create-a-task-and-walk-it-to-done).
 
-The leader owns the plan and the review and writes no code; the worker owns every mechanical step and hands work back with the artifacts that settle each claim (commit SHAs, the runner's own exit code, a separate one for the linter). The human enters twice: approving the plan, and the final review. Both traits are `usage/`-level and carry no composition of their own — they mix onto whatever base role already has the working gear.
+The leader owns the plan and the review and writes no code; the worker owns every mechanical step and hands work back with the artifacts that settle each claim (commit SHAs, the runner's own exit code, a separate one for the linter). The human enters twice: approving the plan, and the final review. Both composites live in `usage/` and mix onto whatever base role already has the working gear.
 
 Sub-agents accept the same expression (`ai-hats agent "maintainer + worker" --task "..."`), but that is a different primitive: a batch sub-agent has no wake channel. See [how-to-orchestration.md](how-to-orchestration.md).
 
-Inspect each layer:
-
-```bash
-ai-hats config customize sre --show               # both layers
-ai-hats config customize sre --show --global      # only user-level
-ai-hats config customize sre --show --project     # only project
-```
-
-`--global` and `--project` are mutually exclusive on writes (a `--global`
-write goes to the user file; without `--global`, the write goes to the
-project).
-
-**Compose order** is built-in role → global overlay → project overlay →
-final composition. **Project wins on conflict** because it is applied
-last:
-
-| global      | project     | result             |
-| ----------- | ----------- | ------------------ |
-| `add: X`    | `remove: X` | no `X`             |
-| `remove: X` | `add: X`    | `X` at the tail    |
-| `add: X`    | `add: X`    | `X` (deduplicated) |
-
-Putting the same name in both `add` and `remove` **within a single layer**
-is a documented "move-to-end" reorder operation — see the recipe in
-`docs/how-to.md` §4c.
-
-Run `ai-hats config status` to see the merged dependency tree with a
-source-tag per node — `(built-in)`, `(global)`, or `(project)` — so you
-always know which layer contributed each trait, rule, and skill.
-
-For more recipes (add a whole trait, switch provider without losing settings, local-library skills, minimal config for a new project) — see [2].
+For more override recipes (add/remove skills, project prompts, user-wide tag selectors, local library paths, minimal config) — see [2].
 
 ---
 
@@ -282,7 +240,7 @@ ai-hats config feedback session-retro smart \
   --background
 ```
 
-Pipeline architecture, what the retro emits, and how `reflect all` consumes it — see [4].
+Pipeline architecture, what the retro emits, and how `reflect hypothesis` consumes it — see [4].
 
 ---
 
@@ -293,10 +251,10 @@ ai-hats is a **host tool driven by the launcher** (`~/.local/bin/ai-hats`) and `
 By default ai-hats lives in a **dedicated** venv at `<ai_hats_dir>/.venv/` (default `.agent/ai-hats/.venv/`). The venv is created automatically by `ai-hats self update` or `bash bootstrap.sh`. The launcher (`~/.local/bin/ai-hats`) resolves the venv by precedence:
 
 1. `AI_HATS_VENV` env var (absolute path, for tests / sandbox).
-2. `venv_path:` field in `ai-hats.yaml` (relative or absolute).
+2. `venv:` field in `<ai_hats_dir>/local.yaml` (relative or absolute; set via `ai-hats config set --venv`).
 3. Default `<ai_hats_dir>/.venv`.
 
-To set or change `venv_path` post-init:
+To set or change the venv path post-init:
 
 ```bash
 ai-hats config set --venv ~/.venvs/myproj   # point at a custom venv
@@ -308,8 +266,8 @@ The wizard's Step 2 (workspace setup) drives the same commands interactively.
 ### Use case A: shared system venv
 
 ```yaml
-# ai-hats.yaml
-venv_path: /opt/shared/ai-hats-venv
+# .agent/ai-hats/local.yaml
+venv: /opt/shared/ai-hats-venv
 ```
 
 ```bash
@@ -325,8 +283,8 @@ ai-hats config status
 ### Use case B: re-use the project's own venv
 
 ```yaml
-# ai-hats.yaml
-venv_path: .venv          # an existing project venv at the repo root
+# .agent/ai-hats/local.yaml
+venv: .venv          # an existing project venv at the repo root
 ```
 
 ⚠️ ai-hats and your project's dependencies live in the same venv — version conflicts are possible. Conscious trade-off (override = user-owned).
@@ -334,40 +292,33 @@ venv_path: .venv          # an existing project venv at the repo root
 ### Ownership invariant
 
 - **Default venv** (`<ai_hats_dir>/.venv/`) — framework-managed. `ai-hats self update` may recreate it wholesale (for example after a system Python upgrade).
-- **Override venv** (`venv_path:` set) — user-owned. ai-hats never deletes or recreates it automatically; it only does `uv pip install -U` into it.
+- **Override venv** (`venv:` set) — user-owned. ai-hats never deletes or recreates it automatically; it only does `uv pip install -U` into it.
 
 ---
 
 ## 7. Verify & apply
 
-Any edit to `ai-hats.yaml` is applied with one command:
+Composition runs fresh at every session launch — edits to `ai-hats.yaml`, `<project>/libraries/`, or `~/.ai-hats/library/` take effect on the **next** session automatically (see [9]). Check what a launch will deliver without starting a session:
 
 ```bash
-ai-hats self init          # re-validate the config and refresh the project scaffold
-ai-hats config status      # confirm provider, role, composition, feedback policy
+ai-hats config status                    # confirm provider, role, composition, health
+ai-hats config show-prompt --role <role> # inspect the rendered system prompt
+ai-hats --dry-run                        # inspect the full materialization plan
 ```
 
-The role is not written to disk — it is composed per session and delivered from
-the session cache (see [9]).
-
-If you want to see what the bump changed:
-
-```bash
-git diff ai-hats.yaml
-```
-
-Yaml edits and `library_paths` changes need no rerun — they are picked up at the next launch. Rerun `self init` when you want the config validated and the project scaffold refreshed, or after `ai-hats self update`. `ai-hats config status` is a health-check — green means the next session will get the composition you expect.
+Run `ai-hats self init` when you want to re-validate config, refresh the project scaffold, or install `.githooks/<event>` dispatchers for a newly added git hook event — or after `ai-hats self update`.
 
 ---
 
 ## 8. Common pitfalls
 
-- **Stale prompt.** Edited `ai-hats.yaml` and didn't see the change in the next session? You forgot `ai-hats self init`. Add it to your apply-step muscle memory.
-- **Overlay warnings.** `Overlay: cannot remove 'X' — not in base role` is a soft warning. The build still succeeds; the overlay is just inert. Fix by spelling the component name as it appears in `ai-hats config status`.
-- **`library_paths` precedence.** Later paths win; project-local `<project>/libraries/` overrides the shipped library. Full precedence table — see [3].
-- **Override venv updates.** Once `venv_path:` is set, ai-hats only does `uv pip install -U` into that venv — never recreates it. If it breaks (e.g. corrupted site-packages), you fix it manually.
-- **Wizard re-run.** Wizard is one-shot — there is no replay flag. To rerun from scratch: `rm ai-hats.yaml && ai-hats self init`. To tweak individual fields without restarting: `ai-hats config set …` or `ai-hats config customize …`.
-- **`Overlay` vs base edit.** Don't edit `packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml` directly — the change is lost on `ai-hats self update`. Always overlay via `customizations:` (§4).
+- **Ambiguous bare name.** Naming an override file identically to a composite (`overrides/maintainer.yaml`) makes bare `maintainer` ambiguous across `maintainer` and `overrides::maintainer`. Name overrides by effect (`overrides/maintainer-notes.yaml`).
+- **Unselected override warning.** An `override` whose `apply:` regex matches no composite emits a startup warning. Check composite names and tags with `ai-hats list roles` / `ai-hats list traits`.
+- **Payload warning on `.yaml` / `.md` inside a library root.** Every entity file must declare `schema_version: 1` and `type:`. Keep non-entity docs (`README.md`, `ai-hats.yaml`) outside your library root (e.g. put user libraries under `~/.ai-hats/library/`, not directly in `~/.ai-hats/`).
+- **`library.paths` precedence.** Later roots win; `<project>/libraries/` overrides user and shipped libraries by full entity name. Full precedence table — see [3].
+- **Override venv updates.** Once `venv:` is set in `<ai_hats_dir>/local.yaml`, ai-hats only does `uv pip install -U` into that venv — never recreates it. If it breaks (e.g. corrupted site-packages), you fix it manually.
+- **Wizard re-run.** Wizard is one-shot — there is no replay flag. To rerun from scratch: `rm ai-hats.yaml && ai-hats self init`. To tweak individual fields without restarting: `ai-hats config set …`, or edit files under `<project>/libraries/overrides/`.
+- **Override vs editing built-ins.** Don't edit `packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml` directly — the change is lost on `ai-hats self update`. Add a `type: override` file under `<project>/libraries/overrides/` (§4).
 - **Broken venv / launcher.** For symptom-to-command recovery (`command not found`, `venv missing`, corrupted site-packages, override venv broken, a stray shadow, or an unrunnable install needing `bootstrap.sh --repair`) — see [2] §10.
 - **`WARN: ... dropping unknown field` on load.** A NEWER ai-hats wrote a field this (older) binary doesn't know. It is **preserved, not lost** — the field round-trips through `save()` so a save from the older binary won't delete it; the WARN just flags that the typed model ignored it. Run `ai-hats self update` to use the field properly. By contrast, `schema_version N is newer than this ai-hats` **fails loud** (not a warning): the on-disk format is too new to read safely — update before editing.
 
@@ -388,19 +339,19 @@ If only one of `AI_HATS_PTY_IN_FD` or `AI_HATS_PTY_OUT_FD` is set, `ai-hats` use
 
 ## References
 
-**[1]** — [`docs/glossary.md`](glossary.md) — core terms (role, provider, session, backlog, …).
+**[1]** — [`docs/glossary.md`](glossary.md) — core terms (flat library model, composite, override, provider, session, backlog, …).
 
-**[2]** — [`docs/how-to.md`](how-to.md) — overlay cookbook: full recipes for §4, plus the recovery table referenced from §8.
+**[2]** — [`docs/how-to.md`](how-to.md) — override cookbook: full recipes for §4, plus the recovery table referenced from §8.
 
-**[3]** — [`docs/how-to-extend.md`](how-to-extend.md) — library layout (`core/` vs `usage/`), override precedence, recipes for adding your own roles / traits / rules / skills.
+**[3]** — [`docs/how-to-extend.md`](how-to-extend.md) — flat library layout (`core/` / `usage/` / `ai-hats-dev/`), override precedence, recipes for adding your own composites, prompts, hooks, skills, and overrides.
 
-**[4]** — [`docs/how-to-feedback-loop.md`](how-to-feedback-loop.md) — reflect-session and reflect-all in practice; policy threshold tuning; what the retro emits.
+**[4]** — [`docs/how-to-feedback-loop.md`](how-to-feedback-loop.md) — reflect-session and reflect-hypothesis in practice; policy threshold tuning; what the retro emits.
 
 **[5]** — [`docs/ARCHITECTURE.md#component-model`](ARCHITECTURE.md#component-model) — formal composition rules.
 
 **[6]** — [`docs/reflect.md`](reflect.md) — retrospective pipeline architecture and schema dispatch.
 
-**[7]** — [`ai_hats_library/core/roles/initial-wizard/config.yaml`](../packages/ai-hats-library/src/ai_hats_library/core/roles/initial-wizard/config.yaml) — wizard source. If §2 drifts from this file, this file is the ground truth.
+**[7]** — [`ai_hats_library/core/initial-wizard/prompt.md`](../packages/ai-hats-library/src/ai_hats_library/core/initial-wizard/prompt.md) — wizard source. If §2 drifts from this file, this file is the ground truth.
 
 **[8]** — [`docs/how-to.md#10-recovery-scenarios`](how-to.md#10-recovery-scenarios) — symptom→command recovery table, including the `bootstrap.sh --repair` out-of-band hatch and the stray-shadow case.
 

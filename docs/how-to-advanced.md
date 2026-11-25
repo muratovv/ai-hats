@@ -162,17 +162,16 @@ export AI_HATS_DIR=/team/shared-ai-hats
 
 The override applies to every ai-hats artefact (traces, future pipelines). For backlog target resolution and sandbox isolation details, see [`docs/how-to-hatrack.md`](how-to-hatrack.md#which-backlog-am-i-writing-to).
 
-### 1.7a `AI_HATS_USER_HOME` override — isolated global customizations
+### 1.7a `AI_HATS_USER_HOME` override — isolated user-global library & config
 
-The global customization overlay (`~/.ai-hats/customizations.yaml`) is
-resolved through `Path.home()` by default. To point that resolution
-elsewhere — typically for e2e tests that need to seed a global
-customization without touching the developer's real file — set
-`AI_HATS_USER_HOME`:
+The user-global config and library (`~/.ai-hats/config.yaml`, `~/.ai-hats/library/`)
+are resolved through `Path.home()` by default. To point that resolution
+elsewhere — typically for e2e tests that need to seed a user-global override
+without touching the developer's real files — set `AI_HATS_USER_HOME`:
 
 ```bash
 export AI_HATS_USER_HOME=/tmp/sandbox-home
-# resolves to /tmp/sandbox-home/.ai-hats/customizations.yaml
+# resolves to /tmp/sandbox-home/.ai-hats/{config.yaml,library/}
 ```
 
 The override is **surgical**: it intercepts only the ai-hats-managed

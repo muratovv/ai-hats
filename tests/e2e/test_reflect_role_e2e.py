@@ -61,8 +61,11 @@ def test_reflect_role_materializes_target_composition(
     # The manifest carries the plan's trace, the auditor's route from a
     # finding to the trait / role / override layer that brought the term.
     assert "trace:" in composed[0].read_text(), f"manifest carries no trace: {composed[0]}"
-    # Rule bodies come from source_path: with the composer no longer
-    # eager-loading rule.md, an ``injection`` read shipped 0-byte files.
+    # Rule bodies and non-rule prompt blocks both materialize from the plan.
+    prompt_files = sorted(composed[0].parent.glob("prompts/*.md"))
+    assert prompt_files, f"{TARGET_ROLE} composes body prompts, none were materialized"
+    empty_prompts = [p.name for p in prompt_files if p.stat().st_size == 0]
+    assert not empty_prompts, f"materialized prompt bodies are empty: {empty_prompts}"
     rule_files = sorted(composed[0].parent.glob("rules/*.md"))
     assert rule_files, f"{TARGET_ROLE} composes rules, none were materialized"
     empty = [p.name for p in rule_files if p.stat().st_size == 0]
