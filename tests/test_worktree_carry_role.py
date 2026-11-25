@@ -39,13 +39,13 @@ def _session_env(project: Path, role: str) -> dict[str, str]:
 
 
 def test_carry_role_is_the_governing_sessions_role(tmp_path: Path):
-    assert carry_role(tmp_path, _session_env(tmp_path, "role-curator")) == "role-curator"
+    assert carry_role(tmp_path, _session_env(tmp_path, "maintainer")) == "maintainer"
 
 
 def test_carry_role_ignores_a_foreign_session(tmp_path: Path):
     """A session of another project is no session here: the config answers."""
     other = tmp_path / "other"
-    assert carry_role(tmp_path, _session_env(other, "role-curator")) == ""
+    assert carry_role(tmp_path, _session_env(other, "maintainer")) == ""
 
 
 def test_carry_role_is_empty_outside_a_session(tmp_path: Path):
@@ -86,12 +86,12 @@ class _RecordingEffects:
 def test_execute_edge_provisions_for_the_session_not_the_card(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """The card says behaviorist; the session doing the work is role-curator.
+    """The card says behaviorist; the session doing the work is maintainer.
 
     Before the fix ``setup`` received ``'behaviorist'`` — a usage role that
     composes no ``worktree-venv`` — and the worktree came up without a venv.
     """
-    for key, value in _session_env(tmp_path, "role-curator").items():
+    for key, value in _session_env(tmp_path, "maintainer").items():
         monkeypatch.setenv(key, value)
     effects = _RecordingEffects()
     ext = WorktreeExtension(ProjectLayout.at(tmp_path), effects=effects)
@@ -106,9 +106,9 @@ def test_execute_edge_provisions_for_the_session_not_the_card(
         )
     )
 
-    assert effects.roles == ["role-curator"]
+    assert effects.roles == ["maintainer"]
     assert effects.dsl == ""
     assert delta is not None
     # The path line stays a bare `Worktree: <path>` — readers split on the colon.
     assert delta.work_log[0] == "Worktree: /nonexistent/wt", delta.work_log
-    assert "role-curator" in delta.work_log[1], delta.work_log
+    assert "maintainer" in delta.work_log[1], delta.work_log

@@ -3,8 +3,8 @@ name: role-coherence-protocol
 description: >-
   Audit a composed role against the user's project context for
   contradictions and interference, producing free-form findings with
-  proposed fixes. Use when launched as a role-auditing role (role-auditor,
-  role-judge, or sibling) whose first user message contains the target
+  proposed fixes. Use when launched as a role-auditing role (role-judge,
+  or sibling) whose first user message contains the target
   role's composed text plus the project context to audit against it.
 license: MIT
 ai_hats:
@@ -14,8 +14,8 @@ ai_hats:
 
 # Role Coherence Protocol
 
-Audit method for any role-auditing role (`role-auditor`,
-`role-judge`, and future role-audit family). Verifies that a target
+Audit method for any role-auditing role (`role-judge` and future
+role-audit family). Verifies that a target
 role's composed instructions are internally consistent and do not
 interfere with the user's project files (`./CLAUDE.md`,
 `.agent/ai-hats/user-rules/*.md`). Run by `ai-hats reflect role <name>`
@@ -28,8 +28,7 @@ base trait — `base-auditor` (no CLI / no dialogue) vs `base-judge`
 
 ## When to Use
 
-You were launched as a role-auditing role (`role-auditor`,
-`role-judge`, or sibling). The first user message contains the
+You were launched as a role-auditing role (`role-judge`, or sibling). The first user message contains the
 target role's composed text plus the project context that should be
 audited against it. Apply this protocol end-to-end and deliver the
 report per §Step 3 — the delivery branch (markers vs Write tool) is

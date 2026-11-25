@@ -73,7 +73,7 @@ def test_e2e_a_live_maintainer_session_runs_its_role_hooks_and_finalize(
     session_dir = session.header.session_dir
     audit = (session_dir / "audit.md").read_text()
     composition = audit.split("## Composition", 1)[1].split("\n## ", 1)[0]
-    for trait in ("ai-hats-dev (maintainer)", "ai-hats-gates (maintainer)"):
+    for trait in ("ai-hats-dev (maintainer)", "ai-hats-framework (maintainer)"):
         assert trait in composition, composition
     assert '"finalized": true' in (session_dir / "metrics.json").read_text()
 

@@ -444,16 +444,14 @@ def _composed_plan(role: str):
 def _composed_git_hook_names(role: str) -> tuple[set[str], set[str]]:
     plan = _composed_plan(role)
     git_hooks = {
-        h.run.path.name
-        for h in plan.hooks.external
-        if h.app == "git" and h.run is not None
+        h.run.path.name for h in plan.hooks.external if h.app == "git" and h.run is not None
     }
     skills = {s.name.removeprefix("skills::") for s in plan.skills}
     return git_hooks, skills
 
 
 def test_library_gates_present_for_shipped_library_authors():
-    for role in ("maintainer", "role-curator"):
+    for role in ("maintainer",):
         git_hooks, skills = _composed_git_hook_names(role)
         missing = set(_LIBRARY_GATES) - git_hooks
         assert not missing, f"{role} missing {sorted(missing)}"

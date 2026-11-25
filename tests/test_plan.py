@@ -148,7 +148,7 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
     _layout, plan = _flat_plan(tmp_path)
     done = _by_script(plan, "done-gate.sh")
     assert (done.app, done.object, done.at) == ("rack", "tasks", "->done")
-    assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-gates")
+    assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-dev")
     skill, inside = home_of(done.run, plan.skills)
     assert skill.name == "skills::quality-gate" and str(inside) == "hooks/done-gate.sh"
     merge = _by_script(plan, "merge-gate.sh")

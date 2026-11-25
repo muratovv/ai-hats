@@ -41,16 +41,19 @@ def _shipped_consent(role: str) -> set[tuple[str, tuple[str, ...], str]]:
 @pytest.mark.parametrize(
     "role",
     [
-        "hypothesis-intake",
         "initial-wizard",
+        "judge",
         "judge-auditor",
-        "role-auditor",
         "role-judge",
         "session-reviewer",
     ],
 )
 def test_a_role_without_trait_agent_declares_only_the_removal_question(role):
     assert _shipped_consent(role) == {("consent_gate", ("fs.remove",), "critical-path")}
+
+
+def test_tool_less_classifier_declares_no_consent_points():
+    assert _shipped_consent("hypothesis-intake") == set()
 
 
 def _terms(path: Path) -> list[str]:
@@ -111,7 +114,7 @@ def _workflow_gates(carrier: Path) -> list[dict]:
 
 
 def test_the_carried_gate_does_not_own_consent():
-    gates = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-gates.yaml")
+    gates = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-dev.yaml")
 
     assert gates, "the carrier trait binds no gate at all"
     for gate in gates:
@@ -136,7 +139,7 @@ def test_the_shipped_question_rides_every_road_into_done():
     assert entering["at"] == "plan->execute"
     assert closing["at"] == "->done"
 
-    rows = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-gates.yaml")
+    rows = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-dev.yaml")
     done_rows = [row for row in rows if str(row.get("run") or "").endswith("done-gate.sh")]
     assert len(done_rows) == 1, f"exactly one ->done gate, found: {[r.get('run') for r in rows]}"
     assert done_rows[0]["at"] == "->done"

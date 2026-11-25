@@ -5,7 +5,8 @@ practical bits — dev setup, branch and commit conventions, what to test,
 and what **not** to commit.
 
 > **For agents working in this repo:** the policies below are mirrored into
-> the `ai-hats-dev` trait, which both `maintainer` and `role-curator` compose.
+> the `ai-hats-dev` trait, which `maintainer` (and `behaviorist` in this repo
+> via project override) compose.
 > Diagrams and the release flow stay in the `maintainer` role's own injection.
 > Load a role with
 > `ai-hats config set -r maintainer` (the project's `ai-hats.yaml` ships this
@@ -298,7 +299,7 @@ Built-in content (roles, traits, rules, skills, pipelines) ships inside the
 `core` → `usage` → `ai-hats-dev`, later wins a shared name:
 
 - **`core/`** — engine fundament. System roles (`session-reviewer`,
-  `role-auditor`, …), base traits (`trait-base`, `trait-agent`,
+  `judge-auditor`, …), base traits (`trait-base`, `trait-agent`,
   `trait-analyst-base`, `base-judge`, `base-auditor`,
   `trait-reflect-mode`), global rules, foundational skills
   (`hatrack`, `git-mastery`, `review-*`, `judge-*`, …), all
@@ -309,7 +310,7 @@ Built-in content (roles, traits, rules, skills, pipelines) ships inside the
   (`trait-se-mindset`, `dev::*`, `env::*`), opt-in skills (golang stack,
   terraform, observability, system-design, component authoring, …).
 - **`ai-hats-dev/`** — what this repository wears to develop itself:
-  the `maintainer` and `role-curator` roles, their traits, and the gates wired
+  the `maintainer` role, its traits, and the gates wired
   to this repo's CI. A consuming project has no use for any of it.
 
 **Where does a new component go?** Decide by, in order:

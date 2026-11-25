@@ -9,8 +9,8 @@ never appeared. Instead, the wizard injection now carries the
 
 ``user_facing=True`` drops the two builtin layers a consuming project cannot
 wear: ``core`` (engine-internal — the wizard must never recommend ``judge`` /
-``role-auditor`` / itself) and ``ai-hats-dev`` (this repository's own
-toolchain — ``maintainer`` / ``role-curator``, whose injections address
+``role-judge`` / itself) and ``ai-hats-dev`` (this repository's own
+toolchain — ``maintainer``, whose injections address
 ai-hats' own source tree). It is a filter on RECOMMENDATION, not on
 availability: any role stays selectable by name via ``ai-hats config set -r``.
 Layer is derived from the resolved path. An old catalog role lives at

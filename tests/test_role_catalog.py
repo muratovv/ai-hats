@@ -131,10 +131,9 @@ def test_wizard_session_prompt_lists_live_roles(tmp_path):
     assert "- **assistant**" in content
     assert "- **dev-python**" in content
     assert "- **judge**" not in content
-    assert "- **role-auditor**" not in content
+    assert "- **role-judge**" not in content
     assert "- **initial-wizard**" not in content
     assert "- **maintainer**" not in content
-    assert "- **role-curator**" not in content
 
 
 def test_non_wizard_prompt_has_no_catalog(tmp_path):

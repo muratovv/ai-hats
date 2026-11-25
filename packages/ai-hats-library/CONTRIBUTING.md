@@ -3,7 +3,7 @@
 `ai-hats-library` is developed in the [ai-hats](https://github.com/muratovv/ai-hats)
 monorepo under `packages/ai-hats-library/`. Follow the repository-root contributing
 guide for setup, branch, and commit conventions. Routine skill/role authoring is
-owned by the `role-curator` role.
+owned by the `behaviorist` role.
 
 ## The rules specific to this package
 

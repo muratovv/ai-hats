@@ -1,6 +1,0 @@
-schema_version: 1
-type: composite
-expr: >-
-  role-auditor::prompt + role-auditor::priorities + trait-analyst-base
-  + base-auditor + role-coherence-protocol
-tags: [role, automate]

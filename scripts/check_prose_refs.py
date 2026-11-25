@@ -45,7 +45,7 @@ WAS_RE = re.compile(re.escape(WAS))
 STALE_LIBRARY_PREFIXES = ("library", "libraries")
 
 #: Spellings that correctly denote the library root today, defined by the prose
-#: itself (the `role-curator` injection defines `$LIB`, `rule_core_vs_usage_split` `<LIB>`).
+#: itself (the repo-local `ai-hats-behaviorist` prompt defines `$LIB`).
 LIVE_LIBRARY_PREFIXES = ("$LIB", "<LIB>")
 
 PATH_SUFFIXES = frozenset(
