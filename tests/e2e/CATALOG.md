@@ -4906,7 +4906,7 @@ as a claim to check, not as evidence.
 
   ```console
   git worktree add --detach <wt>
-  python -m ai_hats config show-prompt --role role-curator
+  python -m ai_hats config show-prompt --role maintainer
   ```
 
 - **expect** — stdout carries the trait as edited in the WORKTREE, not the main checkout's copy of it — asserted on content, never status, because the failure mode is exit 0 with the block present and carrying the wrong text
