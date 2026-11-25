@@ -220,7 +220,9 @@ def test_every_gate_sources_the_journal_the_one_sanctioned_way():
         for p in sourcing
         if _expected_journal_source(p) not in p.read_text()
     ]
-    assert not wrong_form, f"gates must source the journal via env + relative fallback: {wrong_form}"
+    assert not wrong_form, (
+        f"gates must source the journal via env + relative fallback: {wrong_form}"
+    )
 
     unresolvable = [
         str(p.relative_to(LIB))
