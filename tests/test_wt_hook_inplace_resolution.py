@@ -118,3 +118,23 @@ def test_symlinked_skill_layer_resolves(tmp_path):
     )
 
     assert resolved == script_file.resolve(), why
+
+
+def test_schema5_project_library_paths_resolve_hook_script(tmp_path):
+    """Schema-5 ai-hats.yaml stores project paths under library.paths, not library_paths."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    ext_lib = tmp_path / "ext_lib"
+    hooks = ext_lib / "skills" / "drainer" / "hooks"
+    hooks.mkdir(parents=True)
+    script_file = hooks / "drain.sh"
+    script_file.write_text("#!/usr/bin/env bash\nexit 0\n")
+    (ext_lib / "skills" / "drainer" / "SKILL.md").write_text("# drainer\n")
+    (project / PROJECT_CONFIG).write_text(
+        f"schema_version: 5\nprovider: agy\nai_hats_dir: .agent/ai-hats\n"
+        f"library:\n  paths:\n    - {ext_lib}\n"
+    )
+
+    resolved, why = resolve_hook_script(project, {"skill": "drainer", "script": "hooks/drain.sh"})
+
+    assert resolved == script_file.resolve(), why

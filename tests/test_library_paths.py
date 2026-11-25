@@ -284,6 +284,25 @@ def test_user_global_library_paths_loaded(tmp_path, monkeypatch):
     assert ext_lib in paths
 
 
+def test_user_global_library_paths_loads_schema5_config_yaml(tmp_path, monkeypatch):
+    """Schema-5 ~/.ai-hats/config.yaml (library.paths) must reach user_global_library_paths and build_library_paths."""
+    from ai_hats.library_paths import build_library_paths, user_global_library_paths
+
+    user_home_dir = tmp_path / "user_home"
+    ai_hats_dir = user_home_dir / ".ai-hats"
+    flat_lib = ai_hats_dir / "library"
+    flat_lib.mkdir(parents=True)
+
+    ext_lib = tmp_path / "custom_lib"
+    ext_lib.mkdir()
+    (ai_hats_dir / "config.yaml").write_text(f"library:\n  paths:\n    - {ext_lib}\n")
+
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(user_home_dir))
+
+    assert user_global_library_paths() == [flat_lib, ext_lib]
+    assert ext_lib in build_library_paths(tmp_path / "project")
+
+
 def test_user_global_library_paths_nonexistent_directory_warns(tmp_path, monkeypatch, caplog):
     """HATS-1508: Non-existent directory in library_paths.yaml logs a warning and is skipped."""
     import logging
