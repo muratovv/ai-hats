@@ -19,37 +19,12 @@ from .paths.constants import LIBRARIES_DIRNAME
 
 
 LIBRARY_PATHS_CONFIG = "library_paths.yaml"
+USER_CONFIG = "config.yaml"
 
 
-def _user_global_library_paths() -> list[Path]:
-    """User-global library layers configured in ``~/.ai-hats/library_paths.yaml``.
-
-    Format: ``paths: [<dir>, ...]``. Returns valid directory paths. Invalid or
-    non-existent entries, malformed YAML, or unreadable files log a warning and
-    are skipped so an invalid file cannot break composition or teardown.
-    """
+def _load_paths_list(config_file: Path, raw_paths: object) -> list[Path]:
     import logging
-    import yaml
 
-    config_file = user_home() / ".ai-hats" / LIBRARY_PATHS_CONFIG
-    if not config_file.is_file():
-        return []
-
-    try:
-        data = yaml.safe_load(config_file.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        logging.getLogger(__name__).warning(
-            "user library paths: failed to load %s (%s)", config_file, exc
-        )
-        return []
-
-    if not isinstance(data, dict):
-        logging.getLogger(__name__).warning(
-            "user library paths: expected dict in %s, got %s", config_file, type(data).__name__
-        )
-        return []
-
-    raw_paths = data.get("paths")
     if not isinstance(raw_paths, list):
         if raw_paths is not None:
             logging.getLogger(__name__).warning(
@@ -76,8 +51,65 @@ def _user_global_library_paths() -> list[Path]:
     return result
 
 
+def _user_global_library_paths() -> list[Path]:
+    """User-global library layers from ``~/.ai-hats/config.yaml`` (``library.paths``)
+    and legacy ``~/.ai-hats/library_paths.yaml`` (``paths``).
+
+    Returns valid directory paths, deduplicated by resolved path. Invalid or
+    non-existent entries, malformed YAML, or unreadable files log a warning and
+    are skipped so an invalid file cannot break composition or teardown.
+    """
+    import logging
+    import yaml
+
+    global_dir = user_home() / ".ai-hats"
+    sources: list[tuple[Path, bool]] = [
+        (global_dir / USER_CONFIG, True),
+        (global_dir / LIBRARY_PATHS_CONFIG, False),
+    ]
+    result: list[Path] = []
+    seen: set[Path] = set()
+    for config_file, nested in sources:
+        if not config_file.is_file():
+            continue
+        try:
+            data = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "user library paths: failed to load %s (%s)", config_file, exc
+            )
+            continue
+        if data is None:
+            continue
+        if not isinstance(data, dict):
+            logging.getLogger(__name__).warning(
+                "user library paths: expected dict in %s, got %s", config_file, type(data).__name__
+            )
+            continue
+        if nested:
+            library = data.get("library")
+            if library is None:
+                continue
+            if not isinstance(library, dict):
+                logging.getLogger(__name__).warning(
+                    "user library paths: expected dict for 'library' in %s, got %s",
+                    config_file,
+                    type(library).__name__,
+                )
+                continue
+            raw_paths = library.get("paths")
+        else:
+            raw_paths = data.get("paths")
+        for p in _load_paths_list(config_file, raw_paths):
+            resolved = p.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                result.append(p)
+    return result
+
+
 def user_global_library_paths() -> list[Path]:
-    """All user-global library roots: ``~/.ai-hats/library`` (else ``~/.ai-hats``) + ``library_paths.yaml``."""
+    """All user-global library roots: ``~/.ai-hats/library`` (else ``~/.ai-hats``) + configured paths."""
     roots: list[Path] = []
     global_dir = user_home() / ".ai-hats"
     flat_lib = global_dir / "library"

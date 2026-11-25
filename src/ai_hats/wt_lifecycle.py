@@ -76,7 +76,13 @@ def _skill_search_roots(project_dir: Path, worktree_path: Path | None) -> list[P
     from .paths.constants import LIBRARIES_DIRNAME
 
     try:
-        configured = list(ProjectConfig.from_yaml(project_dir / PROJECT_CONFIG).library_paths)
+        cfg = ProjectConfig.from_yaml(project_dir / PROJECT_CONFIG)
+        configured = list(cfg.library_paths)
+        raw_library = getattr(cfg, "_extra", {}).get("library")
+        if isinstance(raw_library, dict):
+            extra_paths = raw_library.get("paths")
+            if isinstance(extra_paths, list):
+                configured.extend(str(p) for p in extra_paths if isinstance(p, (str, Path)))
     except Exception as exc:  # noqa: BLE001 — a bad config must not decide hook policy
         logger.warning(
             "worktree hooks: could not read %s (%s) — resolving hook scripts "
