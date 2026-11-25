@@ -19,7 +19,7 @@ database, gRPC and samber descriptions in every turn.
 
 `go.mod` is the one machine-readable statement of which domains a repository
 actually touches. This skill turns it into a concrete project override snippet
-(`libraries/overrides/go-trait-fit.yaml`) and a one-shot `-r` expression.
+(`<project>/libraries/overrides/go-trait-fit.yaml`) and a one-shot `-r` expression.
 
 ## When to Use
 
@@ -36,7 +36,7 @@ python <this skill's directory>/scripts/suggest.py --role go-dev
 ```
 
 It reads `./go.mod` (override with `--go-mod`), writes nothing, and prints a
-ready-to-save `libraries/overrides/go-trait-fit.yaml` override plus a one-shot
+ready-to-save `<project>/libraries/overrides/go-trait-fit.yaml` override plus a one-shot
 `ai-hats -r "…"` command. Show the output to the user **verbatim** and let them
 decide — the removal is theirs to make, not yours.
 
@@ -65,6 +65,6 @@ costs more than the tokens it saves.
 
 ## Anti-Patterns
 
-- Writing `libraries/overrides/go-trait-fit.yaml` on the user's behalf without asking — the script prints, the human decides.
+- Writing `<project>/libraries/overrides/go-trait-fit.yaml` on the user's behalf without asking — the script prints, the human decides.
 - Reading `go.mod` yourself and reasoning about the dependencies in prose — that is what the script exists to replace.
 - Suggesting a composite outside the four checked ones because the module "looks like" it does not need it.
