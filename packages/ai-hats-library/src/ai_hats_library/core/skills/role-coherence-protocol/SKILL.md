@@ -51,25 +51,19 @@ Layout:
 
 - `manifest.yaml` — start here. Contains `name`, `identity` (the
   expression composed, e.g. `maintainer + leader`), `priorities`, the
-  names of bundled `traits` / `rules` / `skills`, and `trace`: one row
-  per term with `brought_by` — the role, the trait, or an override layer
-  (`overrides::global` from `~/.ai-hats/customizations.yaml`,
-  `overrides::project` from the project's `ai-hats.yaml`) — and
-  `removed_by` for a term an override dropped. Attribution is a chain:
-  a rule's row names the trait that declares it, and the trait's row
-  names who brought the trait — follow `brought_by` until it reaches
-  the role or an override layer.
-- `role-injection.md` — the role's own injection text (if non-empty).
-- `overlay-injection.md` — each override layer's `injection_append`,
-  global then project (if any).
-- `traits/<name>.md` — per-trait injection text (deduped: a trait
-  whose text already appeared elsewhere is omitted but still listed
-  in the manifest).
-- `rules/<name>.md` — full body of each bundled `rule.md`.
+  lists of bundled `prompts` (`name`, `block`, `file`), `rules`, and
+  `skills`, and `trace`: one row per term with `brought_by` — a composite
+  or an override (`overrides::<name>` from `~/.ai-hats/library/overrides/`
+  or `<project>/libraries/overrides/`) — and `removed_by` for a term an
+  override or expression subtracted. Attribution is a chain: follow
+  `brought_by` until it reaches the root expression or an override.
+- `prompts/<stem>.md` — each non-rule prompt block (`body` and any custom
+  block), namespace-encoded (`::` → `__`), listed in `composition.prompts`.
+- `rules/<name>.md` — full body of each bundled `RULES` prompt.
 - `skills/<name>.md` — full body of each bundled `SKILL.md`.
 
-This is the composition the user's session runs — the built-in role
-with the user's overrides applied, the same thing `ai-hats config
+This is the composition the user's session runs — the built-in composite
+with the user's overrides applied, the same plan `ai-hats config
 show-prompt --role <name>` renders — broken down by source so every
 instruction traces back to the component and the layer that brought it.
 
@@ -78,28 +72,27 @@ instruction traces back to the component and the layer that brought it.
 Path: `<project_dir>/CLAUDE.md` — user-owned root prompt. May not
 exist on fresh projects.
 
-### 3. User rules overlay
+### 3. Legacy user rules overlay (if present)
 
-Path: `<project_dir>/.agent/ai-hats/user-rules/*.md` — project-specific
-overrides. Use `Glob` to enumerate. Directory may be empty or absent.
+Path: `<project_dir>/.agent/ai-hats/user-rules/*.md` — unmigrated
+project-specific rules (in migrated projects these live as `RULES` prompts
+wired by an override under `<project>/libraries/overrides/`). Use `Glob`
+to check; absence is normal.
 
-If a group is empty / missing, note it and continue (a missing
-user-rules layer is normal for fresh projects).
+If a group is empty / missing, note it and continue.
 
 ## Procedure
 
 ### Step 1 — Read the manifest, then walk components
 
 Read `<composed_dir>/manifest.yaml` first to get the structure
-(priorities + component names). Then:
+(priorities + component lists + `trace`). Then:
 
-- Read `role-injection.md` (and `overlay-injection.md` if present) for
-  the role's intent.
-- For every name in `composition.traits`, read `traits/<name>.md`.
+- For every entry in `composition.prompts`, read its `file` (`prompts/<stem>.md`).
 - For every name in `composition.rules`, read `rules/<name>.md`.
 - For every name in `composition.skills`, read `skills/<name>.md`.
 - Read `<project_dir>/CLAUDE.md` if it exists.
-- `Glob` `<project_dir>/.agent/ai-hats/user-rules/*.md` and read each.
+- `Glob` `<project_dir>/.agent/ai-hats/user-rules/*.md` and read any present.
 
 Extract concrete instructions / forbidden patterns / required
 behaviours from each component. Track them by source name — you'll
@@ -111,28 +104,28 @@ Walk the audit view component-by-component (use the manifest as the
 checklist). For each pair of components, ask: do their instructions
 agree? Categories of conflict to flag:
 
-- **Forbidden-token conflicts.** A trait or skill recommends a tool
-  that a bundled rule forbids (canonical example: a `## SHELL` trait
+- **Forbidden-token conflicts.** A prompt or skill recommends a tool
+  that a bundled rule forbids (canonical example: a `## SHELL` prompt
   recommends `rg`/`fd` while `dev_rule_tool_call_hygiene` forbids
   them).
 - **Internal contradictions.** Two instructions inside the role
-  contradict each other (e.g. one trait says "be terse", another says
+  contradict each other (e.g. one prompt says "be terse", another says
   "always include rationale").
 - **User-context interference.** A role instruction conflicts with
-  something the user wrote in their CLAUDE.md or user-rules overlay, or
-  with a term whose `trace` chain ends in `overrides::global` /
-  `overrides::project` — those are the user's context too. Route the
-  fix by where the chain ends: at the role, a library fix; at an
-  override layer, a change to the customization.
-- **Off-purpose components.** A bundled trait/rule/skill is unrelated
-  to the role's stated purpose (priorities + role injection). Flag as
-  a finding so the role author can drop it or justify it.
+  something the user wrote in their `CLAUDE.md`, or with a term whose
+  `trace` chain ends in an override (`overrides::…`) — those are the
+  user's context too. Route the fix by where the chain ends: at a
+  shipped composite, a library fix; at an override, a change to the
+  user or project override file.
+- **Off-purpose components.** A bundled composite/prompt/skill is
+  unrelated to the role's stated purpose (priorities + role prompt).
+  Flag as a finding so the author can drop it or justify it.
 
 For each conflict capture:
 
-- **Source** — name the component(s) involved (e.g. `trait: dev::shell`,
+- **Source** — name the component(s) involved (e.g. `prompt: dev::shell::prompt`,
   `rule: dev_rule_tool_call_hygiene`, `skill: judge-protocol`,
-  `role injection`, `user-rules:<filename>`).
+  `override: overrides::personal`).
 - **Location** — section heading or short quote of each side.
 - **Nature** — what contradicts what, in one sentence.
 - **Recommendation** — concrete fix proposal (rephrase, drop,

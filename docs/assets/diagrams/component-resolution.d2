@@ -2,25 +2,27 @@ vars: @./_palette
 
 direction: down
 
-name: Имя роли:\noverride → active → default
+expr: Выражение роли:\nCLI -r → local active → library.default
 core: builtin core/\n(фундамент)
 usage: builtin usage/\n(каталог)
+dev: builtin ai-hats-dev/\n(слой репозитория)
 ep: пакеты entry-point\nai_hats.skills
-user: ~/.ai-hats/\n(пользовательский)
-user_lp: ~/.ai-hats/\nlibrary_paths.yaml
-lp: ai-hats.yaml:\nlibrary_paths
+user: ~/.ai-hats/library/\n(пользовательский)
+user_lp: ~/.ai-hats/config.yaml\n(library.paths)
+lp: ai-hats.yaml\n(library.paths)
 proj: <project>/libraries/\n(проектный)
-resolve: LibraryResolver.resolve:\nпоследнее совпадение выигрывает
-composer: Composer.compose\n(см. composition-flow)
-result: CompositionResult\n(frozen) {shape: page}
+merge: processing/names.merge:\nlast-wins по полному имени
+fold: processing/fold + emit\n(см. composition-flow)
+plan: CompositionPlan\n(frozen) {shape: page}
 
 core -> usage: переопределяется ниже
-usage -> ep: переопределяется ниже
+usage -> dev: переопределяется ниже
+dev -> ep: переопределяется ниже
 ep -> user: переопределяется ниже
 user -> user_lp: переопределяется ниже
 user_lp -> lp: переопределяется ниже
 lp -> proj: переопределяется ниже
-proj -> resolve
-name -> composer
-resolve -> composer: rules / skills /\ntraits / roles
-composer -> result
+proj -> merge
+expr -> fold
+merge -> fold: composite / prompt / hook\noperation / skill / override
+fold -> plan

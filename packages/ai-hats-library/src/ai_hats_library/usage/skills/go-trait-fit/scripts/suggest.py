@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Which `dev::go-*` traits a project's `go.mod` shows no evidence for.
+"""Which `dev::go-*` composites a project's `go.mod` shows no evidence for.
 
 The Go role composes every Go domain, so the default is never under-equipped.
 The cost of that default is per-project noise, and `go.mod` is the one
 machine-readable statement of which domains a repository actually touches.
 
-Stdlib only and read-only: no ai-hats import, and it prints the `customize`
-command rather than running it. The human decides.
+Stdlib only and read-only: no ai-hats import, and it prints the flat override
+YAML and one-shot `-r` expression rather than writing files. The human decides.
 """
 
 from __future__ import annotations
@@ -101,32 +101,39 @@ def unsupported_traits(go_mod: str) -> list[str]:
 def suggestion_lines(go_mod: str, role: str) -> list[str]:
     """What to print for a `go.mod`'s contents, as lines.
 
-    Pure, so the wording and the one-line shape of the `customize` command are
+    Pure, so the wording, the override YAML, and the one-shot `-r` line are
     testable without a project on disk to stand in.
     """
     unsupported = unsupported_traits(go_mod)
     if not unsupported:
-        return ["Every checked Go trait has a direct dependency here — nothing to suggest."]
+        return ["Every checked Go composite has a direct dependency here — nothing to suggest."]
 
     lines = ["", "No direct dependency in go.mod for:"]
     for trait in unsupported:
         # Last path segment is the name a Go developer actually says out loud.
         names = ", ".join(sig.rsplit("/", 1)[-1] for sig in GO_TRAIT_SIGNALS[trait])
         lines.append(f"  {trait} — no {names}")
-    flags = " ".join(f"--remove-trait {t}" for t in unsupported)
+    subtractions = " ".join(f"- {t}" for t in unsupported)
     return lines + [
         "",
-        "Drop them from this project only:",
+        "Drop them persistently for this project (libraries/overrides/go-trait-fit.yaml):",
         "",
-        f"  ai-hats config customize {role} {flags}",
+        "  schema_version: 1",
+        "  type: override",
+        f'  apply: "^{role}$"',
+        f'  expr: "{subtractions}"',
         "",
-        "Undo any of them with the matching --add-trait.",
+        "Or try for a single session:",
+        "",
+        f'  ai-hats -r "{role} {subtractions}"',
+        "",
+        "Undo any removal by deleting its `- <name>` term from the override file.",
     ]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--role", default="go-dev", help="role the customize line targets")
+    parser.add_argument("--role", default="go-dev", help="role composite the override targets")
     parser.add_argument("--go-mod", default="go.mod", type=Path, help="path to the module file")
     args = parser.parse_args(argv)
 

@@ -464,7 +464,7 @@ def _materialize_audited_role(base_dir: Path, target, target_role: str) -> Path:
 
 
 def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
-    """Write the plan's rules, skills and trace. The auditor reads these files."""
+    """Write the plan's prompts, rules, skills and trace. The auditor reads these files."""
     import re
     import shutil
 
@@ -477,26 +477,33 @@ def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
         shutil.rmtree(target_dir)  # safe-delete: ok reflect-republish
     target_dir.mkdir(parents=True)
     priorities: list[str] = []
+    prompts: list[tuple[str, str, str, str]] = []
+    rules = []
     for block in plan.prompt.blocks:
-        if block.name != "PRIORITIES":
+        if block.name == "PRIORITIES":
+            for member in block.members:
+                for line in (member.text or "").splitlines():
+                    cleaned = re.sub(r"^\s*\d+\.\s*", "", line).strip()
+                    if cleaned:
+                        priorities.append(cleaned)
             continue
+        block_label = block.name or "body"
         for member in block.members:
-            for line in (member.text or "").splitlines():
-                cleaned = re.sub(r"^\s*\d+\.\s*", "", line).strip()
-                if cleaned:
-                    priorities.append(cleaned)
-    rules = [
-        member
-        for block in plan.prompt.blocks
-        for member in block.members
-        if member.name and member.name.startswith("rules::")
-    ]
+            if member.name and member.name.startswith("rules::"):
+                rules.append(member)
+            else:
+                name = member.name or f"{block_label}_{len(prompts)}"
+                stem = name.replace("::", "__")
+                prompts.append((name, block_label, stem, member.text or ""))
     manifest = {
         "name": target_role,
         "identity": plan.identity,
         "priorities": priorities,
         "composition": {
-            "traits": [],
+            "prompts": [
+                {"name": name, "block": block_label, "file": f"prompts/{stem}.md"}
+                for name, block_label, stem, _ in prompts
+            ],
             "rules": [member.name.removeprefix("rules::") for member in rules],
             "skills": [skill.name for skill in plan.skills],
         },
@@ -505,6 +512,11 @@ def _materialize_plan(base_dir: Path, plan, target_role: str) -> Path:
     (target_dir / "manifest.yaml").write_text(
         yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True)
     )
+    if prompts:
+        prompts_dir = target_dir / "prompts"
+        prompts_dir.mkdir()
+        for _, _, stem, text in prompts:
+            (prompts_dir / f"{stem}.md").write_text(text)
     if rules:
         rules_dir = target_dir / "rules"
         rules_dir.mkdir()

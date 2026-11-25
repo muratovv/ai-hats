@@ -64,13 +64,15 @@ already exist is **skill-optimization**, not this.
    Follow **skill-template** for new skills, rule naming convention for rules.
 
 4. **Wire into composition:**
-   Determine which trait should include the new component.
-   Update trait config.yaml. Run composer validation for all affected roles.
+   Determine which composite (or `override`) should include the new component.
+   Update its `expr` (and add any `type: hook` terms beside their skill).
+   Verify every affected role with `ai-hats config show-prompt --role "<name>"`
+   and `ai-hats --dry-run`.
 
 5. **Propagate to projects:**
-   Roles are composed fresh at every session launch, so a library edit needs no
-   per-project command — it is live for the next session. A project pinned to a
-   published `ai-hats-library` needs `ai-hats self update` to pull the new
+   Compositions are built fresh at every session launch, so a library edit needs
+   no per-project command — it is live for the next session. A project pinned to
+   a published `ai-hats-library` needs `ai-hats self update` to pull the new
    version; `self init` does not fetch one.
    Remove corresponding band-aids from the project's own CLAUDE.md.
    Verify with `ai-hats config status` (composition tree) or `ai-hats --dry-run`
@@ -83,7 +85,7 @@ already exist is **skill-optimization**, not this.
 ## Completion
 
 - Findings classified as framework vs project-specific
-- Framework improvements implemented and validated (composer 0 errors, tests green)
+- Framework improvements implemented and validated (0 composition errors, tests green)
 - All projects using affected roles bumped
 - Per-project band-aids removed
 - Original retrospective updated with provenance
@@ -92,4 +94,4 @@ already exist is **skill-optimization**, not this.
 
 - Leaving band-aids in project CLAUDE.md after framework fixes exist — remove them
 - Making everything a framework change — some things are truly project-specific
-- Skipping composer validation — always verify after wiring changes
+- Skipping composition verification — always verify after wiring changes

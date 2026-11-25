@@ -60,8 +60,8 @@ The HYP must describe what shipped — not what was
 Triggered when transitioning a library-curation task from **execute**
 to **document** — after the implementing commits exist and the diff is
 final. Library-curation = any change to a component an agent composes:
-a `roles/`, `traits/`, `skills/` or `rules/` entry under one of this
-project's library roots (`<project>/libraries/`, `~/.ai-hats/`, or the
+a composite, prompt, hook, skill, or override under one of this project's
+flat library roots (`<project>/libraries/`, `~/.ai-hats/library/`, or the
 shipped library if you are editing that).
 
 Skip when: the change is to engine or harness code rather than to a

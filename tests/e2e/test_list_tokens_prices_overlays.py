@@ -70,7 +70,33 @@ def test_list_tokens_prices_the_overlaid_role(shared_launcher, tmp_path: Path):
     out = tokens.stdout
     assert OVERLAY_TRAIT in out, f"the override-added trait's prompt is not priced:\n{out}"
     assert OVERLAY_TRAIT_SKILL in out, f"the override-added trait's skill is not priced:\n{out}"
-    assert "extra" in out and "injection" in out, (
-        f"the override's own extra prompt is not priced:\n{out}"
+    assert "extra" in out and "prompt" in out and "injection" not in out, (
+        f"the override's own extra prompt is not priced with flat category:\n{out}"
     )
     assert "Always-on" in out, f"no always-on figure to quote:\n{out}"
+
+
+def test_list_tokens_rejects_removed_trait_flag(shared_launcher, tmp_path: Path):
+    launcher, base_env, _venv = shared_launcher
+    env = {**base_env, "COLUMNS": "220"}
+    env.pop("PYTHONPATH", None)
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _run(
+        [launcher, "self", "init", "-p", "claude", "-r", "assistant"],
+        cwd=proj,
+        env=env,
+        timeout=120,
+    )
+
+    result = subprocess.run(
+        [str(launcher), "list", "tokens", "assistant", "--trait", "--approx"],
+        cwd=str(proj),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode != 0, f"removed --trait flag was accepted:\n{result.stdout}"
+    assert "--trait" in result.stderr

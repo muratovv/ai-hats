@@ -35,18 +35,18 @@ while showing none of them.
 All run in `WrapRunner.run()` between session creation and the PTY spawn,
 each fail-open — a broken check must never block session start:
 
-| Producer                         | Emits                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------ |
-| `_resync_managed_hooks`          | NOTE per healed hook surface; WARN on failure / version-skew                   |
-| `_check_skill_collisions`        | NOTE on mirror heal; WARN on a home-scope skill collision                      |
-| `_check_skill_script_collisions` | WARN per skill-script filename collision                                       |
-| `_payload_startup_notices`       | WARN per hooks warning carried from the first-run compose seam                 |
-| `_payload_startup_notices`       | one notice per composition `Diagnostic`, at the level its producer set (below) |
-| finalize-hitl preload            | WARN when the finalize pipeline fails to eager-load                            |
-| `_lint_provider_settings`        | WARN per provider-reported settings pitfall (below)                            |
+| Producer                         | Emits                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `_resync_managed_hooks`          | NOTE per healed hook surface; WARN on failure / version-skew                       |
+| `_check_skill_collisions`        | NOTE on mirror heal; WARN on a home-scope skill collision                          |
+| `_check_skill_script_collisions` | WARN per skill-script filename collision                                           |
+| `_payload_startup_notices`       | WARN per hooks warning carried from the first-run compose seam                     |
+| `_payload_startup_notices`       | one notice per composition `Diagnostic`, at the level its producer set (below)     |
+| finalize-hitl preload            | WARN when the finalize pipeline fails to eager-load                                |
+| `_lint_provider_settings`        | WARN per provider-reported settings pitfall (below)                                |
 | `_probe_readiness`               | WARN per readiness finding — not logged in, CLI missing, probe unavailable (below) |
-| `_lint_env_drift`                | WARN when the editable dev env is stale — needs `uv sync` (below)              |
-| `_check_broken_hook_refs`        | WARN per settings hook ref pointing at a missing file (below)                  |
+| `_lint_env_drift`                | WARN when the editable dev env is stale — needs `uv sync` (below)                  |
+| `_check_broken_hook_refs`        | WARN per settings hook ref pointing at a missing file (below)                      |
 
 ## Provider settings lint
 
@@ -171,20 +171,17 @@ residue warns without ever failing a bump.
 
 ## Composition diagnostics
 
-Composition itself finds problems — a consent point disarmed by a later writer, a
-`composition.apps` block no integration collects, a gate declared twice, a row
-whose skill an overlay removed. All four used to reach the human by
-`print(..., file=sys.stderr)` straight from the composer, which under a wrapped
-session is the one channel the alternate screen buffer eats. A warning nobody
-sees is not a warning, and three of those four have nothing to do with consent.
-
-They now speak in `Diagnostic` (`src/ai_hats/diagnostics.py`) — a frozen
-`(level, text, where, remedy)`, where `where` is the component YAML to open:
+Flat processing itself finds problems — an `override` whose `apply:` regex
+selects no composite, a stray `.yaml`/`.md` without `type:` inside a library
+root, a workflow hook whose app no integration collects, a duplicate hook
+binding, or a consent hook disarmed by a later `-` term. All of these speak in
+`Diagnostic` (`src/ai_hats/diagnostics.py`) — a frozen `(level, text, where,
+remedy)`, where `where` is the entity file to open:
 
 ```
 ⚠ 1 startup warning(s):
-  • /lib/roles/warn-role/config.yaml: composition.apps.rak is declared by
-    'warn-role', but no integration in this build collects 'rak'
+  • /lib/hooks/custom/bad-gate.yaml: workflow hook declares app 'rak',
+    but no integration in this build collects 'rak'
     (known: …) — those rows will never fire
     did you mean 'rack'?
 ```
@@ -193,13 +190,12 @@ They now speak in `Diagnostic` (`src/ai_hats/diagnostics.py`) — a frozen
 continuation of its own, so `Diagnostic.render` does it — the same way
 `wrap_runner._broken_hook_refs_text` already does.
 
-Three of the four composition sites carry one: a misspelt app key gets a
-computed `difflib` guess (and stays silent when nothing is close, since a wrong
-guess costs more than none), a row orphaned by an overlay names both exits, and
-a gate declared twice names the two declarations to choose between. The fourth —
-a consent point switched off by a later writer — deliberately carries **no**
-remedy: last-writer-wins is the declared rule, so the flip is reported but never
-dressed as a defect.
+Actionable diagnostic sites carry a `remedy`: a misspelt app key gets a
+computed `difflib` guess (staying silent when nothing is close), a duplicate
+hook names both declarations, and an unselected override names its `apply:`
+pattern. A consent hook subtracted by a later expression deliberately carries
+**no** remedy: subtraction is a legal fold operation, so the disarm is reported
+visibly without dressing it as an error.
 
 Transport is the sink convention already used for hooks warnings, with a typed
 payload instead of `list[str]`: `compose_to_run(..., diagnostics=<list>)`

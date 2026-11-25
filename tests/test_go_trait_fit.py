@@ -70,8 +70,14 @@ require (
 
 
 def _command_line(lines: list[str]) -> str:
-    [line] = [ln for ln in lines if "config customize" in ln]
+    [line] = [ln for ln in lines if ln.strip().startswith("ai-hats -r ")]
     return line.strip()
+
+
+def _override_yaml(lines: list[str]) -> dict:
+    start = next(i for i, ln in enumerate(lines) if ln.strip().startswith("schema_version:"))
+    end = next(i for i in range(start, len(lines)) if not lines[i].strip())
+    return yaml.safe_load("\n".join(ln.strip() for ln in lines[start:end]))
 
 
 def test_direct_requires_reads_both_forms_and_skips_indirect():
@@ -100,27 +106,34 @@ def test_go_mod_without_requires_suggests_every_checked_trait():
 
 
 def test_suggestion_names_only_the_traits_without_evidence():
-    line = _command_line(suggest.suggestion_lines(GO_MOD_MIXED, "go-dev"))
-    assert line == "ai-hats config customize go-dev --remove-trait dev::go-grpc"
+    lines = suggest.suggestion_lines(GO_MOD_MIXED, "go-dev")
+    assert _command_line(lines) == 'ai-hats -r "go-dev - dev::go-grpc"'
+    assert _override_yaml(lines) == {
+        "schema_version": 1,
+        "type": "override",
+        "apply": "^go-dev$",
+        "expr": "- dev::go-grpc",
+    }
 
 
 def test_suggestion_is_one_pasteable_line_even_for_every_trait():
     """Four traits overflow an 80-column console; a wrapped line cannot be pasted."""
-    flags = " ".join(f"--remove-trait {t}" for t in suggest.GO_TRAIT_SIGNALS)
-    assert _command_line(suggest.suggestion_lines(GO_MOD_BARE, "go-dev")) == (
-        f"ai-hats config customize go-dev {flags}"
-    )
+    subtractions = " ".join(f"- {t}" for t in suggest.GO_TRAIT_SIGNALS)
+    lines = suggest.suggestion_lines(GO_MOD_BARE, "go-dev")
+    assert _command_line(lines) == f'ai-hats -r "go-dev {subtractions}"'
+    assert _override_yaml(lines)["expr"] == subtractions
 
 
 def test_the_role_in_the_command_is_the_one_asked_for():
     """The wizard names the role it just set; the script never assumes it."""
-    line = _command_line(suggest.suggestion_lines(GO_MOD_BARE, "go-dev-custom"))
-    assert line.startswith("ai-hats config customize go-dev-custom ")
+    lines = suggest.suggestion_lines(GO_MOD_BARE, "go-dev-custom")
+    assert _command_line(lines).startswith('ai-hats -r "go-dev-custom ')
+    assert _override_yaml(lines)["apply"] == "^go-dev-custom$"
 
 
 def test_suggestion_offers_no_command_when_every_domain_is_used():
     lines = suggest.suggestion_lines(GO_MOD_ALL, "go-dev")
-    assert not [ln for ln in lines if "--remove-trait" in ln]
+    assert not [ln for ln in lines if "type: override" in ln or "ai-hats -r" in ln]
     assert "nothing to suggest" in lines[0]
 
 
@@ -130,7 +143,8 @@ def test_missing_go_mod_suggests_nothing(tmp_path, capsys):
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "nothing to suggest" in out
-    assert "--remove-trait" not in out
+    assert "type: override" not in out
+    assert "ai-hats -r" not in out
 
 
 def test_wizard_composes_the_skill():

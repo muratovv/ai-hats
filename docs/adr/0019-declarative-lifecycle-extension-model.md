@@ -70,6 +70,16 @@ miss** — see D11 clause 2, second bullet: the status `foreign` is gone, becaus
 the question the report asks is not the question the subscriber asks. Where this document describes a behaviour a
 currently open card will change, that card is named at the paragraph.
 
+**Flat-model vocabulary & D7 scope update (HATS-1979, per ADR-0033 D6).** Under
+the flat library model (`ADR-0033`–`ADR-0036`), role and trait are no longer
+separate types and `composition.apps` retires into standalone `type: hook`
+entities (`kind: workflow` / `kind: consent`, `ADR-0034 D3`) attached by
+composites and `type: override` selectors (`ADR-0035 D3`). **D7** below is
+amended accordingly: project-wide arming across composites without forking each
+one is expressed via `type: override` inside the owning project, while hook join
+(`ADR-0035 D6`) resolves conflicts across all hook kinds. Out-of-band composite
+selection and owning-project backlog containment (HATS-1573) remain unchanged.
+
 ## Context
 
 > **This section is the world of 2026-07-23, kept as the record of why the
@@ -226,13 +236,13 @@ the `apps.<app>` key. So a point is now identified by two things — the app key
 sits under, and its `at:` name — and the three columns that matter are who
 validates the name, who fires it, and whether a row there can veto.
 
-| `apps.<app>` | `at:`               | when                                                                                                        | may veto | name validated by                        | fired by                                        |
-| ------------ | ------------------- | ----------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------- | ----------------------------------------------- |
+| `apps.<app>` | `at:`                    | when                                                                                                        | may veto | name validated by                        | fired by                                        |
+| ------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------- | ----------------------------------------------- |
 | `rack`       | `<from>-><to>`, `-><to>` | rack FSM transition, in-lock, prio 15 — before ownership claim (20) and worktree effects (30)               | yes      | rack, against the topology it runs       | `CheckSubscriber` (HATS-1141)                   |
-| `rack`       | `card:pre-create`   | card creation (`rack create`) — **not** an FSM edge: the card does not exist yet                            | —        | **nobody**                               | **nobody** (HATS-1578)                          |
-| `wt`         | `pre-merge`         | in `merge()`, before **any** mutation — **after** `_check_clean` / `_check_drift` / consent                 | yes      | ai-hats, `check_points.wt_points()`      | `wt_lifecycle.py` (HATS-1540)                   |
-| `wt`         | `pre-reclaim`       | before a worktree is reclaimed                                                                              | yes      | **nobody** — not in `wt_points()`        | **nobody** (HATS-1145)                          |
-| `ai-hats`    | `startup`           | at HITL launch, before the provider binary is spawned — the one owned point where `on_error: warn` is legal | yes      | ai-hats, `check_points.ai_hats_points()` | `startup_checks.run_startup_checks` (HATS-1581) |
+| `rack`       | `card:pre-create`        | card creation (`rack create`) — **not** an FSM edge: the card does not exist yet                            | —        | **nobody**                               | **nobody** (HATS-1578)                          |
+| `wt`         | `pre-merge`              | in `merge()`, before **any** mutation — **after** `_check_clean` / `_check_drift` / consent                 | yes      | ai-hats, `check_points.wt_points()`      | `wt_lifecycle.py` (HATS-1540)                   |
+| `wt`         | `pre-reclaim`            | before a worktree is reclaimed                                                                              | yes      | **nobody** — not in `wt_points()`        | **nobody** (HATS-1145)                          |
+| `ai-hats`    | `startup`                | at HITL launch, before the provider binary is spawned — the one owned point where `on_error: warn` is legal | yes      | ai-hats, `check_points.ai_hats_points()` | `startup_checks.run_startup_checks` (HATS-1581) |
 
 The last row arrived after rev 10 and is recorded here for the same reason the
 others are: `ai-hats` is the second app whose points ai-hats fires and therefore
@@ -538,6 +548,17 @@ catalog anywhere under a home directory that carries a tracker the property of
 that home — its role composing gates onto a backlog it never declared, this same
 defect one directory further out. A backlog no project owns is a legitimate
 state, not a broken one, and is answered with no bindings plus a notice.*
+
+*Amended under the flat library model (ADR-0033 D6, HATS-1979): role and trait
+retire as separate types — hooks (`type: hook`, `kind: workflow`) are collected
+per **composite** into `CompositionPlan`. When HATS-1955 supplied the real
+consumer D7 left the door open for, two of the three prior objections closed:
+join exists across all hook kinds (`ADR-0035 D6`), and project-wide arming of
+multiple composites inside one project is expressed by a `type: override` file
+matching composite tags (`ADR-0034 D3`, `ADR-0035 D3`) rather than a `scope:`
+field on a binding row. What of D7 stays unchanged: the launched composite is
+chosen out-of-band (an agent never reassigns its own composite), and only the
+owning project's composition supplies hooks for its backlog (HATS-1573).*
 
 Implementation consequence — see **D9**, which replaces the obvious-but-wrong
 answer (make `materialize_lifecycle_hooks()` role-aware and add a role-aware
