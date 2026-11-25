@@ -428,23 +428,37 @@ _LIBRARY = _REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_librar
 #: Pre-commit gates holding this repository's publishing discipline — an id
 #: that is a dead link once the library installs elsewhere, the shipped pack's
 #: license/provenance, a pointer into the shipped rule tree.
-_LIBRARY_GATES = ("rule-delivery-gate", "skill-lint-gate", "ticket-id-gate")
+_LIBRARY_GATES = (
+    "pre-commit-rule-delivery.sh",
+    "pre-commit-skill-lint.sh",
+    "pre-commit-ticket-ids.sh",
+)
 
 
-def _composed_skill_names(role: str) -> set[str]:
-    """Skills resolved for `role` against THIS checkout's library."""
+def _composed_plan(role: str):
+    """Composition resolved for `role` against THIS checkout's library."""
     roots = [Root(_LIBRARY / layer, ComponentLayer.BUILT_IN) for layer in LIBRARY_LAYERS]
-    plan = compose(role, roots, layout=ProjectLayout.at(_REPO_ROOT), diagnostics=[])
-    return {s.name.removeprefix("skills::") for s in plan.skills}
+    return compose(role, roots, layout=ProjectLayout.at(_REPO_ROOT), diagnostics=[])
+
+
+def _composed_git_hook_names(role: str) -> tuple[set[str], set[str]]:
+    plan = _composed_plan(role)
+    git_hooks = {
+        h.run.path.name
+        for h in plan.hooks.external
+        if h.app == "git" and h.run is not None
+    }
+    skills = {s.name.removeprefix("skills::") for s in plan.skills}
+    return git_hooks, skills
 
 
 def test_library_gates_present_for_shipped_library_authors():
     for role in ("maintainer", "role-curator"):
-        names = _composed_skill_names(role)
-        missing = set(_LIBRARY_GATES) - names
+        git_hooks, skills = _composed_git_hook_names(role)
+        missing = set(_LIBRARY_GATES) - git_hooks
         assert not missing, f"{role} missing {sorted(missing)}"
         # Positive control: a miss above means "absent", not "compose failed".
-        assert "skill-template" in names, f"{role} pos-control skill-template missing"
+        assert "skill-template" in skills, f"{role} pos-control skill-template missing"
 
 
 def test_library_gates_absent_from_consumer_roles():
@@ -452,12 +466,13 @@ def test_library_gates_absent_from_consumer_roles():
     stays silent or refuses on an invariant that does not hold (an id in prose
     IS a live link into that project's own tracker)."""
     for role in ("behaviorist", "assistant", "architect"):
-        names = _composed_skill_names(role)
-        leaked = set(_LIBRARY_GATES) & names
+        git_hooks, _skills = _composed_git_hook_names(role)
+        leaked = set(_LIBRARY_GATES) & git_hooks
         assert not leaked, f"{role} unexpectedly received {sorted(leaked)}"
     # Positive control on the negative side: behaviorist still carries the
     # craft, so an empty intersection above is a real absence.
-    assert "skill-template" in _composed_skill_names("behaviorist")
+    _, behaviorist_skills = _composed_git_hook_names("behaviorist")
+    assert "skill-template" in behaviorist_skills
 
 
 # ----- a lossy composition may not justify ABSENCE -----

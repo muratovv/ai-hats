@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # HATS-617 — git pre-commit: lint STAGED library SKILL.md files with agnix.
 #
-# Ships with the `skill-lint-gate` skill, attached to the `ai-hats-dev` trait
-# → installed only for the roles that author the SHIPPED library.
+# Standalone git pre-commit hook under ai-hats-dev/hooks/skill-lint-gate/,
+# wired by the `ai-hats-dev` composite → installed only for the roles that
+# author the SHIPPED library.
 #
 # Scope: only STAGED library SKILL.md files (either layout named at the filter)
 # are checked, EXCLUDING the third-party `golang-*` pack (HATS-627 decision — pack drift is handled
@@ -27,8 +28,8 @@
 set -uo pipefail
 
 # HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# shellcheck source=../../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=../../../hooks/bypass_journal.sh
+if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }
@@ -49,9 +50,8 @@ fi
 # derived content this guard protects. Rules: R1 every SKILL.md carries a
 # `license:`; R2 a declared-derived skill (sibling metadata.yaml has `upstream:`)
 # ships its co-located LICENSE.
-# Two spellings: the monorepo package, and the pre-monorepo `library/` the e2e
-# fixtures still use. A consumer's `libraries/` is not this gate's: it ships in
-# ai-hats-dev, the layer addressed to this repository alone.
+# Scope: staged SKILL.md under this repository's shipped library; a consumer's
+# `libraries/` is not this gate's, since it ships in ai-hats-dev alone.
 lic_files=()
 while IFS= read -r _f; do
     [[ -n "$_f" ]] && lic_files+=("$_f")

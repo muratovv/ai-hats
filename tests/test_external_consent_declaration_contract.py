@@ -82,7 +82,9 @@ def test_every_trait_carrying_the_gate_declares_the_removal_question():
         carriers.append(config.stem)
         assert "fs.remove::critical-path" in terms, config
 
-    assert {"trait-agent", "trait-base", "trait-analyst-base"} <= set(carriers)
+    assert {"safety-block"} <= set(carriers)
+    for base in ("trait-base", "trait-analyst-base"):
+        assert "safety-block" in _terms(_LIBRARY / f"core/{base}.yaml"), base
 
 
 def test_a_lifecycle_role_declares_only_external_wrapper_consent():

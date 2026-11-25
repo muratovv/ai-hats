@@ -89,9 +89,10 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
 
     brought = {t["term"]: t["brought_by"] for t in composition["trace"]}
     assert brought["trait-base"] == "hypothesis-intake"
+    assert brought["safety-block"] == "trait-base"
     assert brought["worker"] == "hypothesis-intake + worker"
-    assert brought["skills::safety-guard"] == "trait-base"
-    assert brought["skills::consent-policy"] == "trait-base"
+    assert brought["skills::safety-guard"] == "safety-block"
+    assert brought["skills::consent-policy"] == "safety-block"
     assert record["notes"] == [], "a clean expression over the shipped copy warns about nothing"
 
 

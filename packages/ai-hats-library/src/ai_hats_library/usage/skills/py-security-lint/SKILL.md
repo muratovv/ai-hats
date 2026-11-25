@@ -1,9 +1,7 @@
 ---
 name: py-security-lint
 description: >-
-  PostToolUse hook — reports the project's own ruff security (`S`)
-  findings on every `.py` you Edit/Write, non-blockingly; fail-open, no
-  manual invocation.
+  PostToolUse ruff security (S) hook for Python edits; no manual use.
 ai_hats:
   schema_version: 1
   type: skill

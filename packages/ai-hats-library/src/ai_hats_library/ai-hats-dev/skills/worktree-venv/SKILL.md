@@ -1,8 +1,7 @@
 ---
 name: worktree-venv
 description: >-
-  Provisions a Python venv inside every freshly created worktree —
-  infrastructure only, no agent-side decision logic
+  Worktree creation venv-provisioning hook; infrastructure only.
 ai_hats:
   schema_version: 1
   type: skill

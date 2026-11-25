@@ -2,10 +2,11 @@
 # HATS-700 — git pre-commit: block a commit that introduces a `see rule X`
 # pointer to a rule the agent cannot read.
 #
-# Ships with the `rule-delivery-gate` skill, attached to the `ai-hats-dev`
-# trait → installed only for the roles that author the SHIPPED library.
+# Standalone git pre-commit hook under ai-hats-dev/hooks/rule-delivery-gate/,
+# wired by the `ai-hats-dev` composite → installed only for the roles that
+# author the SHIPPED library.
 #
-# Scope: fires only when a commit stages a library config.yaml — the place a
+# Scope: fires only when a commit stages a library .yaml or prompt.md — the place a
 # dangling pointer is introduced. The check itself scans the whole library root
 # at the checkout (a pointer's existence depends on the rules directory), so it
 # cannot be a per-file diff. Changed-files SCOPE keeps the gate off commits that
@@ -26,8 +27,8 @@
 set -uo pipefail
 
 # HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# shellcheck source=../../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=../../../hooks/bypass_journal.sh
+if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }
@@ -43,9 +44,9 @@ if [[ "${AI_HATS_RULE_DELIVERY_ACK:-}" == "1" ]]; then
 fi
 
 # Staged library yaml or prompt.md. A flat composite is `<layer>/<name>.yaml`
-# with its injection in `<layer>/<name>/prompt.md`; `config.yaml` is the old
-# catalog some fixtures still stage. A consumer's `libraries/` is not this
-# gate's: it ships in ai-hats-dev, the layer addressed to this repository.
+# with its injection in `<layer>/<name>/prompt.md`. A consumer's `libraries/`
+# is not this gate's: it ships in ai-hats-dev, the layer addressed to this
+# repository.
 staged=()
 while IFS= read -r _f; do
     [[ -n "$_f" ]] && staged+=("$_f")

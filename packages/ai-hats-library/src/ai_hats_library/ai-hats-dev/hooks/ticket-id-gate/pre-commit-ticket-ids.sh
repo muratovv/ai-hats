@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # git pre-commit: refuse a tracker id in STAGED library prose.
 #
-# Ships with the `ticket-id-gate` skill, attached to the `ai-hats-dev` trait
-# → installed only for the roles that author the SHIPPED library.
+# Standalone git pre-commit hook under ai-hats-dev/hooks/ticket-id-gate/,
+# wired by the `ai-hats-dev` composite → installed only for the roles that
+# author the SHIPPED library.
 #
 # The prefix is LEARNED from the project's own tracker card ids, never
 # hardcoded: this script is itself shipped library content, so naming one
@@ -18,8 +19,8 @@
 #   never a prefix on an agent's command line (safety-guard refuses it).
 set -uo pipefail
 
-# shellcheck source=../../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=../../../hooks/bypass_journal.sh
+if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }
