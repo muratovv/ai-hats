@@ -41,7 +41,7 @@ def hooked_project(shared_launcher, tmp_path_factory):
 
     project = tmp_path_factory.mktemp("fail-open-proj")
     result = subprocess.run(  # noqa: S603 - launcher path from the session fixture
-        [str(launcher), "self", "init", "-p", "claude", "-r", "assistant", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "claude", "-r", "dev-python", "--no-wizard"],
         cwd=str(project),
         env=env,
         capture_output=True,
@@ -50,7 +50,7 @@ def hooked_project(shared_launcher, tmp_path_factory):
     )
     if result.returncode != 0:
         raise AssertionError(f"self init failed:\n{result.stdout}\n{result.stderr}")
-    return project, env, build_session_settings(project)
+    return project, env, build_session_settings(project, "dev-python")
 
 
 def _run_with_stdin(command: str, project: Path, env: dict, payload: str):
