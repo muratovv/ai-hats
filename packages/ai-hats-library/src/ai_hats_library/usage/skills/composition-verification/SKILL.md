@@ -97,8 +97,7 @@ ai-hats list tokens "<expr>" --approx
 
 It prices the exact `CompositionPlan` that `show-prompt` renders — overrides
 from `~/.ai-hats/library/` and `<project>/libraries/` included. Categories map
-to the flat model (`prompt (body)`, `prompt (PRIORITIES)`, `prompt (RULES)`,
-`prompt (<BLOCK>)`, `skill`). The `Tokens` total sums skill bodies too, and
+to the flat entity kinds (`prompt`, `skill`). The `Tokens` total sums skill bodies too, and
 those are **not** resident: the figure to quote is the `Always-on` footer
 (all prompt blocks plus each skill's name + description). Quote the number this
 run produced.

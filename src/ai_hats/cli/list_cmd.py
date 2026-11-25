@@ -199,7 +199,7 @@ def list_tokens(name: str, approx: bool):
         return
 
     table = Table(title=f"Token costs: {name}", show_footer=True)
-    table.add_column("Component", footer="TOTAL")
+    table.add_column("Component", footer="TOTAL", no_wrap=True)
     table.add_column("Category", style="dim")
     table.add_column("Tokens", justify="right", footer=f"{breakdown.total_tokens:,}")
     table.add_column(
@@ -229,10 +229,8 @@ def list_tokens(name: str, approx: bool):
 
 
 def _display_name(member: str) -> str:
-    """The component behind a plan member's full name: the Category column
-    already says what kind it is."""
-    for suffix in ("::prompt", "::priorities"):
-        member = member.removesuffix(suffix)
+    """Short label for a plan member while keeping priorities distinct from body prompts."""
+    member = member.removesuffix("::prompt")
     for prefix in ("rules::", "skills::"):
         member = member.removeprefix(prefix)
     return member

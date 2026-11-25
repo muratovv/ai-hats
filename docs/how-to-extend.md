@@ -762,7 +762,7 @@ Composition happens fresh at every launch. Inspect what a launch will deliver wi
 
 - `ai-hats list roles` / `list traits` / `list rules` / `list skills` / `list overrides` / `list operations` — catalog of everything visible across roots.
 - `ai-hats list hooks "<expr>"` — runtime and external hooks armed by an expression.
-- `ai-hats list tokens "<expr>" --approx` — per-member always-on vs on-demand token breakdown (`prompt (body)`, `prompt (<BLOCK>)`, `skill`).
+- `ai-hats list tokens "<expr>" --approx` — per-member always-on vs on-demand token breakdown by flat entity kind (`prompt`, `skill`).
 - `ai-hats config status` / `ai-hats config show-prompt --role "<expr>"` / `ai-hats --dry-run` — resolved composition, rendered prompt, and full materialization plan.
 
 ## Cookbook entries

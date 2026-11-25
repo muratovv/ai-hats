@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 @dataclass
 class ComponentCost:
     name: str
-    category: str  # "prompt (body)", "prompt (<BLOCK>)", "skill"
+    category: str  # "prompt", "skill"
     tokens: int  # full-text tokens
     chars: int
     # prompt bodies are inlined in the base prompt (always-on);
@@ -86,10 +86,6 @@ def _skill_always_on_text(skill_name: str, skill_md_text: str) -> str:
 _SKILLS_NS = "skills::"
 
 
-def _prompt_category(block_name: str | None) -> str:
-    return f"prompt ({block_name})" if block_name else "prompt (body)"
-
-
 def analyze_plan(plan: CompositionPlan, *, exact: bool = True) -> CostBreakdown:
     """Price the plan a session would render: every prompt member is always-on,
     every skill keeps its name+description resident and its body on demand.
@@ -99,9 +95,8 @@ def analyze_plan(plan: CompositionPlan, *, exact: bool = True) -> CostBreakdown:
     """
     components: list[tuple[str, str, str, str]] = []
     for block in plan.prompt.blocks:
-        category = _prompt_category(block.name)
         for member in block.members:
-            components.append((category, member.name, member.text, member.text))
+            components.append(("prompt", member.name, member.text, member.text))
     for skill in plan.skills:
         text = skill.document or ""
         bare = skill.name.removeprefix(_SKILLS_NS)
