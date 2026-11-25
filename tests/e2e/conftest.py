@@ -72,6 +72,9 @@ def _scrub_redirect_env(monkeypatch):
     from _helpers.env import ENV_DENYLIST
 
     for key in ENV_DENYLIST:
+        # tests/conftest.py:_isolate_ai_hats_user_home already pinned this to tmp_path; unsetting leaks ~/.ai-hats
+        if key == "AI_HATS_USER_HOME":
+            continue
         monkeypatch.delenv(key, raising=False)
 
 

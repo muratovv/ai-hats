@@ -448,14 +448,35 @@ def test_home_migrates_user_catalogs_alongside_customizations(tmp_path: Path) ->
 
 
 def test_customization_escapes_regex_metacharacters_in_role_name(tmp_path: Path) -> None:
-    """P2 #7: role names containing regex metacharacters like '.' must be escaped in apply."""
+    """Role names with regex metacharacters ('.') or hyphens ('-') must produce valid YAML and exact regex."""
+    import re
+    from ai_hats.processing.parse import parse_yaml
+
     home = tmp_path / "home"
     home.mkdir()
     (home / "customizations.yaml").write_text(
-        "customizations:\n  dev.py:\n    add:\n      traits: [focus]\n"
+        "customizations:\n"
+        "  dev.py:\n"
+        "    add:\n"
+        "      traits: [focus]\n"
+        "  tech-writer:\n"
+        "    add:\n"
+        "      skills: [doc-protocol]\n"
     )
     out = tmp_path / "out"
     res = _run("--home", str(home), "--out", str(out))
     assert res.returncode == 0, res.stderr
-    text = (out / "overrides" / "customize-dev.py.yaml").read_text()
-    assert r'apply: "^dev\.py$"' in text
+
+    dot_entity = parse_yaml(
+        out / "overrides" / "customize-dev.py.yaml", "overrides::customize-dev.py"
+    )
+    assert dot_entity is not None
+    assert re.search(dot_entity.apply, "dev.py")
+    assert not re.search(dot_entity.apply, "devXpy")
+
+    hyphen_entity = parse_yaml(
+        out / "overrides" / "customize-tech-writer.yaml", "overrides::customize-tech-writer"
+    )
+    assert hyphen_entity is not None
+    assert re.search(hyphen_entity.apply, "tech-writer")
+    assert not re.search(hyphen_entity.apply, "tech-writer-2")

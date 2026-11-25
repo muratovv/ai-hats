@@ -217,3 +217,88 @@ def test_cutover_refuses_unexpected_files_inside_old_catalogs(tmp_path: Path) ->
     assert str(extra) in refused.stderr
     assert "unexpected file" in refused.stderr
     assert _snapshot(root) == before
+
+
+def test_cutover_preserves_worktree_on_events_across_yaml_1_1(tmp_path: Path) -> None:
+    """YAML 1.1 parses unquoted ``on:`` as True; emitted hook must quote ``"on"`` for parse_yaml."""
+    from ai_hats.processing.parse import parse_yaml
+
+    root = tmp_path / "lib"
+    skill = root / "skills" / "drain"
+    (skill / "hooks").mkdir(parents=True)
+    (skill / "hooks" / "drain.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (skill / "SKILL.md").write_text(
+        "---\nname: drain\ndescription: d\nai_hats:\n  worktree:\n    wt_out:\n"
+        "      - script: hooks/drain.sh\n        on: [merge, discard, cleanup]\n---\n# Drain\n"
+    )
+
+    res = _run("--root", str(root), "--cutover")
+    assert res.returncode == 0, res.stderr
+    hook_path = root / "hooks" / "drain" / "drain.yaml"
+    assert '"on": [merge, discard, cleanup]' in hook_path.read_text()
+    parsed = parse_yaml(hook_path, "hooks::drain::drain")
+    assert parsed is not None
+    assert parsed.on == ("merge", "discard", "cleanup")
+
+
+def test_cutover_disambiguates_multi_binding_runtime_hooks(tmp_path: Path) -> None:
+    """One script bound to multiple (event, matcher) rows emits distinct hook files and composite terms."""
+    from ai_hats.processing.parse import parse_yaml
+
+    root = tmp_path / "lib"
+    (root / "traits" / "guard").mkdir(parents=True)
+    (root / "traits" / "guard" / "config.yaml").write_text(
+        "name: guard\ninjection: GUARD\ncomposition:\n  skills: [board-guard]\n"
+    )
+    skill = root / "skills" / "board-guard"
+    (skill / "hooks").mkdir(parents=True)
+    (skill / "hooks" / "board_guard.py").write_text("print('ok')\n")
+    (skill / "SKILL.md").write_text(
+        "---\nname: board-guard\ndescription: d\nai_hats:\n  runtime_hooks:\n"
+        "    PreToolUse:\n"
+        "      - matcher: Edit|Write\n        script: hooks/board_guard.py\n"
+        "      - matcher: Bash\n        script: hooks/board_guard.py\n"
+        "    PostToolUse:\n"
+        "      - matcher: Bash\n        script: hooks/board_guard.py\n"
+        "---\n# Guard\n"
+    )
+
+    res = _run("--root", str(root), "--cutover")
+    assert res.returncode == 0, res.stderr
+    hook_files = sorted((root / "hooks" / "board-guard").glob("*.yaml"))
+    assert len(hook_files) == 3
+    parsed_pairs = set()
+    for hf in hook_files:
+        entity = parse_yaml(hf, f"hooks::board-guard::{hf.stem}")
+        assert entity is not None
+        parsed_pairs.add((entity.at, entity.matcher))
+    assert parsed_pairs == {
+        ("PreToolUse", "Edit|Write"),
+        ("PreToolUse", "Bash"),
+        ("PostToolUse", "Bash"),
+    }
+    trait_yaml = (root / "guard.yaml").read_text()
+    for hf in hook_files:
+        assert hf.stem in trait_yaml
+
+
+def test_cutover_ignores_empty_legacy_hooks_and_mcp_but_refuses_non_empty(tmp_path: Path) -> None:
+    """Empty legacy composition.hooks/mcp keys from schema v2 cut over cleanly; non-empty still refuses."""
+    ok_root = tmp_path / "ok"
+    (ok_root / "roles" / "critic").mkdir(parents=True)
+    (ok_root / "roles" / "critic" / "config.yaml").write_text(
+        "name: critic\ninjection: CRITIC\ncomposition:\n  traits: [trait-base]\n"
+        "  hooks:\n    session_start: []\n    session_end: []\n  mcp: []\n"
+    )
+    res = _run("--root", str(ok_root), "--cutover")
+    assert res.returncode == 0, res.stderr
+    assert (ok_root / "critic.yaml").is_file()
+
+    bad_root = tmp_path / "bad"
+    (bad_root / "roles" / "critic").mkdir(parents=True)
+    (bad_root / "roles" / "critic" / "config.yaml").write_text(
+        "name: critic\ninjection: CRITIC\ncomposition:\n  traits: [trait-base]\n  mcp: [postgres]\n"
+    )
+    refused = _run("--root", str(bad_root), "--cutover")
+    assert refused.returncode == 1
+    assert "unknown composition key" in refused.stderr
