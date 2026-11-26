@@ -435,14 +435,18 @@ _LIBRARY_GATES = (
 )
 
 
-def _composed_plan(role: str):
-    """Composition resolved for `role` against THIS checkout's library."""
+def _composed_plan(role: str, *, include_repo_libraries: bool = False):
+    """Composition resolved for `role` against shipped layers and optionally repo-local libraries/."""
     roots = [Root(_LIBRARY / layer, ComponentLayer.BUILT_IN) for layer in LIBRARY_LAYERS]
+    if include_repo_libraries:
+        roots.append(Root(_REPO_ROOT / "libraries", ComponentLayer.PROJECT))
     return compose(role, roots, layout=ProjectLayout.at(_REPO_ROOT), diagnostics=[])
 
 
-def _composed_git_hook_names(role: str) -> tuple[set[str], set[str]]:
-    plan = _composed_plan(role)
+def _composed_git_hook_names(
+    role: str, *, include_repo_libraries: bool = False
+) -> tuple[set[str], set[str]]:
+    plan = _composed_plan(role, include_repo_libraries=include_repo_libraries)
     git_hooks = {
         h.run.path.name for h in plan.hooks.external if h.app == "git" and h.run is not None
     }
@@ -451,8 +455,8 @@ def _composed_git_hook_names(role: str) -> tuple[set[str], set[str]]:
 
 
 def test_library_gates_present_for_shipped_library_authors():
-    for role in ("maintainer",):
-        git_hooks, skills = _composed_git_hook_names(role)
+    for role in ("maintainer", "behaviorist"):
+        git_hooks, skills = _composed_git_hook_names(role, include_repo_libraries=True)
         missing = set(_LIBRARY_GATES) - git_hooks
         assert not missing, f"{role} missing {sorted(missing)}"
         # Positive control: a miss above means "absent", not "compose failed".
@@ -464,12 +468,12 @@ def test_library_gates_absent_from_consumer_roles():
     stays silent or refuses on an invariant that does not hold (an id in prose
     IS a live link into that project's own tracker)."""
     for role in ("behaviorist", "assistant", "architect"):
-        git_hooks, _skills = _composed_git_hook_names(role)
+        git_hooks, _skills = _composed_git_hook_names(role, include_repo_libraries=False)
         leaked = set(_LIBRARY_GATES) & git_hooks
         assert not leaked, f"{role} unexpectedly received {sorted(leaked)}"
     # Positive control on the negative side: behaviorist still carries the
     # craft, so an empty intersection above is a real absence.
-    _, behaviorist_skills = _composed_git_hook_names("behaviorist")
+    _, behaviorist_skills = _composed_git_hook_names("behaviorist", include_repo_libraries=False)
     assert "skill-template" in behaviorist_skills
 
 
