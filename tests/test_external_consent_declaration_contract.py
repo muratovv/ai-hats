@@ -86,8 +86,7 @@ def test_every_trait_carrying_the_gate_declares_the_removal_question():
         assert "fs.remove::critical-path" in terms, config
 
     assert {"safety-block"} <= set(carriers)
-    for base in ("trait-base", "trait-analyst-base"):
-        assert "safety-block" in _terms(_LIBRARY / f"core/{base}.yaml"), base
+    assert "safety-block" in _terms(_LIBRARY / "core/trait-base.yaml")
 
 
 def test_a_lifecycle_role_declares_only_external_wrapper_consent():
@@ -114,7 +113,7 @@ def _workflow_gates(carrier: Path) -> list[dict]:
 
 
 def test_the_carried_gate_does_not_own_consent():
-    gates = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-dev.yaml")
+    gates = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-quality-gate.yaml")
 
     assert gates, "the carrier trait binds no gate at all"
     for gate in gates:
@@ -139,7 +138,7 @@ def test_the_shipped_question_rides_every_road_into_done():
     assert entering["at"] == "plan->execute"
     assert closing["at"] == "->done"
 
-    rows = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-dev.yaml")
+    rows = _workflow_gates(_LIBRARY / "ai-hats-dev/ai-hats-quality-gate.yaml")
     done_rows = [row for row in rows if str(row.get("run") or "").endswith("done-gate.sh")]
     assert len(done_rows) == 1, f"exactly one ->done gate, found: {[r.get('run') for r in rows]}"
     assert done_rows[0]["at"] == "->done"

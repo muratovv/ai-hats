@@ -7,7 +7,7 @@ heading: dev_rule_tool_call_hygiene
 
 # Tool-Call Hygiene
 
-Use the **narrowest tool this session offers**; Bash only for `git`, builds, pipes, or shell state. Common spellings: `bat`, `fd`, `eza -R`, `git grep`, `sed -n`.
+Use the **narrowest tool this session offers**; drop to Bash only when no dedicated tool expresses the operation (`git`, builds, pipes, or shell state).
 
 - Search → **Grep**/**Glob** · Read → **Read** · Edit → **Edit**/**Write**
 - **Absent tool:** When a listed tool is absent from the session, the shell binary IS the right call — and batching binds harder.

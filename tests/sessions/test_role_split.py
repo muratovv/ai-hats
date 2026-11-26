@@ -163,12 +163,9 @@ def test_maintainer_injection_has_role_header() -> None:
 @pytest.mark.parametrize(
     "needle",
     [
-        # CONTRIBUTING-derived policies
-        "Conventional Commits",
-        "What NOT to commit",
-        "Branches and commits",
-        # Canonical CLI
-        "ai-hats self update",
+        # Delegated commit/ops pointers
+        "git-mastery",
+        "ai-hats-ops",
         "Glossary-first",
         # Architectural defaults (design preferences)
         "Strict typed contracts",
@@ -237,7 +234,7 @@ def test_repo_discipline_is_not_duplicated() -> None:
     specialties = _load(
         "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
     ).injection
-    for heading in ("### Branches and commits", "### Architectural defaults"):
+    for heading in ("### Branches, commits & repo ops", "### Architectural defaults"):
         assert heading in shared and heading not in specialties, heading
     assert "### E2E gate" not in shared and "### E2E gate" not in specialties
     assert "### Release flow" in specialties and "### Release flow" not in shared
@@ -276,7 +273,21 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
         ).terms
         if t.sign > 0
     }
-    assert {"review-gate-review", "done-gate-done", "merge-gate-pre-merge"} <= dev_terms
+    assert "ai-hats-quality-gate" in dev_terms
+
+    gate_terms = {
+        t.name
+        for t in parse_expr(
+            str(
+                yaml.safe_load((LIBRARY / "ai-hats-dev/ai-hats-quality-gate.yaml").read_text()).get(
+                    "expr"
+                )
+                or ""
+            )
+        ).terms
+        if t.sign > 0
+    }
+    assert {"review-gate-review", "done-gate-done", "merge-gate-pre-merge"} <= gate_terms
 
     hook_dir = LIBRARY / "ai-hats-dev/hooks/quality-gate"
     rows = []
@@ -299,6 +310,9 @@ def test_ai_hats_dev_attaches_doc_protocol() -> None:
 def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     """HATS-1834: the rule was absorbed by the skill that enforces it."""
     trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
+    gate_carrier = _load(
+        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
+    )
     assert "dev_rule_e2e_gate" not in trait.composition.rules
     assert not (LIBRARY / "core/rules/dev_rule_e2e_gate").exists()
 
@@ -306,7 +320,8 @@ def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     assert "tests/e2e/" in gate and "@pytest.mark.integration" in gate
     # The always-on notice is the skill description. The injection no longer repeats it.
     assert "When a change owes an e2e test" in gate
-    assert "quality-gate" in trait.composition.skills
+    assert "quality-gate" in gate_carrier.composition.skills
+    assert "ai-hats-quality-gate" in trait.composition.traits
     assert "### E2E gate" not in trait.injection
 
 

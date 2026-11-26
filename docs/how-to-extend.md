@@ -6,7 +6,7 @@ Add your own roles, traits, rules, skills, and pipelines to ai-hats — without 
 
 When you install ai-hats, three layers ship as built-in content:
 
-- **`core/`** — engine fundament. System roles (`initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent`), base traits (`trait-base`, `trait-agent`, `trait-analyst-base`, `base-judge`, `base-auditor`, `trait-reflect-mode`), global rules, foundational skills (`hatrack`, `git-mastery`, `context-*`, `review-*`, etc.), and all reflect-pipeline YAML. Without these, `ai-hats init` / `ai-hats self init` / reflect pipelines do not work.
+- **`core/`** — engine fundament. System roles (`initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent`), base traits (`trait-base`, `trait-agent`, `base-judge`, `base-auditor`, `trait-reflect-mode`), global rules, foundational skills (`hatrack`, `git-mastery`, `context-*`, `review-*`, etc.), and all reflect-pipeline YAML. Without these, `ai-hats init` / `ai-hats self init` / reflect pipelines do not work.
 - **`usage/`** — curated content catalog. Opinionated roles (`assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`), domain traits (`trait-se-mindset`, `dev::python`, `dev::web`, `dev::shell`, `dev::go-*`, `env::proxmox`, …), and the optional skills (golang, terraform, ansible, observability, system-design, component authoring, …).
 - **`ai-hats-dev/`** — the layer the ai-hats repository wears to develop *itself*: the `maintainer` role, its traits, and the gates wired to this repo's CI. Nothing here is meant for a consuming project; it ships today only because it has not yet been unbundled.
 

@@ -2,5 +2,5 @@ schema_version: 1
 type: composite
 expr: >-
   assistant::prompt + assistant::priorities + trait-base + trait-agent
-  + trait-se-mindset + trait-researcher-mindset
+  + trait-se-mindset + trait-researcher-mindset + ai-hats-ops
 tags: [role, hitl]

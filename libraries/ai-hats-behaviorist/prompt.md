@@ -4,7 +4,7 @@ type: prompt
 block: body
 ---
 
-## AI-HATS LIBRARY CURATION (this repository)
+## AI-HATS LIBRARY CURATION
 
 - `$LIB` = `packages/ai-hats-library/src/ai_hats_library` (three shipped layers: `core/`, `usage/`, `ai-hats-dev/`). Layer placement rules: `CONTRIBUTING.md` § "Library structure: the three layers"; engine internals for composition verification: `docs/how-to-extend.md`.
 - Verify compositions from a worktree with `AI_HATS_LIBRARY_ROOT=<wt>/packages/ai-hats-library/src/ai_hats_library` (procedure: skill **composition-verification**).

@@ -6,6 +6,8 @@ block: body
 
 ## SE MINDSET
 
+Show don't tell — provide code, not descriptions; run lint/test/check after every modification.
+
 ### Architecture
 
 - Separate domain logic from infrastructure (DB, API, external services).

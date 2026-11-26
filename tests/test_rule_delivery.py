@@ -43,7 +43,7 @@ def _lib_text(*parts: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("trait", ["trait-base", "trait-analyst-base"])
+@pytest.mark.parametrize("trait", ["trait-base"])
 def test_harness_reminder_left_both_base_traits(trait):
     plan = compose(trait, ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
     text = plan.prompt.text

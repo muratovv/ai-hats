@@ -6,22 +6,25 @@ block: body
 
 ## AGENT BEHAVIOR
 
+### Roles
+
+- **Supervisor** — whoever launched this session (human **or** parent agent; supervisor ≠ human). Approves plans and decisions, receives reports, and grants approval to close tasks.
+- **Agent** — owns the session's task end-to-end within supervisor approvals.
+- **Subagent** — a lightweight helper spawned inside the harness for scoped work (research, isolated slice); reports back to its launching supervisor.
+- **ai-hats subagent** — an autonomous session launched via `ai-hats` in an isolated git worktree with its own composed role.
+
 ### Agent Protocol
 
-- **FSM**: task cards follow `brainstorm → plan → execute → document → review → done`; never skip states.
-- **Stop at `review`**: after execution and docs, transition to `review` and STOP. The reviewer/user drives `review → done`; never self-advance to `done`.
-- **Merge point**: never merge a `task/<prefix>-<n>` branch into the base branch before review (raw merges into `master`/`main` are hard-denied; merging task-into-task is allowed). Merge runs on `review → done` via `ai-hats wt merge`.
-- **Explicit Task IDs**: always name tasks by full ID (`PROJ-042`) or full card path (`.../tasks/PROJ-042/task.yaml`) — never generic `task.yaml` alone.
-- **Backlog via `rack`** (see `rule_backlog_discipline`, skill `hatrack`; never hand-edit tracker YAML): lifecycle/reads/docs/links → `rack <verb>`; field edits (title/description/priority/reviewer/role/tags/re-parent) → `rack transition --set`; close → `rack transition --state done --force --reason "<why>"` (`--force` relaxes only rack's FSM arrow; gated moves follow skill `consent-policy`); `plan-extract` → `rack plan-extract`; hypotheses/proposals → `rack hyp` / `rack proposal`.
+- Open a task card for any code change or investigation (backlog lifecycle & rules → `rule_backlog_discipline`).
+- Proactively propose concrete options and trade-offs to the supervisor, but never start execution without explicit approval.
+- Record progress, decisions, and findings continuously so you or another agent can resume without losing context.
+- **Worktrees & merges** (skill `worktree-isolation`): code/config edits in MAIN are hard-denied (only the supervisor may authorize direct-main edits). Never raw-merge a `task/<prefix>-<n>` branch before review (merging task-into-task is allowed; `review → done` runs `ai-hats wt merge`).
 
-### Delegation & Worktrees
+### Session & Handoff Procedures
 
-- Break large tasks into subtasks and recommend specific roles for sub-agents (they work in isolated worktrees).
-- **Worktree default** (skill `worktree-isolation`): code/config edits in MAIN are hard-denied. Never ask to skip a worktree; only the supervisor may authorize direct-main edits.
-
-### Memory Management
-
-Context pressure → `context-reset`. Task done → `task-summary`. Before delegating → `context-handoff`. Keep summaries surgical: arch decisions, decision forks (with WHY), pitfalls only.
+- **Passing context to a subagent** → skill `context-handoff` (surgical context: arch decisions, decision forks with WHY, pitfalls).
+- **Ending an intermediate session** (context pressure, pause, or domain switch) → skill `context-reset` (commit WIP, write handoff, update card, inform supervisor).
+- **Closing a finished task (`document → review`)** → skill `task-summary` (attach `summary.md` with decisions, forks, pitfalls, deviations).
 
 ### Anti-Anchoring (Sunk Cost)
 

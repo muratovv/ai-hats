@@ -231,7 +231,7 @@ The shipped library is split into three layers inside the installed `ai_hats_lib
 ```
 ai_hats_library/
   core/                              # engine fundament — required at runtime
-    <name>.yaml + <name>/prompt.md   # composites: initial-wizard, session-reviewer, judge-auditor, judge, role-judge, hypothesis-intake, test-agent, trait-base, trait-agent, trait-analyst-base, base-judge, base-auditor, ...
+    <name>.yaml + <name>/prompt.md   # composites: initial-wizard, session-reviewer, judge-auditor, judge, role-judge, hypothesis-intake, test-agent, trait-base, trait-agent, base-judge, base-auditor, ...
     rules/<name>.md                  # RULES prompts: global_rule_*, rule_backlog_discipline, dev_rule_comment_discipline, dev_rule_tool_call_hygiene
     hooks/<skill>/<name>.yaml        # runtime, git, workflow, worktree, and consent hook entities
     operations/<name>.yaml           # consent-guarded operations: rack.transition, wt.merge, wt.discard, fs.remove

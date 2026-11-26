@@ -1,3 +1,0 @@
-schema_version: 1
-type: composite
-expr: trait-analyst-base::prompt + safety-block

@@ -264,7 +264,7 @@ Task: rewrite `review-session` skill to add a new output field.
 ### ✓ Good (refactor exemption)
 
 Task: dedup identical injection text between `trait-base` and
-`trait-analyst-base`. Plan-stage: prior = post = same observable
+`base-judge`. Plan-stage: prior = post = same observable
 behavior. Record "no behavior change — pure refactor: shared injection
 text deduplicated, semantics unchanged". No HYP filed — now or later.
 

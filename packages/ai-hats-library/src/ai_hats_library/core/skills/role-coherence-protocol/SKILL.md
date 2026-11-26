@@ -2,10 +2,7 @@
 name: role-coherence-protocol
 description: >-
   Audit a composed role against the user's project context for
-  contradictions and interference, producing free-form findings with
-  proposed fixes. Use when launched as a role-auditing role (role-judge,
-  or sibling) whose first user message contains the target
-  role's composed text plus the project context to audit against it.
+  contradictions and interference, producing findings with proposed fixes.
 license: MIT
 ai_hats:
   schema_version: 1
@@ -158,7 +155,7 @@ Report template (used by both branches):
 ```
 
 Empty findings are valid — write `(none)` under `## Findings` and
-explain why in `## Notes` (e.g. "role contains only `trait-analyst-base`,
+explain why in `## Notes` (e.g. "role contains only `trait-base`,
 nothing to conflict with").
 
 **Branch A — `base-auditor` (batch, no pipeline interaction):**

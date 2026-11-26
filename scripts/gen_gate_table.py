@@ -29,9 +29,11 @@ CHECK = "gate-table"
 DOC_RELPATH = "docs/adr/0023-quality-gate.md"
 GATES_SH = "scripts/gates.sh"
 #: The gates' carrier, not a role that composes it: the rows live in
-#: `ai-hats-dev` so roles editing this repo share one copy, and reading a role
+#: `ai-hats-quality-gate` so roles editing this repo share one copy, and reading a role
 #: here would render an empty table the day a role stops declaring its own.
-CARRIER_RELPATH = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml"
+CARRIER_RELPATH = (
+    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
+)
 SKILL_RELPATH = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
 
 STAGES_MARK = "gate-table:stages"

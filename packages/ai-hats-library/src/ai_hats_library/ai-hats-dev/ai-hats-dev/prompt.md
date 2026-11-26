@@ -8,18 +8,10 @@ block: body
 
 Repo-specific rules beyond the generic agent baseline for every role editing this checkout.
 
-### Branches and commits
+### Branches, commits & repo ops
 
-- Branches: `task/hats-NNN` (tracked), `fix/<slug>` / `feat/<slug>` (ad-hoc), `docs/<slug>` (docs-only).
-- Conventional Commits `<type>(<scope>): <subject>` (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`); one logical change per commit. **No `Co-Authored-By` trailers.**
-
-### Canonical CLI
-
-- Update consuming projects with `ai-hats self update` (not raw `pip install --force-reinstall`), then `ai-hats self init` if composition changed. For isolated venvs (no `bin/ai-hats` script): `~/<project>/.venv/bin/python -m ai_hats self update`.
-
-### What NOT to commit
-
-Never commit real Claude/Gemini JSONL recordings, `/cost` or quota dumps, username-bearing absolute paths (`/Users/<name>/...`, `/home/<name>/...`), personal `ai-hats.yaml` exports, or binary fixtures > ~5 KB under `tests/fixtures/` (secrets are gated by `pre-commit-privacy`).
+- Tracked branches: `task/hats-NNN`; commit conventions, privacy rules, and what not to commit → skill **git-mastery**.
+- Initializing/updating consuming ai-hats repositories and roles → skill **ai-hats-ops**.
 
 ### Documentation discipline (`doc-protocol`)
 

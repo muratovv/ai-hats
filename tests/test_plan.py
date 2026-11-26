@@ -148,7 +148,7 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
     _layout, plan = _flat_plan(tmp_path)
     done = _by_script(plan, "done-gate.sh")
     assert (done.app, done.object, done.at) == ("rack", "tasks", "->done")
-    assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-dev")
+    assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-quality-gate")
     skill, inside = home_of(done.run, plan.skills)
     assert skill.name == "skills::quality-gate" and str(inside) == "hooks/done-gate.sh"
     merge = _by_script(plan, "merge-gate.sh")
@@ -156,10 +156,10 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
     assert merge.on_error is OnError.REFUSE
     push = _by_script(plan, "pre-push-e2e-master.sh")
     assert (push.app, push.object, push.at) == ("git", None, "pre-push")
-    assert (push.on_error, push.declared_by) == (None, "ai-hats-dev")
+    assert (push.on_error, push.declared_by) == (None, "ai-hats-quality-gate")
     create = _by_script(plan, "provision-venv.sh")
     assert (create.app, create.object, create.at) == ("wt", None, "create")
-    assert create.declared_by == "ai-hats-dev"
+    assert create.declared_by == "ai-hats-quality-gate"
     consent = next(
         hook
         for hook in plan.hooks.external
@@ -173,7 +173,7 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
 def test_trace_attributes_each_term_to_its_bringer(tmp_path: Path):
     _layout, plan = _flat_plan(tmp_path)
     assert TraceEntry("rules::rule_backlog_discipline", "trait-agent", None) in plan.trace
-    assert TraceEntry("skills::quality-gate", "ai-hats-dev", None) in plan.trace
+    assert TraceEntry("skills::quality-gate", "ai-hats-quality-gate", None) in plan.trace
 
 
 def _optional(annotation: str) -> bool:

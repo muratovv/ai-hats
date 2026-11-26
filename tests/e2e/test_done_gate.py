@@ -35,11 +35,11 @@ SKILL_SRC = (
 MAINTAINER_ROLE = (
     REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
 )
-#: The TRAIT that carries the shipped binding (`ai-hats-dev`). The rows live
+#: The TRAIT that carries the shipped binding (`ai-hats-quality-gate`). The rows live
 #: on the shared trait so roles editing this repo share one copy; reading a role
 #: here would assert an empty block and pass for the wrong reason.
 GATES_TRAIT = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
 )
 
 TASKS_SUB = Path(".agent") / "ai-hats" / "tracker" / "backlog" / "tasks"
