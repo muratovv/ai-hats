@@ -148,8 +148,8 @@ def test_codex_exit_cleans_session_home_and_preserves_shared_state(
     ProjectConfig(
         provider="codex",
         library_paths=[str(LIBRARY_DIR)],
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     Assembler(project, library_paths=[LIBRARY_DIR]).init()
 
@@ -180,7 +180,7 @@ def test_codex_exit_cleans_session_home_and_preserves_shared_state(
     )
 
     launched = subprocess.run(
-        [str(ai_hats_shim), "-p", "codex", "-r", "maintainer"],
+        [str(ai_hats_shim), "-p", "codex", "-r", "dev-python"],
         cwd=project,
         env=env,
         capture_output=True,
@@ -236,8 +236,8 @@ def test_two_full_codex_sessions_overlap_without_sharing_or_leaking_state(
     ProjectConfig(
         provider="codex",
         library_paths=[str(LIBRARY_DIR)],
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     Assembler(project, library_paths=[LIBRARY_DIR]).init()
 
@@ -269,7 +269,7 @@ def test_two_full_codex_sessions_overlap_without_sharing_or_leaking_state(
     )
     processes = [
         subprocess.Popen(
-            [str(ai_hats_shim), "-p", "codex", "-r", "maintainer"],
+            [str(ai_hats_shim), "-p", "codex", "-r", "dev-python"],
             cwd=project,
             env={**base_env, "AI_HATS_CODEX_CAPTURE": str(capture)},
             stdout=subprocess.PIPE,

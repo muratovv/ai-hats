@@ -28,7 +28,7 @@ LIB_USAGE = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_librar
 
 
 @pytest.fixture
-def project_with_maintainer(tmp_path: Path, monkeypatch) -> Path:
+def project_with_dev_python(tmp_path: Path, monkeypatch) -> Path:
     """Tmp project pointing at this repo's library layers (core + usage)
     so the real composition is exercised.
     """
@@ -38,12 +38,12 @@ def project_with_maintainer(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIB_CORE), str(LIB_USAGE)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIB_CORE, LIB_USAGE])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(project)
     # bootstrap_or_die does a self-update probe — stub for offline / CI.
     import ai_hats._bootstrap as boot
@@ -52,7 +52,7 @@ def project_with_maintainer(tmp_path: Path, monkeypatch) -> Path:
     return project
 
 
-def test_show_prompt_text_mode_active_role(project_with_maintainer):
+def test_show_prompt_text_mode_active_role(project_with_dev_python):
     """``ai-hats config show-prompt`` with no flags prints the active
     role's full system prompt, containing trait + role injection bodies
     (HATS-452 regression marker)."""
@@ -67,34 +67,33 @@ def test_show_prompt_text_mode_active_role(project_with_maintainer):
     # native --plugin-dir registry, not the system prompt).
     assert "## AVAILABLE SKILLS" not in out
     # Injection bodies between PRIORITIES and RULES (the HATS-452 fix).
-    # Glossary-first lives only in the ai-hats-dev injection.
-    assert "Glossary-first" in out, "ai-hats-dev trait injection missing"
+    assert "## PYTHON DEVELOPMENT" in out, "dev::python trait injection missing"
     assert "Agent Protocol" in out, "trait-agent injection missing"
-    assert "primary development assistant for the" in out, "role maintainer's own injection missing"
+    assert "PYTHON DEVELOPMENT ASSISTANT" in out, "role dev-python's own injection missing"
     # Body opens where its first member appears, ahead of PRIORITIES (ADR-0035 D5).
     pri = out.find("## PRIORITIES")
     rules = out.find("## RULES")
-    dev = out.find("Glossary-first")
-    assert 0 <= dev < pri < rules
+    body_start = out.find("PYTHON DEVELOPMENT ASSISTANT")
+    assert 0 <= body_start < pri < rules
 
 
-def test_show_prompt_explicit_role(project_with_maintainer):
+def test_show_prompt_explicit_role(project_with_dev_python):
     """``--role`` switches composition without touching active_role."""
     res = CliRunner().invoke(main, ["config", "show-prompt", "--role", "assistant"])
     assert res.exit_code == 0, f"exit={res.exit_code}, output:\n{res.output}"
     out = res.output
-    # Assistant does not compose ai-hats-dev, but DOES carry trait-agent.
+    # Assistant does not compose dev::python, but DOES carry trait-agent.
     assert "Agent Protocol" in out
-    assert "Glossary-first" not in out, "assistant should not carry maintainer-specific markers"
+    assert "## PYTHON DEVELOPMENT" not in out, "assistant should not carry dev::python markers"
 
 
-def test_show_prompt_stats_mode_emits_json(project_with_maintainer):
+def test_show_prompt_stats_mode_emits_json(project_with_dev_python):
     """``--stats`` emits JSON with composition counts; first key in the
     object is ``role`` (alphabetic insertion-order from MaterializeSystemPrompt)."""
     res = CliRunner().invoke(main, ["config", "show-prompt", "--stats"])
     assert res.exit_code == 0, f"exit={res.exit_code}, output:\n{res.output}"
     payload = json.loads(res.output)
-    assert payload["role"] == "maintainer"
+    assert payload["role"] == "dev-python"
     assert payload["provider"] == "claude"
     assert payload["prompt_chars"] > 1000
     assert payload["skill_count"] >= 1

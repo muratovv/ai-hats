@@ -227,30 +227,33 @@ def _shipped_hook_env_literals() -> dict[str, list[str]]:
     """
     found: dict[str, set[str]] = {}
     seen: set[Path] = set()
-    for path in sorted(SHIPPED_HOOK_ROOT.rglob("*")):
-        parents = set(path.relative_to(SHIPPED_HOOK_ROOT).parts[:-1])
-        if not path.is_file() or not (SHIPPED_HOOK_DIRS & parents):
+    for hook_root in (SHIPPED_HOOK_ROOT, REPO_ROOT / "libraries"):
+        if not hook_root.is_dir():
             continue
-        real = path.resolve()
-        if real in seen:
-            continue
-        seen.add(real)
-        try:
-            text = real.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        rel = real.relative_to(REPO_ROOT)
-        hits: list[tuple[str, int]] = []
-        if real.suffix == ".py":
-            for node in ast.walk(ast.parse(text)):
-                if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                    if _ENV_NAME.fullmatch(node.value):
-                        hits.append((node.value, node.lineno))
-        else:
-            for lineno, line in enumerate(text.splitlines(), 1):
-                hits.extend((name, lineno) for name in _ENV_NAME.findall(line))
-        for name, lineno in hits:
-            found.setdefault(name, set()).add(f"{rel}:{lineno}")
+        for path in sorted(hook_root.rglob("*")):
+            parents = set(path.relative_to(hook_root).parts[:-1])
+            if not path.is_file() or not (SHIPPED_HOOK_DIRS & parents):
+                continue
+            real = path.resolve()
+            if real in seen:
+                continue
+            seen.add(real)
+            try:
+                text = real.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            rel = real.relative_to(REPO_ROOT)
+            hits: list[tuple[str, int]] = []
+            if real.suffix == ".py":
+                for node in ast.walk(ast.parse(text)):
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                        if _ENV_NAME.fullmatch(node.value):
+                            hits.append((node.value, node.lineno))
+            else:
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    hits.extend((name, lineno) for name in _ENV_NAME.findall(line))
+            for name, lineno in hits:
+                found.setdefault(name, set()).add(f"{rel}:{lineno}")
     return {name: sorted(sites) for name, sites in found.items()}
 
 
@@ -514,7 +517,12 @@ def _production_bypass_literals() -> set:
     """Every withheld-shaped ``AI_HATS_*`` an executable under src/scripts/packages reads."""
     # HATS-1826 folded packages/surfaces/*/src into src/ai_hats/surfaces, which the
     # first root already walks — so no second, deeper glob is needed any more.
-    roots = [REPO_ROOT / "src", REPO_ROOT / "scripts", *sorted(REPO_ROOT.glob("packages/*/src"))]
+    roots = [
+        REPO_ROOT / "src",
+        REPO_ROOT / "scripts",
+        REPO_ROOT / "libraries",
+        *sorted(REPO_ROOT.glob("packages/*/src")),
+    ]
     # The module that DECLARES the roster is not a reader of it; scanning it would
     # make this test agree with itself.
     declaring = REPO_ROOT / "src" / "ai_hats" / "constants.py"

@@ -69,7 +69,7 @@ def maintainer(tmp_path: Path, monkeypatch):
     project = tmp_path / "proj"
     project.mkdir()
     asm = Assembler(project)
-    composition = build_preview_payload(project, role="maintainer").plan
+    composition = build_preview_payload(project, role="dev-python").plan
     assert composition is not None
     return asm, composition
 
@@ -107,7 +107,7 @@ def test_agy_plans_a_consent_role_in_hitl_and_automate(maintainer, tmp_path: Pat
     from ai_hats.consent_wrapper import main as wrapper_main
 
     asm, _reference = maintainer
-    composition = build_preview_payload(asm.project_dir, role="maintainer").plan
+    composition = build_preview_payload(asm.project_dir, role="dev-python").plan
     assert composition is not None
     root = tmp_path / "sessions" / "s1"
     surface = get_surface("agy")
@@ -167,7 +167,7 @@ def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
             return False
 
     asm, _reference = maintainer
-    composition = build_preview_payload(asm.project_dir, role="maintainer").plan
+    composition = build_preview_payload(asm.project_dir, role="dev-python").plan
     assert composition is not None
     assert get_surface("agy").supports_session_command_wrappers()
     root = tmp_path / "sessions" / "s1"

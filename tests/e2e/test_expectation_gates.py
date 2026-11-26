@@ -99,7 +99,7 @@ def test_a_destructive_command_is_still_denied(hooked_project):
 def test_a_new_silent_except_is_denied(hooked_project):
     """HATS-2100 — maintainer's python gate refuses an edit that grows the inert set."""
     project, env = hooked_project
-    settings = _settings(project, "maintainer")
+    settings = _settings(project, "dev-python")
     target = project / "src" / "mod.py"
     verdict = run_tool_chain(
         project,
@@ -115,7 +115,7 @@ def test_a_new_silent_except_is_denied(hooked_project):
 
 def test_a_clean_module_passes(hooked_project):
     project, env = hooked_project
-    settings = _settings(project, "maintainer")
+    settings = _settings(project, "dev-python")
     target = project / "src" / "clean.py"
     verdict = run_tool_chain(
         project,
@@ -130,7 +130,7 @@ def test_a_clean_module_passes(hooked_project):
 def test_an_edit_that_misses_an_existing_handler_passes(hooked_project):
     """The file already swallows. Changing another function must not be refused."""
     project, env = hooked_project
-    settings = _settings(project, "maintainer")
+    settings = _settings(project, "dev-python")
     target = project / "src" / "already.py"
     target.write_text(_ALREADY)
     verdict = run_tool_chain(

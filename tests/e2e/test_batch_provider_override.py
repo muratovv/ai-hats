@@ -25,15 +25,15 @@ _BOGUS = "definitely-not-a-real-provider"
     "argv",
     [
         pytest.param(
-            ("execute", "-r", "maintainer", "--batch", "-p", _BOGUS),
+            ("execute", "-r", "dev-python", "--batch", "-p", _BOGUS),
             id="execute--batch",
         ),
         pytest.param(
-            ("agent", "maintainer", "--task", "ping", "-p", _BOGUS),
+            ("agent", "dev-python", "--task", "ping", "-p", _BOGUS),
             id="agent",
         ),
         pytest.param(
-            ("agent", "maintainer", "--task", "ping", "-p", _BOGUS, "--dry-run"),
+            ("agent", "dev-python", "--task", "ping", "-p", _BOGUS, "--dry-run"),
             id="agent--dry-run",
         ),
     ],

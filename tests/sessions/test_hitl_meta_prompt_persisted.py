@@ -55,32 +55,26 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 LIBRARY_DIR = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
 
 
-# Unique substrings produced by composing the maintainer role with its
-# default trait set. Each comes from a different composition source —
-# regression in role injection / trait injection / merge would drop one.
-TRAIT_MARKER_DEV = "Glossary-first"  # trait ai-hats-dev, only there
-TRAIT_MARKER_AGENT_PROTOCOL = "Agent Protocol"  # trait trait-agent
-# role maintainer's own injection intro (HATS-703 dropped the "## Workflow" marker)
-ROLE_MARKER_INTRO = "primary development assistant for the"
+TRAIT_MARKER_DEV = "## PYTHON DEVELOPMENT"
+TRAIT_MARKER_AGENT_PROTOCOL = "Agent Protocol"
+ROLE_MARKER_INTRO = "PYTHON DEVELOPMENT ASSISTANT"
 
 
 @pytest.fixture
 def project_with_maintainer_default(tmp_path: Path, monkeypatch) -> Path:
-    """Tmp project mirroring production layout: real ``library/`` wired in,
-    ``active_role=maintainer`` so bare ``ai-hats`` resolves to maintainer.
-    """
+    """Tmp project mirroring production layout with shipped `dev-python`."""
     project = tmp_path / "proj"
     project.mkdir()
     ProjectConfig(
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(project)
     # HATS-1493: check_update_async is step 1 of the real human pipeline and
     # would fire a detached network probe from a test that spawns nothing else.
@@ -138,7 +132,7 @@ def test_hitl_session_persists_meta_prompt_to_session_dir(
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, ["-r", "maintainer"])
+    result = CliRunner().invoke(main, ["-r", "dev-python"])
 
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"
@@ -209,7 +203,7 @@ def test_hitl_meta_prompt_matches_system_prompt_file_bytes(
     )
     monkeypatch.setenv("AI_HATS_QUIET", "1")
 
-    result = CliRunner().invoke(main, ["-r", "maintainer"])
+    result = CliRunner().invoke(main, ["-r", "dev-python"])
     assert result.exit_code == 0, f"exit={result.exit_code} exc={result.exception!r}"
 
     cache_text = sink.get("prompt_text")

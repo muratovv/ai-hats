@@ -44,8 +44,8 @@ def test_positional_prompt_and_role_expression_stay_separate(tmp_project) -> Non
 
     prompted = tmp_project.run("--dry-run-json", expression, extra_env=isolated).expect_ok()
     explicit = tmp_project.run("-r", expression, "--dry-run-json", extra_env=isolated).expect_ok()
-    maintainer = tmp_project.run(
-        "-r", "maintainer", "--dry-run-json", extra_env=isolated
+    dev_python = tmp_project.run(
+        "-r", "dev-python", "--dry-run-json", extra_env=isolated
     ).expect_ok()
 
     prompted_record = json.loads(prompted.stdout)
@@ -54,10 +54,10 @@ def test_positional_prompt_and_role_expression_stay_separate(tmp_project) -> Non
     assert expression in prompted_record["launch"]
     assert explicit_record["composition"]["identity"] == expression
     assert prompted_record["composition"] != explicit_record["composition"]
-    maintainer_record = json.loads(maintainer.stdout)
-    assert maintainer_record["role"] == "maintainer"
-    assert maintainer_record["composition"]["identity"] == "maintainer"
-    assert maintainer_record["composition"].get("dsl") == "re"
+    dev_python_record = json.loads(dev_python.stdout)
+    assert dev_python_record["role"] == "dev-python"
+    assert dev_python_record["composition"]["identity"] == "dev-python"
+    assert dev_python_record["composition"].get("dsl") == "re"
 
 
 def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:

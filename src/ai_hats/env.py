@@ -91,6 +91,9 @@ ENV_GIT_GATE_BROKEN_ACK = "AI_HATS_GIT_GATE_BROKEN_ACK"
 
 #: The event a hook was called for, handed to the child.
 ENV_HOOK_EVENT = "AI_HATS_HOOK_EVENT"
+#: Path to the shell bypass-journal helper, handed to every hook child so
+#: project-local hooks stay decoupled from where the helper package lives.
+ENV_BYPASS_JOURNAL = "AI_HATS_BYPASS_JOURNAL"
 #: Handed to a surface whose config asset is copied verbatim, so the number in
 #: it can still track the tool-call budget above.
 ENV_HOOK_SURFACE_TIMEOUT_MS = "AI_HATS_HOOK_SURFACE_TIMEOUT_MS"

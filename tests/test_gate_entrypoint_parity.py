@@ -169,11 +169,7 @@ def test_every_caller_names_a_stage_the_dispatcher_knows():
     )
 
 
-_GATE_HOOKS = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
-    / "hooks"
-)
+_GATE_HOOKS = REPO_ROOT / "libraries/skills/quality-gate/hooks"
 
 
 def _composition(gate: str) -> list[str]:

@@ -87,7 +87,7 @@ def maintainer(tmp_path: Path):
     project = tmp_path / "proj"
     project.mkdir()
     asm = Assembler(project)
-    composition = build_preview_payload(project, role="maintainer").plan
+    composition = build_preview_payload(project, role="dev-python").plan
     assert composition is not None
     return asm, composition
 
@@ -237,7 +237,7 @@ def test_a_hitl_launch_is_the_plans_argv_with_the_flags_and_its_environment(
     env = launch_env(plan, surface, flags, layout=asm.layout)
     assert env.items() >= plan.env.items()
     identity = SessionIdentity.from_env(env)
-    assert (identity.id, identity.role, identity.provider) == ("s", "maintainer", "claude")
+    assert (identity.id, identity.role, identity.provider) == ("s", "dev-python", "claude")
     assert identity.session_cache_dir == str(root)
     assert env[ENV_ROOT_PID] == "1"
     assert launched.prompt.startswith("<!-- AI-HATS:START -->\n"), "the context file's bytes"
@@ -328,7 +328,7 @@ def test_the_record_names_what_application_did_only_when_it_did(tmp_path: Path):
     project = tmp_path / "proj"
     project.mkdir()
     ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
-    composition = build_preview_payload(project, role="maintainer").plan
+    composition = build_preview_payload(project, role="dev-python").plan
     assert composition is not None
     asm = Assembler(project)
     root = tmp_path / "sessions" / "s"

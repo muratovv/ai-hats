@@ -669,7 +669,7 @@ def test_composition_names_reads_what_composition_record_writes(tmp_path: Path):
 
     project = tmp_path / "proj"
     project.mkdir()
-    plan = build_preview_payload(project, role="maintainer").plan
+    plan = build_preview_payload(project, role="dev-python").plan
     assert plan is not None
 
     names = composition_names(composition_record(plan))
@@ -685,7 +685,7 @@ def test_composition_names_reads_what_composition_record_writes(tmp_path: Path):
         for t in plan.trace
         if t.removed_by is None and not t.term.startswith(("rules::", "skills::"))
     }
-    assert all(by == "maintainer" or by in {n for n, _ in names.traits} for _, by in names.rules)
+    assert all(by == "dev-python" or by in {n for n, _ in names.traits} for _, by in names.rules)
 
 
 def test_build_prompt_reaches_the_composition_off_a_plan_path_session(tmp_path: Path):

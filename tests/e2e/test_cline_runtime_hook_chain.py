@@ -58,7 +58,7 @@ def test_cline_hitl_runs_composed_pretooluse_chain(tmp_path: Path, shared_launch
     env["AI_HATS_VENV"] = str(surface_venv)
 
     initialized = subprocess.run(  # noqa: S603 - fixture provides the installed launcher
-        [str(launcher), "self", "init", "-p", "cline", "-r", "maintainer", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "cline", "-r", "dev-python", "--no-wizard"],
         cwd=project,
         env=env,
         capture_output=True,

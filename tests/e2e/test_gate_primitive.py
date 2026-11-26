@@ -27,13 +27,7 @@ from _helpers.git import commit_file, git, init_repo
 pytestmark = [pytest.mark.integration, pytest.mark.gates]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SKILL_SRC = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library"
-    / "ai-hats-dev"
-    / "skills"
-    / "quality-gate"
-)
+SKILL_SRC = REPO_ROOT / "libraries" / "skills" / "quality-gate"
 HOOKS = SKILL_SRC / "hooks"
 GATE_LIB = SKILL_SRC / "lib" / "gate.sh"
 

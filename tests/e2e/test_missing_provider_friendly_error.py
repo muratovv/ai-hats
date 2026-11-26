@@ -33,15 +33,15 @@ def provider_less_project(tmp_project):
 @pytest.mark.parametrize(
     "argv",
     [
-        pytest.param(("--role", "maintainer"), id="bare-launch"),
-        pytest.param(("--dry-run", "--role", "maintainer"), id="bare--dry-run"),
+        pytest.param(("--role", "dev-python"), id="bare-launch"),
+        pytest.param(("--dry-run", "--role", "dev-python"), id="bare--dry-run"),
         pytest.param(
-            ("execute", "-r", "maintainer", "--prompt", "ping", "--batch"),
+            ("execute", "-r", "dev-python", "--prompt", "ping", "--batch"),
             id="execute--batch",
         ),
-        pytest.param(("agent", "maintainer", "--task", "ping"), id="agent"),
+        pytest.param(("agent", "dev-python", "--task", "ping"), id="agent"),
         pytest.param(
-            ("agent", "maintainer", "--task", "ping", "--dry-run"),
+            ("agent", "dev-python", "--task", "ping", "--dry-run"),
             id="agent--dry-run",
         ),
     ],

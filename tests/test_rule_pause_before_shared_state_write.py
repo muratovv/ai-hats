@@ -30,7 +30,7 @@ def test_pause_rule_is_not_in_the_library() -> None:
 
 
 def test_pause_rule_is_absent_and_backlog_discipline_remains() -> None:
-    for role in ("assistant", "maintainer"):
-        composed = _prompt(role)
+    for term in ("trait-base + trait-agent", "dev-python"):
+        composed = _prompt(term)
         assert "### rule_pause_before_shared_state_write" not in composed
         assert "### rule_backlog_discipline" in composed

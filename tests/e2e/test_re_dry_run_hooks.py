@@ -19,13 +19,18 @@ why:    hooks are not in the prompt, so the preview is the only place they show
 from __future__ import annotations
 
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.library]
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
 
 def test_dry_run_shows_gates_and_consent_and_a_removal(tmp_project) -> None:
+    shutil.copytree(REPO_ROOT / "libraries", tmp_project.path / "libraries")
     # HATS-1969 — the catalog reads the body; the header pin alone is not a basis.
     shown = json.loads(tmp_project.run("dry-run", "maintainer", "--json").expect_ok().stdout)
     external = shown["composition"]["hooks"]["external"]

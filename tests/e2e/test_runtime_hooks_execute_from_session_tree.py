@@ -42,7 +42,7 @@ def hooked_project(shared_launcher, tmp_path_factory):
         subprocess.run(args, cwd=str(project), check=True)  # noqa: S603
 
     result = subprocess.run(  # noqa: S603 - launcher path from the session fixture
-        [str(launcher), "self", "init", "-p", "claude", "-r", "maintainer", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "claude", "-r", "dev-python", "--no-wizard"],
         cwd=str(project),
         env=env,
         capture_output=True,
@@ -51,7 +51,7 @@ def hooked_project(shared_launcher, tmp_path_factory):
     )
     if result.returncode != 0:
         raise AssertionError(f"self init failed:\n{result.stdout}\n{result.stderr}")
-    return project, env, build_session_settings(project, role="maintainer")
+    return project, env, build_session_settings(project, role="dev-python")
 
 
 @pytest.mark.integration

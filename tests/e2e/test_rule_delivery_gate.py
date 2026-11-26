@@ -25,10 +25,7 @@ from tests._self_grant_recipe import findings
 pytestmark = pytest.mark.guards
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-HOOK = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/rule-delivery-gate/pre-commit-rule-delivery.sh"
-)
+HOOK = REPO_ROOT / "libraries/hooks/rule-delivery-gate/pre-commit-rule-delivery.sh"
 
 
 def _make_stub(path: Path, rc: int, message: str = "") -> Path:

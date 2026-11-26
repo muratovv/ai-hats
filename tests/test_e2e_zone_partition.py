@@ -16,10 +16,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GATES = REPO_ROOT / "scripts" / "gates.sh"
-PUSH_GATE = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills"
-    "/quality-gate/git_hooks/pre-push-e2e-master.sh"
-)
+PUSH_GATE = REPO_ROOT / "libraries/skills/quality-gate/git_hooks/pre-push-e2e-master.sh"
 
 #: The whole tier, and the parts that must add back up to it: the default and
 #: every zone the table declares. Asked of the script, never listed here — a

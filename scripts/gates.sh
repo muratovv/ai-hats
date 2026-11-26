@@ -311,9 +311,9 @@ packages/ai-hats-library/src/ai_hats_library/core/skills/command-lifetime/ | gua
 packages/ai-hats-library/src/ai_hats_library/core/skills/git-mastery/git_hooks/ | guards
 packages/ai-hats-library/src/ai_hats_library/usage/skills/comment-length-lint/ | guards
 packages/ai-hats-library/src/ai_hats_library/usage/skills/py-security-lint/ | guards
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/rule-delivery-gate/ | guards
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/skill-lint-gate/ | guards
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/ticket-id-gate/ | guards
+libraries/hooks/rule-delivery-gate/ | guards
+libraries/hooks/skill-lint-gate/ | guards
+libraries/hooks/ticket-id-gate/ | guards
 src/ai_hats/hook_collection.py | guards
 src/ai_hats/hook_exec.py | guards
 src/ai_hats/hooks_manager.py | guards
@@ -326,7 +326,7 @@ scripts/gen_ | gates
 scripts/run-e2e-gate.sh | gates
 scripts/revert-proof.sh | gates
 scripts/clean-tmp-cruft.sh | gates
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/ | gates
+libraries/skills/quality-gate/ | gates
 src/ai_hats/check_ | gates
 .github/workflows/ | gates
 
@@ -336,7 +336,7 @@ src/ai_hats/worktree_hooks.py | wt
 src/ai_hats/cli/worktree.py | wt
 src/ai_hats/config/worktree.py | wt
 packages/ai-hats-library/src/ai_hats_library/core/skills/worktree-isolation/ | wt
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/worktree-venv/ | wt
+libraries/skills/worktree-venv/ | wt
 
 scripts/bootstrap.sh | install
 scripts/install-launcher.sh | install
@@ -374,7 +374,7 @@ packages/ai-hats-library/src/ai_hats_library/hooks/consent_ticket.py | consent
 
 packages/ai-hats-library/src/ai_hats_library/core/ | library
 packages/ai-hats-library/src/ai_hats_library/usage/ | library
-packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ | library
+libraries/ | library
 src/ai_hats/assembler.py | library
 src/ai_hats/processing/ | library
 src/ai_hats/composition_ | library
@@ -530,7 +530,7 @@ ci_e2e_observe() {
 # `--sync` is what tells that hook a merely-usable venv is not enough here.
 ci_prepare() {
     echo "[gates] prepare (this checkout's venv, at this tree's pins)" >&2
-    local hook="$repo_root/packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/worktree-venv/hooks/provision-venv.sh"
+    local hook="$repo_root/libraries/skills/worktree-venv/hooks/provision-venv.sh"
     if [[ ! -f "$hook" ]]; then
         echo "[gates] no provision-venv hook at $hook — nothing to prepare" >&2
         return 1

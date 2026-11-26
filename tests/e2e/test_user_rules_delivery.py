@@ -59,12 +59,12 @@ def _write_project(project: Path) -> None:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
 
 
 def _add_user_rule(project: Path, stem: str = RULE_STEM, body: str = RULE_BODY) -> Path:
@@ -193,7 +193,7 @@ def test_user_rule_reaches_session_prompt(project_with_user_rule: Path, monkeypa
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, ["-r", "maintainer"])
+    result = CliRunner().invoke(main, ["-r", "dev-python"])
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"
         f"stdout:\n{result.output}\nexc:\n{result.exception!r}"
@@ -230,7 +230,7 @@ def test_show_prompt_and_session_agree_on_user_rules(project_with_user_rule: Pat
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    res_session = CliRunner().invoke(main, ["-r", "maintainer"])
+    res_session = CliRunner().invoke(main, ["-r", "dev-python"])
     assert res_session.exit_code == 0, (
         f"bare ai-hats exited {res_session.exit_code}\n{res_session.output}"
     )

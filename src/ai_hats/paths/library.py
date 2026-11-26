@@ -259,6 +259,15 @@ def builtin_library_hooks(project_dir: Path | None = None) -> Path | None:
     return hooks if hooks.is_dir() else None
 
 
+def builtin_bypass_journal(project_dir: Path | None = None) -> Path | None:
+    """Path to the shell bypass-journal helper, or ``None`` if absent."""
+    hooks = builtin_library_hooks(project_dir)
+    if hooks is None:
+        return None
+    candidate = hooks / "bypass_journal.sh"
+    return candidate if candidate.is_file() else None
+
+
 def core_pipeline_path(name: str, project_dir: Path | None = None) -> Path | None:
     """Filesystem path to a builtin core pipeline YAML, or ``None`` if unresolved.
 
@@ -276,5 +285,6 @@ __all__ = [
     "builtin_library_root",
     "builtin_library_layers",
     "builtin_library_hooks",
+    "builtin_bypass_journal",
     "core_pipeline_path",
 ]

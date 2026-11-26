@@ -27,12 +27,12 @@ def project(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     return project
 
@@ -56,7 +56,7 @@ def test_automate_session_persists_recovery_diagnostics(project: Path):
             return []  # the engine is stubbed: no binary to ask
 
     payload = replace(
-        build_composition_payload(project, role_override="maintainer"), provider=_NoSdk()
+        build_composition_payload(project, role_override="dev-python"), provider=_NoSdk()
     )
     session_mgr = SessionManager(
         project, runs_dir=ProjectLayout.at(project).sessions.runs, recovery=_Reporting()

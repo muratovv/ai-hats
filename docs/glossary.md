@@ -107,19 +107,18 @@ A `prompt` without an `id` gets one from the holder (a uuid4), and so does the p
 
 ## Library layer
 
-One of the three tiers the shipped library is split into. All three load at every session, lowest priority first — `core` → `usage` → `ai-hats-dev` — and a later layer wins a name it shares with an earlier one; your own roots (`~/.ai-hats/library/`, `<project>/libraries/`) sit above all three by the same rule. A component is `<layer>/<name>.yaml` in the layer itself — see [15] D1, [16] D3.
+One of the two tiers the shipped library is split into. Both load at every session, lowest priority first — `core` → `usage` — and a later layer wins a name it shares with an earlier one; your own roots (`~/.ai-hats/library/`, `<project>/libraries/`) sit above both by the same rule. A component is `<layer>/<name>.yaml` in the layer itself — see [15] D1, [16] D3.
 
-| Layer         | Holds                                                                             | Required for a library root |
-| ------------- | --------------------------------------------------------------------------------- | --------------------------- |
-| `core`        | engine fundament — without it `init` / `self init` / reflect pipelines do not run | yes                         |
-| `usage`       | the opinionated catalog a consuming project picks from                            | yes                         |
-| `ai-hats-dev` | what the ai-hats repo wears to develop itself; no use to a consumer               | no                          |
+| Layer   | Holds                                                                             | Required for a library root |
+| ------- | --------------------------------------------------------------------------------- | --------------------------- |
+| `core`  | engine fundament — without it `init` / `self init` / reflect pipelines do not run | yes                         |
+| `usage` | the opinionated catalog a consuming project picks from                            | yes                         |
 
-The layer is a property of the **component**, not of the bundle composing it: resolution is name-based across all roots, so a trait in one layer composing a skill in another is ordinary. The decision tree for a new component lives in `CONTRIBUTING.md`; the engine's own list is `LIBRARY_LAYERS` in `src/ai_hats/paths/constants.py`. Override precedence — see [9].
+The layer is a property of the **component**, not of the bundle composing it: resolution is name-based across all roots, so a composite in `<project>/libraries/` composing a skill in `usage/` is ordinary. The decision tree for a new component lives in `CONTRIBUTING.md`; the engine's own list is `LIBRARY_LAYERS` in `src/ai_hats/paths/constants.py`. Override precedence — see [9].
 
 ## Role
 
-A root composition that the agent wears during a session — bundles traits, rules, skills, and an injection block into one config. The shipped library splits into three [layers](#library-layer): `packages/ai-hats-library/src/ai_hats_library/core/` (engine-internal: `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent`), `packages/ai-hats-library/src/ai_hats_library/usage/` (curated user-facing: `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`) and `packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/` (this repo's own: `maintainer`). Catalog — `ai-hats list roles`; layered structure and override precedence — see [9]. Example: [`packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml`](../packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml). Customization (add / remove / override) — see [6]. Under the flat model a role is a **composite** and "role" names what a person picks, not a type — see [Flat library model](#flat-library-model-adr-0033).
+A root composition that the agent wears during a session — bundles traits, rules, skills, and an injection block into one config. The shipped library splits into two [layers](#library-layer): `packages/ai-hats-library/src/ai_hats_library/core/` (engine-internal: `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent`) and `packages/ai-hats-library/src/ai_hats_library/usage/` (curated user-facing: `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`). Repo-local roles live in `<project>/libraries/` (for this repo: `libraries/maintainer.yaml`). Catalog — `ai-hats list roles`; layered structure and override precedence — see [9]. Example: [`packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml`](../packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml). Customization (add / remove / override) — see [6]. Under the flat model a role is a **composite** and "role" names what a person picks, not a type — see [Flat library model](#flat-library-model-adr-0033).
 
 Key system roles you will meet in cross-doc prose:
 

@@ -23,7 +23,7 @@ _BOGUS = "definitely-not-a-real-provider"
 
 def test_e2e_unknown_provider_exits_clean_with_provider_list(tmp_project) -> None:
     """``ai-hats -p <bogus> --role maintainer`` → exit 2, friendly, no traceback."""
-    result = tmp_project.run("-p", _BOGUS, "--role", "maintainer", timeout=10.0)
+    result = tmp_project.run("-p", _BOGUS, "--role", "dev-python", timeout=10.0)
 
     # Exit 2 is Click's UsageError convention; mirrors the unknown-role handler.
     assert result.exit_code == 2, (

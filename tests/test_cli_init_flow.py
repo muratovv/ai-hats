@@ -340,15 +340,15 @@ def test_explicit_role_launches_the_flat_plan(cli_project, monkeypatch):
 
     monkeypatch.setattr("ai_hats.pipeline.run_pipeline", _capture)
 
-    result = runner.invoke(main, ["-r", "maintainer"])
+    result = runner.invoke(main, ["-r", "dev-python"])
 
     assert result.exit_code == 0, result.output
     assert len(captured) == 1
     payload = captured[0].role.composition
     assert payload.plan is not None
     assert payload.result is None
-    assert payload.plan.identity == "maintainer"
-    assert captured[0].role.name == "maintainer"
+    assert payload.plan.identity == "dev-python"
+    assert captured[0].role.name == "dev-python"
 
 
 def test_passthrough_known_subcommand_still_dispatches(cli_project, monkeypatch):

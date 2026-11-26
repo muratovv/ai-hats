@@ -250,8 +250,8 @@ _HOOKED_SKILL_MD = (
 )
 
 
-def test_the_maintainer_mirror_carries_the_worktree_gate(tmp_path: Path, monkeypatch) -> None:
-    """The real role's gate script lands in the mirror and the manifest names
+def test_the_trait_agent_mirror_carries_the_worktree_gate(tmp_path: Path, monkeypatch) -> None:
+    """A real shipped term's gate script lands in the mirror and the manifest names
     it there; the project root stays clean of any settings file."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
@@ -264,7 +264,7 @@ def test_the_maintainer_mirror_carries_the_worktree_gate(tmp_path: Path, monkeyp
     project.mkdir()
     ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
     asm = Assembler(project)
-    composition = build_preview_payload(project, role="maintainer").plan
+    composition = build_preview_payload(project, role="trait-agent").plan
     assert composition is not None
     root = asm.layout.cache.session("sid-wt")
 

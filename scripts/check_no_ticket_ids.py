@@ -111,17 +111,18 @@ class Finding:
 
 
 def corpus(root: Path) -> list[Path]:
-    """Library prose, the living docs a reader opens, and this repo's `src/`."""
+    """Library prose, repo-local `libraries/` prose, living docs, and this repo's `src/`."""
     seen: set[Path] = set()
-    lib = root / LIBRARY_RELPATH
-    if lib.is_dir():
-        seen |= {
-            path
-            for path in lib.rglob("*")
-            if path.suffix in SUFFIXES
-            and path.is_file()
-            and not EXCLUDED_SEGMENTS & set(path.relative_to(lib).parts)
-        }
+    for rel in (LIBRARY_RELPATH, "libraries"):
+        base = root / rel
+        if base.is_dir():
+            seen |= {
+                path
+                for path in base.rglob("*")
+                if path.suffix in SUFFIXES
+                and path.is_file()
+                and not EXCLUDED_SEGMENTS & set(path.relative_to(base).parts)
+            }
     seen |= living_docs(root)
     seen |= code(root)
     return sorted(seen)

@@ -28,7 +28,7 @@ def _flat_plan(tmp_path: Path):
     project = tmp_path / "flat-proj"
     project.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(project / PROJECT_CONFIG)
-    payload = build_preview_payload(project, role="maintainer")
+    payload = build_preview_payload(project, role="dev-python + skills::claim-evidence-check")
     assert payload.plan is not None and payload.layout is not None
     return payload.layout, payload.plan
 
@@ -38,9 +38,8 @@ def test_prompt_blocks_carry_named_members_with_their_text(tmp_path: Path):
     blocks = {b.name: b for b in plan.prompt.blocks}
     assert "PRIORITIES" in blocks and "RULES" in blocks and None in blocks
     [priorities] = blocks["PRIORITIES"].members
-    assert priorities == PromptMember(
-        "maintainer::priorities", "1. Reliability\n2. Cleanliness\n3. Velocity", None
-    )
+    assert priorities.name == "dev-python::priorities"
+    assert priorities.text.strip()
     prose = blocks[None].members
     assert "trait-agent::prompt" in [m.name for m in prose]
     backlog = next(m for m in blocks["RULES"].members if m.name == "rules::rule_backlog_discipline")
@@ -145,7 +144,15 @@ def _by_script(plan, script: str):
 
 
 def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(tmp_path: Path):
-    _layout, plan = _flat_plan(tmp_path)
+    repo_root = Path(__file__).resolve().parent.parent
+    project = tmp_path / "repo-local-proj"
+    project.mkdir()
+    ProjectConfig(provider="claude", library_paths=[str(repo_root / "libraries")]).save(
+        project / PROJECT_CONFIG
+    )
+    payload = build_preview_payload(project, role="maintainer")
+    assert payload.plan is not None
+    plan = payload.plan
     done = _by_script(plan, "done-gate.sh")
     assert (done.app, done.object, done.at) == ("rack", "tasks", "->done")
     assert (done.on_error, done.declared_by) == (OnError.REFUSE, "ai-hats-quality-gate")
@@ -173,7 +180,7 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
 def test_trace_attributes_each_term_to_its_bringer(tmp_path: Path):
     _layout, plan = _flat_plan(tmp_path)
     assert TraceEntry("rules::rule_backlog_discipline", "trait-agent", None) in plan.trace
-    assert TraceEntry("skills::quality-gate", "ai-hats-quality-gate", None) in plan.trace
+    assert TraceEntry("skills::silent-fallback-gate", "dev::python", None) in plan.trace
 
 
 def _optional(annotation: str) -> bool:

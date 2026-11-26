@@ -101,7 +101,7 @@ A role is picked at init and switched any time with `ai-hats config set -r <role
 
 `ai-hats list roles` prints the full set, including the ones the engine runs for itself — the session reviewer and the judges behind the feedback loop.
 
-**Read `maintainer` before writing your own.** It is not a role to pick for your project — it maintains *this* repo, and ships in the `ai-hats-dev` library layer rather than `usage/` for that reason. It is the reference: ten traits, each with an author-facing note on why it is there, plus a full injection. That is what a finished role looks like. Composing your own, or overriding a shipped one — [how-to-extend](docs/how-to-extend.md).
+**Read `libraries/maintainer.yaml` before writing your own.** It is not shipped in `ai-hats-library` — it maintains *this* repo from `<repo>/libraries/`, the exact same project-local root any consuming project uses. It is the reference: shipped traits, repo-local quality gates, and overrides layered on top of `core/` + `usage/`. Composing your own, or overriding a shipped one — [how-to-extend](docs/how-to-extend.md).
 
 ## CLI
 

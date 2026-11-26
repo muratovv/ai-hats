@@ -37,12 +37,12 @@ def project(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(proj / PROJECT_CONFIG)
     asm = Assembler(proj, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(proj)
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     monkeypatch.setenv("AI_HATS_QUIET", "1")
@@ -75,7 +75,7 @@ def test_the_gate_runs_after_the_launch_record_is_written(project, monkeypatch):
     seen: dict[str, Any] = {}
     _launch(monkeypatch, seen)
 
-    res = CliRunner().invoke(main, ["-r", "maintainer"])
+    res = CliRunner().invoke(main, ["-r", "dev-python"])
 
     assert res.exit_code == 0, res.output
     assert seen.get("record_exists") is True, (
@@ -89,7 +89,7 @@ def test_the_gate_is_handed_the_sessions_own_environment(project, monkeypatch):
     seen: dict[str, Any] = {}
     _launch(monkeypatch, seen)
 
-    res = CliRunner().invoke(main, ["-r", "maintainer"])
+    res = CliRunner().invoke(main, ["-r", "dev-python"])
 
     assert res.exit_code == 0, res.output
     assert seen.get("extra_env"), "the gate was handed no session environment at all"

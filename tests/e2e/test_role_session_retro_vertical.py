@@ -238,14 +238,14 @@ def phase_setup(project: Project, global_override: Path) -> SetupContext:
         "self",
         "init",
         "-r",
-        "maintainer",
+        "dev-python",
         "-p",
         "claude",
         "--no-update",
         timeout=SELF_INIT_TIMEOUT,
         extra_env=env,
     ).expect_ok().expect_stdout_contains(
-        "Default role: maintainer",
+        "Default role: dev-python",
         "Provider: claude",
     )
 
@@ -267,7 +267,7 @@ def phase_setup(project: Project, global_override: Path) -> SetupContext:
     # ----- global-layer flat override (writes to ~/.ai-hats/overrides/) -----
     global_override.parent.mkdir(parents=True, exist_ok=True)
     global_override.write_text(
-        f"schema_version: 1\ntype: override\napply: '^maintainer$'\nexpr: '+ {GLOBAL_TRAIT}'\n",
+        f"schema_version: 1\ntype: override\napply: '^dev-python$'\nexpr: '+ {GLOBAL_TRAIT}'\n",
         encoding="utf-8",
     )
 
@@ -282,7 +282,7 @@ def phase_setup(project: Project, global_override: Path) -> SetupContext:
     project_override = lib / "overrides" / "hats498-project.yaml"
     project_override.parent.mkdir(parents=True, exist_ok=True)
     project_override.write_text(
-        f"schema_version: 1\ntype: override\napply: '^maintainer$'\n"
+        f"schema_version: 1\ntype: override\napply: '^dev-python$'\n"
         f"expr: '+ {PROJECT_TRAIT} + hats498::magic'\n",
         encoding="utf-8",
     )
@@ -338,7 +338,7 @@ def phase_setup(project: Project, global_override: Path) -> SetupContext:
         "--category",
         "process",
         "--target",
-        "maintainer",
+        "dev-python",
         "--description",
         "Test-fixture proposal seeded by HATS-498 e2e.",
         "--rationale",
@@ -464,7 +464,7 @@ def phase_drive(project: Project, ctx: SetupContext) -> DriveResult:
         "execute",
         "--batch",
         "-r",
-        "maintainer",
+        "dev-python",
         "-p",
         "claude",
         "--model",
@@ -538,7 +538,7 @@ def phase_assert_drive_session(
 
     Claims pinned here:
 
-    - #1 (right role): ``metrics.composition.role == "maintainer"``.
+    - #1 (right role): ``metrics.composition.role == "dev-python"``.
     - #2 (global layer): ``metrics.composition.provenance.traits[GLOBAL_TRAIT]
       == "global"`` — proves ``~/.ai-hats/customizations.yaml`` was
       resolved.
@@ -561,7 +561,7 @@ def phase_assert_drive_session(
     audit_md = (sd / AUDIT_MD).read_text()
 
     # Claim #1 — role lives at top level of metrics.
-    assert metrics["role"] == "maintainer", (
+    assert metrics["role"] == "dev-python", (
         f"metrics.role={metrics['role']!r} (expected 'maintainer')"
     )
     # Claim #2 — global + project flat overrides landed in materialized prompt

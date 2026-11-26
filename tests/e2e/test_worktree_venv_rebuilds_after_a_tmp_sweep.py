@@ -27,11 +27,7 @@ import pytest
 pytestmark = [pytest.mark.integration, pytest.mark.wt]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HOOK = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills"
-    / "worktree-venv/hooks/provision-venv.sh"
-)
+HOOK = REPO_ROOT / "libraries/skills/worktree-venv/hooks/provision-venv.sh"
 
 #: A project small enough that a real editable install is a couple of seconds.
 _PYPROJECT = """\

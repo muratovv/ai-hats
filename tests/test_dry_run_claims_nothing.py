@@ -38,12 +38,12 @@ def project(tmp_path: Path, monkeypatch) -> Path:
         provider="cline",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(proj / PROJECT_CONFIG)
     asm = Assembler(proj, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="cline")
+    asm.set_role("dev-python", provider_name="cline")
     monkeypatch.chdir(proj)
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     return proj

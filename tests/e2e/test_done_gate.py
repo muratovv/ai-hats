@@ -28,19 +28,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.gates, pytest.mark.rack]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL = "quality-gate"
-SKILL_SRC = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library" / "ai-hats-dev" / "skills" / SKILL
-)
+SKILL_SRC = REPO_ROOT / "libraries" / "skills" / SKILL
 #: The role the gate's own injection names — read, never edited, by this file.
-MAINTAINER_ROLE = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
-)
-#: The TRAIT that carries the shipped binding (`ai-hats-quality-gate`). The rows live
-#: on the shared trait so roles editing this repo share one copy; reading a role
-#: here would assert an empty block and pass for the wrong reason.
-GATES_TRAIT = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
-)
+MAINTAINER_ROLE = REPO_ROOT / "libraries/maintainer.yaml"
+#: The TRAIT that carries the repo-local binding (`ai-hats-quality-gate`).
+GATES_TRAIT = REPO_ROOT / "libraries/ai-hats-quality-gate.yaml"
 
 TASKS_SUB = Path(".agent") / "ai-hats" / "tracker" / "backlog" / "tasks"
 EDGE = "review->done"
@@ -376,8 +368,8 @@ def test_the_maintainer_role_is_ai_hats_specific_not_generic():
     owns the composition contract.
     """
     text = (MAINTAINER_ROLE.with_suffix("") / "prompt.md").read_text(encoding="utf-8")
-    assert "/ai-hats-dev/" in MAINTAINER_ROLE.as_posix(), (
-        "ai-hats-dev/ is the layer for what only this repository composes"
+    assert "/libraries/" in MAINTAINER_ROLE.as_posix(), (
+        "repo-root libraries/ is the project-local layer for what only this repository composes"
     )
     assert "ai-hats codebase" in text
 

@@ -21,7 +21,7 @@ def test_retired_hooks_dir_never_recreated(tmp_venv_project) -> None:
     project = tmp_venv_project.path
 
     tmp_venv_project.run(
-        "self", "init", "-r", "maintainer", "-p", "claude", "--no-update", timeout=120
+        "self", "init", "-r", "dev-python", "-p", "claude", "--no-update", timeout=120
     ).expect_ok()
 
     retired = project / ".agent" / "ai-hats" / "library" / "hooks"

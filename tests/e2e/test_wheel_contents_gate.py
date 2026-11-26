@@ -109,10 +109,7 @@ def test_the_release_blocker_is_named_when_the_fix_is_reverted():
 
 def test_the_merge_gate_names_the_stage():
     """The gate runs what its `--stages` names, so dropping it here disarms it."""
-    hook = (
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
-        "/hooks/merge-gate.sh"
-    )
+    hook = "libraries/skills/quality-gate/hooks/merge-gate.sh"
     listed = subprocess.run(
         ["bash", hook, "--stages"],
         cwd=str(REPO_ROOT),
@@ -122,3 +119,28 @@ def test_the_merge_gate_names_the_stage():
     )
     assert listed.returncode == 0, listed.stdout + listed.stderr
     assert "wheel-contents" in listed.stdout.split(), listed.stdout
+
+
+def test_ai_hats_library_wheel_excludes_repo_local_layer(tmp_path: Path):
+    """The published library wheel ships core/ + usage/ + hooks/ only, never ai-hats-dev/."""
+    import zipfile
+
+    _require_uv()
+    out_dir = tmp_path / "dist"
+    out_dir.mkdir()
+    built = subprocess.run(
+        ["uv", "build", "packages/ai-hats-library", "-o", str(out_dir)],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=STAGE_TIMEOUT_S,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    wheels = sorted(out_dir.glob("*.whl"))
+    assert wheels, "uv build produced no wheel"
+    with zipfile.ZipFile(wheels[-1]) as zf:
+        names = set(zf.namelist())
+    assert any(n.startswith("ai_hats_library/core/") for n in names)
+    assert any(n.startswith("ai_hats_library/usage/") for n in names)
+    assert not any("ai-hats-dev" in n for n in names)
+    assert not any(n.endswith("/maintainer.yaml") for n in names)

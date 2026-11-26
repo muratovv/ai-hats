@@ -13,7 +13,8 @@ from ai_hats.diagnostics import Level
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 
-_LAYERS = ("core", "usage", "ai-hats-dev")
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_LAYERS = ("core", "usage")
 
 
 def _shipped_roles() -> list[str]:
@@ -49,9 +50,27 @@ def test_every_shipped_role_composes_cleanly(project: Path, role: str) -> None:
     assert fatal == [], fatal
 
 
-def test_maintainer_carries_hatrack(project: Path) -> None:
-    payload = build_preview_payload(project, role="maintainer")
+def test_trait_agent_carries_hatrack(project: Path) -> None:
+    payload = build_preview_payload(project, role="trait-agent")
     assert payload.plan is not None
     skills = {skill.name for skill in payload.plan.skills}
     assert "skills::hatrack" in skills
     assert skills | {"skills::not-a-real-skill"} != skills
+
+
+def test_repo_local_customization_composes_maintainer_and_behaviorist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "home"))
+    root = tmp_path / "proj"
+    root.mkdir()
+    ProjectConfig(provider="claude", library_paths=[str(_REPO_ROOT / "libraries")]).save(
+        root / PROJECT_CONFIG
+    )
+    for role in ("maintainer", "behaviorist"):
+        payload = build_preview_payload(root, role=role)
+        assert payload.plan is not None
+        assert payload.plan.identity == role
+        assert "AI-HATS REPOSITORY DISCIPLINE" in payload.plan.prompt.text
+        fatal = [d.text for d in payload.diagnostics if d.level is Level.FATAL]
+        assert fatal == [], fatal

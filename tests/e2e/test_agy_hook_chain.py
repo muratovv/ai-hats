@@ -57,7 +57,7 @@ def _session_plan(project: Path, home: Path, *, middleware: bool = False):
 
     from ai_hats.surfaces.agy.provider import AgySurface
 
-    composition = composition_for(project, "maintainer")
+    composition = composition_for(project, "dev-python")
     return build_session(
         project,
         composition,
@@ -103,7 +103,7 @@ def _dispatch(
                 {
                     "v": 1,
                     "id": SESSION_ID,
-                    "role": "maintainer",
+                    "role": "dev-python",
                     "provider": "agy",
                     "project_dir": str(project),
                     "session_dir": str(cache),
@@ -227,9 +227,9 @@ def test_consent_gated_command_emits_force_ask_with_ticket_overwrite(tmp_path: P
     (plan.root / "role_materialization.json").write_text(
         json.dumps(
             {
-                "role": "maintainer",
+                "role": "dev-python",
                 "checks": [],
-                "consent": consent_rows(REPO_ROOT, "maintainer", provider="agy"),
+                "consent": consent_rows(REPO_ROOT, "dev-python", provider="agy"),
             }
         ),
         encoding="utf-8",

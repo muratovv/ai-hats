@@ -7,8 +7,8 @@
 # HATS-1634 — the refusal exits through `gate_exit`, so that is where it is
 # counted. Every literal `exit 1` in a gate above means the gate BROKE, not that
 # it refused; recording those would file a breakage as a verdict.
-# shellcheck source=../../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=/dev/null
+if [[ -z "${AI_HATS_BYPASS_JOURNAL:-}" ]] || ! . "${AI_HATS_BYPASS_JOURNAL}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }

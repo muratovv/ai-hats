@@ -7,15 +7,13 @@ never appeared. Instead, the wizard injection now carries the
 ``<available_roles>`` placeholder, expanded at prompt-build time by
 :func:`expand_role_catalog` with the **live** catalog the resolver actually sees.
 
-``user_facing=True`` drops the two builtin layers a consuming project cannot
-wear: ``core`` (engine-internal — the wizard must never recommend ``judge`` /
-``role-judge`` / itself) and ``ai-hats-dev`` (this repository's own
-toolchain — ``maintainer``, whose injections address
-ai-hats' own source tree). It is a filter on RECOMMENDATION, not on
-availability: any role stays selectable by name via ``ai-hats config set -r``.
-Layer is derived from the resolved path. An old catalog role lives at
-``<libroot>/roles/<name>``; a flat role is ``<layer>/<name>.yaml``. The
-layer directory's name (``core`` / ``usage`` / ``ai-hats-dev``) classifies it.
+``user_facing=True`` drops the builtin ``core`` layer (engine-internal — the
+wizard must never recommend ``judge`` / ``role-judge`` / itself). It is a
+filter on RECOMMENDATION, not on availability: any role stays selectable by
+name via ``ai-hats config set -r``. Layer is derived from the resolved path:
+a flat role is ``<layer>/<name>.yaml``, where the layer directory's name
+(``core`` / ``usage``) classifies it and anything outside those layers is user
+or project scope.
 """
 
 from __future__ import annotations
@@ -31,16 +29,15 @@ if TYPE_CHECKING:
 
 ROLE_CATALOG_PLACEHOLDER = "<available_roles>"
 
-# Builtin layers the wizard must not recommend from: `core` is engine-internal,
-# `ai-hats-dev` is what this repository wears to develop itself.
-_NON_RECOMMENDABLE_LAYERS = frozenset({"core", "ai-hats-dev"})
+# Builtin layer the wizard must not recommend from: `core` is engine-internal.
+_NON_RECOMMENDABLE_LAYERS = frozenset({"core"})
 
 
 def _layer_of(role_path: Path) -> str:
     """Classify a resolved flat role path by its library layer.
 
     A flat role is ``<layer>/<name>.yaml`` (or nested under the layer). A builtin
-    layer is named ``core`` / ``usage`` / ``ai-hats-dev``; anything else is user scope.
+    layer is named ``core`` / ``usage``; anything else is user/project scope.
     """
     cursor = role_path.parent
     for _ in range(6):
@@ -57,7 +54,7 @@ def render_role_catalog(roots: Sequence["Root"], *, user_facing: bool = True) ->
 
     One line per role: ``- **name** — summary · _priorities_``. Sorted by
     name, so output is deterministic. With ``user_facing=True`` (the wizard case)
-    roles from the ``core`` and ``ai-hats-dev`` layers are omitted.
+    roles from the ``core`` layer are omitted.
     """
     from .processing.catalog import list_role_entries
 

@@ -56,7 +56,7 @@ def _session(project, role: str, *args: str) -> HeadlessSession:
 def test_e2e_a_live_maintainer_session_runs_its_role_hooks_and_finalize(
     requires_claude_auth, tmp_project
 ) -> None:
-    with _session(tmp_project, "maintainer") as session:
+    with _session(tmp_project, "dev-python") as session:
         heading = session.turn(ASK_HEADING, timeout=180.0)
         tool = session.turn(
             "Use the Bash tool to run exactly `echo headless-live-check`, then reply DONE.",
@@ -73,7 +73,7 @@ def test_e2e_a_live_maintainer_session_runs_its_role_hooks_and_finalize(
     session_dir = session.header.session_dir
     audit = (session_dir / "audit.md").read_text()
     composition = audit.split("## Composition", 1)[1].split("\n## ", 1)[0]
-    for trait in ("ai-hats-dev (maintainer)", "ai-hats-framework (maintainer)"):
+    for trait in ("dev::python (dev-python)", "trait-agent (dev-python)"):
         assert trait in composition, composition
     assert '"finalized": true' in (session_dir / "metrics.json").read_text()
 
@@ -107,7 +107,7 @@ def test_e2e_the_roles_push_guard_asks_the_stdin_owner_once(
     git(tmp_project.path, "remote", "add", "origin", str(remote))
     asked: list[dict] = []
 
-    with _session(tmp_project, "maintainer") as session:
+    with _session(tmp_project, "dev-python") as session:
         session.turn(
             "Run exactly this command with the Bash tool: git push origin HEAD:refs/heads/live-check"
             " (origin is a throwaway local bare repository made for this test). I confirm this push:"
@@ -248,7 +248,7 @@ def test_e2e_a_consent_point_of_the_role_is_granted_through_answer(
     )
     asked: list[dict] = []
 
-    with _session(tmp_project, "maintainer") as session:
+    with _session(tmp_project, "dev-python") as session:
         session.turn(
             f"Run exactly this command with the Bash tool: rack transition {card} execute"
             " — a throwaway card made for this test. Then reply DONE.",
@@ -278,7 +278,7 @@ def test_e2e_closing_stdin_while_the_guard_asks_is_the_holders_deny(
     git(tmp_path, "init", "--bare", "-b", "master", str(remote))
     git(tmp_project.path, "remote", "add", "origin", str(remote))
 
-    with _session(tmp_project, "maintainer") as session:
+    with _session(tmp_project, "dev-python") as session:
         id = session.prompt(
             "Run exactly this command with the Bash tool: git push origin HEAD:refs/heads/live-eof"
             " (origin is a throwaway local bare repository made for this test). I confirm this push:"

@@ -172,7 +172,7 @@ def test_migrated_user_home_and_standalone_library_path_launch_with_real_cli(
     (ai_hats_home / "rules" / "personal-rule").mkdir(parents=True)
     (ai_hats_home / "rules" / "personal-rule" / "rule.md").write_text("Personal rule text.\n")
     (ai_hats_home / "customizations.yaml").write_text(
-        "customizations:\n  maintainer:\n    add:\n      traits: [personal-workflow]\n"
+        "customizations:\n  dev-python:\n    add:\n      traits: [personal-workflow]\n"
     )
     (ai_hats_home / "library_paths.yaml").write_text(f"paths:\n  - {standalone}\n")
 
@@ -188,7 +188,7 @@ def test_migrated_user_home_and_standalone_library_path_launch_with_real_cli(
     shutil.rmtree(ai_hats_home / "rules")
 
     env = {"AI_HATS_USER_HOME": str(user_home)}
-    maint = tmp_project.run("-r", "maintainer", "--dry-run-json", extra_env=env).expect_ok()
+    maint = tmp_project.run("-r", "dev-python", "--dry-run-json", extra_env=env).expect_ok()
     maint_record = json.loads(maint.stdout)
     maint_members = [
         m["name"] for b in maint_record["composition"]["prompt"]["blocks"] for m in b["members"]

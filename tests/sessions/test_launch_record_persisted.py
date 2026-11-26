@@ -34,12 +34,12 @@ def project_with_maintainer_default(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(project)
     # HATS-1493: check_update_async is step 1 of the real human pipeline and
     # would fire a detached network probe from a test that spawns nothing else.
@@ -80,7 +80,7 @@ def test_hitl_session_persists_role_materialization_json(
     _install_pty_capture(monkeypatch, sink)
 
     runner = CliRunner()
-    res = runner.invoke(main, ["-r", "maintainer"])
+    res = runner.invoke(main, ["-r", "dev-python"])
     assert res.exit_code == 0, f"ai-hats CLI exited with code {res.exit_code}:\n{res.output}"
 
     sdir = _find_latest_session_dir(project_with_maintainer_default)
@@ -88,7 +88,7 @@ def test_hitl_session_persists_role_materialization_json(
     assert rec_file.is_file(), f"role_materialization.json missing from {sdir}"
 
     data = json.loads(rec_file.read_text())
-    assert data["role"] == "maintainer"
+    assert data["role"] == "dev-python"
     assert data["provider"] == "claude"
     assert data["run_mode"] == "hitl"
     assert isinstance(data["launch"], list)
@@ -121,7 +121,7 @@ def test_automate_subagent_persists_role_materialization_json(
         lambda *args: [],
     )
 
-    payload = build_composition_payload(project_with_maintainer_default, role_override="maintainer")
+    payload = build_composition_payload(project_with_maintainer_default, role_override="dev-python")
     session_mgr = SessionManager(
         project_with_maintainer_default,
         runs_dir=ProjectLayout.at(project_with_maintainer_default).sessions.runs,
@@ -135,7 +135,7 @@ def test_automate_subagent_persists_role_materialization_json(
     assert rec_file.is_file(), f"role_materialization.json missing from {session.session_dir}"
 
     data = json.loads(rec_file.read_text())
-    assert data["role"] == "maintainer"
+    assert data["role"] == "dev-python"
     assert data["provider"] == "claude"
     assert data["run_mode"] == "automate"
     assert isinstance(data["launch"], list)

@@ -38,8 +38,10 @@ def test_a_go_role_is_not_handed_the_python_gate() -> None:
     assert "skills::silent-fallback-gate" not in {s.name for s in plan.skills}
 
 
-def test_maintainer_keeps_backlog_discipline_and_drops_the_rule() -> None:
-    plan = compose("maintainer", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
+def test_python_composition_keeps_backlog_discipline_and_drops_the_rule() -> None:
+    plan = compose(
+        "trait-agent + dev::python", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[]
+    )
     assert "### dev_rule_silent_fallback" not in plan.prompt.text
     assert "### rule_backlog_discipline" in plan.prompt.text
     assert "skills::silent-fallback-gate" in {s.name for s in plan.skills}

@@ -37,12 +37,12 @@ def project(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     # Where claude keeps its transcripts, kept inside this test's sandbox.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-home"))
@@ -84,7 +84,7 @@ def test_a_subagent_session_leaves_its_event_log_written_live(project: Path):
             return []  # the engine is stubbed: no binary to ask
 
     payload = replace(
-        build_composition_payload(project, role_override="maintainer"), provider=StubbedSdk()
+        build_composition_payload(project, role_override="dev-python"), provider=StubbedSdk()
     )
     runner = SubAgentRunner(
         ProjectLayout.at(project),
@@ -162,7 +162,7 @@ def test_a_quota_warning_the_stream_alone_carries_reaches_the_log_as_it_happens(
             return []  # the engine is stubbed: no binary to ask
 
     payload = replace(
-        build_composition_payload(project, role_override="maintainer"), provider=StubbedSdk()
+        build_composition_payload(project, role_override="dev-python"), provider=StubbedSdk()
     )
     runner = SubAgentRunner(
         ProjectLayout.at(project),

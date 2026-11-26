@@ -114,17 +114,17 @@ def maintainer_project(tmp_path: Path) -> Assembler:
         provider="claude",
         library_paths=LIBRARY_LAYER_PATHS,
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[Path(p) for p in LIBRARY_LAYER_PATHS])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     return asm
 
 
 def _prompt(project_dir: Path, provider: str = "claude") -> str:
-    payload = build_preview_payload(project_dir, role="maintainer", provider=provider)
+    payload = build_preview_payload(project_dir, role="dev-python", provider=provider)
     assert payload.plan is not None
     return payload.plan.prompt.text
 

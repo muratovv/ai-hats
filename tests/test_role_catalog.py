@@ -38,16 +38,14 @@ def _write_flat_role(libroot: Path, name: str, injection: str, priorities: list[
 
 @pytest.fixture
 def fixture_roots(tmp_path):
-    """Known flat role set across the four scopes (root name = layer)."""
-    core, usage = tmp_path / "core", tmp_path / "usage"
-    devlayer, userlib = tmp_path / "ai-hats-dev", tmp_path / "userlib"
+    """Known flat role set across the three scopes (root name = layer)."""
+    core, usage, userlib = tmp_path / "core", tmp_path / "usage", tmp_path / "userlib"
     _write_flat_role(core, "wizard", "# ROLE: WIZARD\n\nbootstrap mentor.", ["User-clarity"])
     _write_flat_role(core, "judge", "# ROLE: JUDGE\n\njudge verdicts.", ["Decisiveness"])
     _write_flat_role(usage, "foo", "# ROLE: FOO DEVELOPER\n\nfoo prose.", ["Correctness", "Speed"])
     _write_flat_role(usage, "bar", "# ROLE: BAR\n\nbar prose.", ["Quality"])
-    _write_flat_role(devlayer, "selfdev", "# ROLE: SELF DEV\n\ndevelops the engine.", ["Coherence"])
     _write_flat_role(userlib, "baz", "# ROLE: BAZ\n\nbaz prose.", ["Velocity"])
-    return [Root(core), Root(usage), Root(devlayer), Root(userlib)]
+    return [Root(core), Root(usage), Root(userlib)]
 
 
 @pytest.mark.parametrize(
@@ -70,7 +68,7 @@ def test_summary_from_prompt(injection, expected):
         (Path("/x/ai_hats/library/core/judge.yaml"), "core"),
         (Path("/x/ai_hats/library/usage/assistant.yaml"), "usage"),
         (Path("/x/ai_hats/library/usage/dev/go-dev.yaml"), "usage"),
-        (Path("/x/ai_hats/library/ai-hats-dev/maintainer.yaml"), "ai-hats-dev"),
+        (Path("/proj/libraries/maintainer.yaml"), "user"),
         (Path("/home/u/.ai-hats/library/myrole.yaml"), "user"),
         (Path("/proj/libraries/baz.yaml"), "user"),
     ],
@@ -97,7 +95,7 @@ def test_render_carries_summary_and_priorities(fixture_roots):
 
 def test_render_all_includes_core(fixture_roots):
     catalog = render_role_catalog(fixture_roots, user_facing=False)
-    assert _names(catalog) == ["bar", "baz", "foo", "judge", "selfdev", "wizard"]
+    assert _names(catalog) == ["bar", "baz", "foo", "judge", "wizard"]
 
 
 def test_expand_noop_without_placeholder(tmp_path):

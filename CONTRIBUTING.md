@@ -125,7 +125,7 @@ is not a stage keeps a different prefix.
   and a refusal prints this command for the right directory. Run one in the
   **task worktree**, or name a commit with `REV=<sha>`. Each gate is a few-line
   script in the quality-gate skill's `hooks/`;
-  `bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/hooks/<gate>.sh --stages`
+  `bash libraries/skills/quality-gate/hooks/<gate>.sh --stages`
   prints what it requires, and `scripts/gates.sh list` names every stage there is.
 - `make help` — display available Makefile targets.
 
@@ -292,46 +292,48 @@ git gates are NOT re-checked at session start (the project is written
 at install time only), and they survive `self update` by content because the
 gate set is resolved fresh on every commit.
 
-## Library structure: the three layers
+## Library structure: the layers
 
 Built-in content (roles, traits, rules, skills, pipelines) ships inside the
-`ai_hats_library` data package, split into three layers loaded together —
-`core` → `usage` → `ai-hats-dev`, later wins a shared name:
+`ai_hats_library` data package, split into two layers loaded together —
+`core` → `usage`, later wins a shared name. Repo-specific components live
+outside the shipped package in `<repo>/libraries/` (the same project-local root
+any consumer project uses):
 
 - **`core/`** — engine fundament. System roles (`session-reviewer`,
   `judge-auditor`, …), base traits (`trait-base`, `trait-agent`,
-  `trait-analyst-base`, `base-judge`, `base-auditor`,
-  `trait-reflect-mode`), global rules, foundational skills
-  (`hatrack`, `git-mastery`, `review-*`, `judge-*`, …), all
-  pipelines + initial injections, and the provider scaffold template.
+  `base-judge`, `base-auditor`, `trait-reflect-mode`), global rules,
+  foundational skills (`hatrack`, `git-mastery`, `review-*`, `judge-*`, …),
+  all pipelines + initial injections, and the provider scaffold template.
   Without these the engine cannot bootstrap or run reflect pipelines.
 - **`usage/`** — curated content catalog. Opinionated roles
   (`assistant`, `architect`, `sre`, `go-dev`, …), domain traits
   (`trait-se-mindset`, `dev::*`, `env::*`), opt-in skills (golang stack,
   terraform, observability, system-design, component authoring, …).
-- **`ai-hats-dev/`** — what this repository wears to develop itself:
-  the `maintainer` role, its traits, and the gates wired
-  to this repo's CI. A consuming project has no use for any of it.
+- **`libraries/`** (repo-local, not shipped) — what this repository wears to
+  develop itself: `maintainer`, `ai-hats-dev`, `ai-hats-quality-gate`,
+  `overrides/`, and the gates wired to this repo's CI. A consuming project
+  never installs it and uses its own `<project>/libraries/` the exact same way.
 
 **Where does a new component go?** Decide by, in order:
 
 1. Is it referenced by name in `src/ai_hats/` code, or pulled in transitively
-   by a core trait (`trait-base`, `trait-agent`, `trait-analyst-base`,
-   `base-judge`, `base-auditor`, `trait-reflect-mode`)? → **core**.
+   by a core trait (`trait-base`, `trait-agent`, `base-judge`, `base-auditor`,
+   `trait-reflect-mode`)? → **core**.
 2. Does removing it break `ai-hats init` / `ai-hats self init` / a reflect
    pipeline? → **core**.
 3. Would a consuming project ever compose it? → **usage**.
 4. Otherwise only this repository composes it — its trigger surface names
-   ai-hats' own source, or it exists to develop ai-hats → **ai-hats-dev**.
+   ai-hats' own source, or it exists to develop ai-hats → **libraries/**.
 
 The layer is a property of the component, not of the bundle that composes it:
-resolution is name-based across all roots, so a trait in `ai-hats-dev/`
+resolution is name-based across all roots, so a composite in `libraries/`
 composing a skill in `usage/` is ordinary. Never move a component just to sit
 next to its composer.
 
 **Reading step 4.** The signal is the trigger surface, not the vocabulary. A
 component that says "ai-hats" in prose but fires on any project is `usage`; one
-that never says it but only ever fires here is `ai-hats-dev`. Step 4 is `yes`
+that never says it but only ever fires here belongs in `libraries/`. Step 4 is `yes`
 when the component names `src/ai_hats/…`, `packages/ai-hats-library/…`, this
 repo's `CONTRIBUTING.md`, `docs/adr/…` or `scripts/gates.sh` **as a
 dependency rather than as an example**. A guarded fast path (an `if [[ -d … ]]`
@@ -340,18 +342,17 @@ signal. What decides is **whose invariant the component holds**:
 `ticket-id-gate` names no repo path and runs in any project, yet what it refuses
 is "an id that is a dead link in the projects this library installs into" — a
 property of the SHIPPED library, false for a consumer's `libraries/`, where the
-id is a live link into that project's own tracker. It is `ai-hats-dev`, and so
-are `rule-delivery-gate` and `skill-lint-gate` beside it, for the same reason.
+id is a live link into that project's own tracker. It lives in `libraries/`, and so
+do `rule-delivery-gate` and `skill-lint-gate` beside it, for the same reason.
 
-| Component                                                    | Layer         | Why                                          |
-| ------------------------------------------------------------ | ------------- | -------------------------------------------- |
-| `trait-base`, `hatrack`, reflect pipelines                   | `core`        | the engine stops without them                |
-| `skill-template`, `skill-optimization`, `retro-to-framework` | `usage`       | any consumer authoring components wants them |
-| `quality-gate`, `doc-protocol`, `worktree-venv`              | `ai-hats-dev` | wired to this repo's gates and docs          |
-| `rule-delivery-gate`, `skill-lint-gate`, `ticket-id-gate`    | `ai-hats-dev` | hold the shipped library's publishing rules  |
-| `rule_composition_value_contract`                            | `ai-hats-dev` | names `CompositionResult` / `WrapRunner`     |
-| `skill-engineer` trait, `behaviorist` role                   | `usage`       | component-authoring craft, no repo path      |
-| `ai-hats-dev` trait                                          | `ai-hats-dev` | repo discipline shared by both roles here    |
+| Component                                                    | Layer        | Why                                          |
+| ------------------------------------------------------------ | ------------ | -------------------------------------------- |
+| `trait-base`, `hatrack`, reflect pipelines                   | `core`       | the engine stops without them                |
+| `skill-template`, `skill-optimization`, `retro-to-framework` | `usage`      | any consumer authoring components wants them |
+| `quality-gate`, `doc-protocol`, `worktree-venv`              | `libraries/` | wired to this repo's gates and docs          |
+| `rule-delivery-gate`, `skill-lint-gate`, `ticket-id-gate`    | `libraries/` | hold the shipped library's publishing rules  |
+| `skill-engineer` trait, `behaviorist` role                   | `usage`      | component-authoring craft, no repo path      |
+| `ai-hats-dev` composite, `maintainer` role                   | `libraries/` | repo discipline shared by roles editing here |
 
 The failure to avoid: a component in `core` whose body names `src/ai_hats/`.
 Every consumer then pays always-on tokens for ai-hats internals — which is how

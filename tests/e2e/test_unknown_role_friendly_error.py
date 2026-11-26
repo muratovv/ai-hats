@@ -66,7 +66,7 @@ def test_e2e_unknown_role_exits_clean_with_role_list(
     for marker in (
         _BOGUS,
         "Available roles:",
-        "maintainer",
+        "dev-python",
         "ai-hats list roles",
     ):
         assert marker in result.stderr, (

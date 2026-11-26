@@ -60,12 +60,12 @@ def project(tmp_path: Path, monkeypatch) -> Path:
     proj.mkdir()
     ProjectConfig(
         provider="claude",
-        library_paths=[str(LIBRARY_DIR)],
+        library_paths=[str(LIBRARY_DIR), str(REPO_ROOT / "libraries")],
         ai_hats_dir=".agent/ai-hats",
         active_role="maintainer",
         default_role="maintainer",
     ).save(proj / PROJECT_CONFIG)
-    asm = Assembler(proj, library_paths=[LIBRARY_DIR])
+    asm = Assembler(proj, library_paths=[LIBRARY_DIR, REPO_ROOT / "libraries"])
     asm.init()
     asm.set_role("maintainer", provider_name="claude")
     monkeypatch.chdir(proj)
@@ -424,12 +424,12 @@ def test_a_cli_surface_executes_the_argv_it_reported(tmp_path: Path, monkeypatch
     proj.mkdir()
     ProjectConfig(
         provider="cline",
-        library_paths=[str(LIBRARY_DIR)],
+        library_paths=[str(LIBRARY_DIR), str(REPO_ROOT / "libraries")],
         ai_hats_dir=".agent/ai-hats",
         active_role="maintainer",
         default_role="maintainer",
     ).save(proj / PROJECT_CONFIG)
-    asm = Assembler(proj, library_paths=[LIBRARY_DIR])
+    asm = Assembler(proj, library_paths=[LIBRARY_DIR, REPO_ROOT / "libraries"])
     asm.init()
     asm.set_role("maintainer", provider_name="cline")
     monkeypatch.chdir(proj)

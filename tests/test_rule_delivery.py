@@ -69,8 +69,10 @@ def test_edit_efficiency_folded_into_skill_and_rule_removed():
     assert "3+ Edits" in skill
 
 
-def test_maintainer_prompt_drops_the_harness_copy_and_keeps_backlog_discipline():
-    plan = compose("maintainer", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
+def test_agent_prompt_drops_the_harness_copy_and_keeps_backlog_discipline():
+    plan = compose(
+        "trait-base + trait-agent", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[]
+    )
     prompt = plan.prompt.text
     member_names = {m.name for b in plan.prompt.blocks for m in b.members}
     assert "Harness Reminders" not in prompt

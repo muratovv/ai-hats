@@ -65,6 +65,8 @@ def _init(launcher: Path, env: dict, project: Path) -> None:
     pkg = project / "src" / "demo"
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text("ORIGIN = 'main'\n")
+    repo_root = Path(__file__).resolve().parents[2]
+    shutil.copytree(repo_root / "libraries", project / "libraries")
     _git(project, "add", "-A")
     _git(project, "commit", "-m", "init")
     _run(

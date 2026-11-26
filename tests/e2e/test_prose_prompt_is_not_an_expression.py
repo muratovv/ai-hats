@@ -30,14 +30,14 @@ def _isolated_home(tmp_project) -> dict[str, str]:
 def test_a_sentence_is_the_prompt_and_re_was_removed(tmp_project) -> None:
     """HATS-2158: the sentence stays on argv; removed -re names its replacement."""
     config = tmp_project.path / "ai-hats.yaml"
-    config.write_text(config.read_text() + "default_role: maintainer\n")
+    config.write_text(config.read_text() + "default_role: dev-python\n")
     isolated = _isolated_home(tmp_project)
 
     launched = tmp_project.run(
         "-p", "grok", "--dry-run-json", _PROMPT, extra_env=isolated
     ).expect_ok()
     record = json.loads(launched.stdout)
-    assert record["role"] == "maintainer"
+    assert record["role"] == "dev-python"
     assert record["provider"] == "grok"
     assert _PROMPT in record["launch"]
 

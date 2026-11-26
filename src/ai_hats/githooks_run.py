@@ -293,10 +293,6 @@ def run_chain(
 
     # A gate's own $0 is its library path, so it cannot recover the event from it.
     extra = {ENV_HOOK_EVENT: event}
-    if journal is not None:
-        # The gates' relative fallback is only correct inside the builtin
-        # library; the resolved path is what makes it work everywhere.
-        extra["AI_HATS_BYPASS_JOURNAL"] = str(journal)
     drops = foreign_pin_drops(os.environ, project_dir)
 
     # Read the ref protocol ONCE and replay it into each script — one shared
@@ -329,6 +325,7 @@ def run_chain(
             extra_env=extra,
             drop_env=drops,
             log_path=None if logs is None else logs / f"{event}-{script.name}.log",
+            bypass_journal=journal,
         )
         if run.ok:
             continue

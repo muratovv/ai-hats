@@ -3,7 +3,7 @@
 flow:   a library author commits prose that still carries a tracker id, and the
         pre-commit gate has to refuse it before the id ships to other projects
 cmds:
-    bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/ticket-id-gate/pre-commit-ticket-ids.sh
+    bash libraries/hooks/ticket-id-gate/pre-commit-ticket-ids.sh
     python -m ai_hats.cli.githooks_hook pre-commit --project-dir . --githooks-dir .githooks
 expect: the hook blocks on a staged `<PREFIX>-<digits>`, spares the `<PREFIX>-NNN`
         placeholder beside it, honours the same-line allow marker, learns the
@@ -32,11 +32,7 @@ from _helpers.git import commit_file, git, init_repo
 pytestmark = [pytest.mark.integration, pytest.mark.guards]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HOOK = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/ticket-id-gate"
-    / "pre-commit-ticket-ids.sh"
-)
+HOOK = REPO_ROOT / "libraries/hooks/ticket-id-gate" / "pre-commit-ticket-ids.sh"
 PROSE = "packages/ai-hats-library/src/ai_hats_library/core/skills/demo/SKILL.md"
 
 

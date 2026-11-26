@@ -25,13 +25,18 @@ def _ident(hook) -> tuple:
     return (hook.app, hook.object, hook.at, run)
 
 
-def test_maintainer_hooks_match_the_shipped_role_without_a_global_overlay(
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_repo_local_maintainer_arms_expected_hooks_without_global_overlay(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setenv("AI_HATS_USER_HOME", str(tmp_path / "home"))
     project = tmp_path / "proj"
     project.mkdir()
-    ProjectConfig(provider="claude", library_paths=[]).save(project / PROJECT_CONFIG)
+    ProjectConfig(provider="claude", library_paths=[str(_REPO_ROOT / "libraries")]).save(
+        project / PROJECT_CONFIG
+    )
 
     candidate = build_preview_payload(project, role="maintainer").plan
     assert candidate is not None

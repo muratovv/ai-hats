@@ -25,10 +25,7 @@ pytestmark = pytest.mark.guards
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-HOOK = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/skill-lint-gate/pre-commit-skill-lint.sh"
-)
+HOOK = REPO_ROOT / "libraries/hooks/skill-lint-gate/pre-commit-skill-lint.sh"
 
 
 def _make_stub(path: Path, rc: int, message: str = "") -> Path:

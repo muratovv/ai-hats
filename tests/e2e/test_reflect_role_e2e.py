@@ -22,7 +22,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.observe]
 
 # ``maintainer`` ships in core (``library/core/roles/maintainer/``)
 # since HATS-433; reliable target for the audit user-way.
-TARGET_ROLE = "maintainer"
+TARGET_ROLE = "dev-python"
 
 # Python compose + materialize + PTY launch + ``/exit`` ≈ 5-15s on
 # warm cache; envelope buffer for cold network / first-load.

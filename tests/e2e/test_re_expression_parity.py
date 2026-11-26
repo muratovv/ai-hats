@@ -7,7 +7,7 @@ cmds:
     ai-hats --dry-run-json maintainer
     ai-hats -r maintainer --dry-run-json
     ai-hats -r maintainer+worker --dry-run-json
-    ai-hats -r "maintainer + worker" --dry-run-json
+    ai-hats -r "dev-python + worker" --dry-run-json
     ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
     ai-hats -r maintainer --dry-run
 expect: without -r the word is the prompt on the project role; -r names the
@@ -47,30 +47,30 @@ def _default_worker(tmp_project) -> None:
 
 def test_a_single_token_is_a_prompt_unless_r_names_the_role(tmp_project) -> None:
     _default_worker(tmp_project)
-    plain = _record(tmp_project, "--dry-run-json", "maintainer")
-    direct = _record(tmp_project, "-r", "maintainer", "--dry-run-json")
+    plain = _record(tmp_project, "--dry-run-json", "dev-python")
+    direct = _record(tmp_project, "-r", "dev-python", "--dry-run-json")
 
     assert plain["role"] == "worker"
-    assert "maintainer" in plain["launch"]
-    assert direct["role"] == "maintainer"
-    assert direct["composition"]["identity"] == "maintainer"
+    assert "dev-python" in plain["launch"]
+    assert direct["role"] == "dev-python"
+    assert direct["composition"]["identity"] == "dev-python"
     assert direct["composition"]["dsl"] == "re"
 
 
 def test_a_plus_without_spaces_reaches_the_parser_only_under_r(tmp_project) -> None:
     _default_worker(tmp_project)
     refused = tmp_project.run(
-        "-r", "maintainer", "deploy", timeout=15.0, extra_env=_isolated_home(tmp_project)
+        "-r", "dev-python", "deploy", timeout=15.0, extra_env=_isolated_home(tmp_project)
     ).expect_exit(2)
     assert _GUARD in refused.output
 
-    plain = _record(tmp_project, "--dry-run-json", "maintainer+worker")
+    plain = _record(tmp_project, "--dry-run-json", "dev-python+worker")
     assert plain["role"] == "worker"
-    assert "maintainer+worker" in plain["launch"]
+    assert "dev-python+worker" in plain["launch"]
 
     result = tmp_project.run(
         "-r",
-        "maintainer+worker",
+        "dev-python+worker",
         "--dry-run-json",
         timeout=30.0,
         extra_env=_isolated_home(tmp_project),
@@ -81,7 +81,7 @@ def test_a_plus_without_spaces_reaches_the_parser_only_under_r(tmp_project) -> N
 
 def test_a_quoted_sum_is_a_prompt_or_an_expression_by_role_flag(tmp_project) -> None:
     _default_worker(tmp_project)
-    expression = "maintainer + worker"
+    expression = "dev-python + worker"
     plain = _record(tmp_project, "--dry-run-json", expression)
     record = _record(tmp_project, "-r", expression, "--dry-run-json")
 
@@ -94,10 +94,10 @@ def test_a_quoted_sum_is_a_prompt_or_an_expression_by_role_flag(tmp_project) -> 
 def test_the_role_flag_still_dry_runs(tmp_project) -> None:
     shown = tmp_project.run(
         "-r",
-        "maintainer",
+        "dev-python",
         "--dry-run",
         timeout=30.0,
         extra_env=_isolated_home(tmp_project),
     ).expect_ok()
-    assert "maintainer" in shown.stdout
+    assert "dev-python" in shown.stdout
     assert _GUARD not in shown.output

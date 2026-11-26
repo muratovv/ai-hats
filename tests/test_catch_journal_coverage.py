@@ -16,15 +16,22 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
+LOCAL_LIB = REPO_ROOT / "libraries"
 
-#: Every layer that ships a gate, and every directory one can live in. The
-#: `ai-hats-dev` rows are not symmetry: `quality-gate` moved there, and a glob
-#: set blind to a layer reports the gates in it as clean.
+#: Every shipped layer that carries a gate, plus repo-local `libraries/`.
 HOOK_GLOBS = tuple(
     f"{layer}/skills/*/{where}/*.{ext}"
-    for layer in ("core", "usage", "ai-hats-dev")
+    for layer in ("core", "usage")
     for where in ("hooks", "git_hooks", "lib")
     for ext in ("sh", "py")
+)
+LOCAL_HOOK_GLOBS = (
+    *(
+        f"skills/*/{where}/*.{ext}"
+        for where in ("hooks", "git_hooks", "lib")
+        for ext in ("sh", "py")
+    ),
+    *(f"hooks/*/*.{ext}" for ext in ("sh", "py")),
 )
 
 #: Scripts under a hooks dir that decide nothing — journal plumbing, a reader, a
@@ -70,7 +77,9 @@ _NOT_A_CALL = (
 
 
 def gate_files() -> list[Path]:
-    return sorted(p for glob in HOOK_GLOBS for p in LIB.glob(glob) if p.name not in NOT_A_GATE)
+    shipped = [p for glob in HOOK_GLOBS for p in LIB.glob(glob)]
+    local = [p for glob in LOCAL_HOOK_GLOBS for p in LOCAL_LIB.glob(glob)]
+    return sorted(p for p in {*shipped, *local} if p.name not in NOT_A_GATE)
 
 
 def fires_a_verdict(text: str) -> bool:
@@ -128,19 +137,14 @@ def uncaught() -> dict[str, str]:
         if fires_a_verdict(path.read_text(errors="replace")) and not records_a_catch(
             effective_text(path)
         ):
-            out[path.name] = str(path.relative_to(LIB))
+            out[path.name] = str(path.relative_to(REPO_ROOT))
     return out
 
 
 def test_discovery_finds_the_gates():
-    """Green must mean 'checked and clean', never 'matched nothing'.
-
-    The floor sits just under today's inventory so that losing a whole LAYER —
-    the failure that let four `ai-hats-dev` gates read as clean — is red, not a
-    quieter list. A gate legitimately deleted still passes.
-    """
+    """Green must mean 'checked and clean', never 'matched nothing'."""
     files = gate_files()
-    assert len(files) >= 22, [str(p.relative_to(LIB)) for p in files]
+    assert len(files) >= 22, [str(p.relative_to(REPO_ROOT)) for p in files]
 
 
 def test_a_gate_that_denies_without_recording_is_reported():

@@ -14,13 +14,10 @@ earlier one:
   foundational skills, pipelines. Universal; without it nothing runs.
 - **`usage/`** — opinionated content catalog. Domain roles, `dev::` / `env::`
   traits, opt-in skills. Take what fits, ignore the rest.
-- **`ai-hats-dev/`** — the layer the ai-hats repository wears to develop
-  itself. It ships with the package but is addressed to that checkout;
-  nothing here is meant for a consuming project, and the wizard does not
-  offer its roles.
 
-Above all three sit your own overrides (`~/.ai-hats/library/`, a project's
-`libraries/`), which win by the same last-wins rule.
+Above both sit your own roots (`~/.ai-hats/library/`, a project's
+`libraries/`), which win by the same last-wins rule. Project-specific roles,
+traits, and gates belong in `<project>/libraries/`.
 
 When creating a component, the layer is a **plan-stage** answer,
 not a post-hoc one. Managing agent behavior is the `behaviorist` role: it

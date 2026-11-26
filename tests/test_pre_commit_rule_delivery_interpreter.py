@@ -14,11 +14,7 @@ from pathlib import Path
 
 HOOK_PATH = (
     Path(__file__).parent.parent
-    / "packages"
-    / "ai-hats-library"
-    / "src"
-    / "ai_hats_library"
-    / "ai-hats-dev"
+    / "libraries"
     / "hooks"
     / "rule-delivery-gate"
     / "pre-commit-rule-delivery.sh"

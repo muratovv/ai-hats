@@ -63,12 +63,12 @@ def project_with_maintainer_default(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(project)
     # HATS-1493: check_update_async is step 1 of the real human pipeline and
     # would fire a detached network probe from a test that spawns nothing else.
@@ -125,10 +125,10 @@ def _install_pty_capture(monkeypatch, sink: dict[str, Any]) -> None:
 # --------------------------------------------------------------------- #
 
 
-# One marker each from ai-hats-dev, trait-agent, and the role's own intro.
-TRAIT_MARKER_DEV = "Glossary-first"
+# One marker each from dev::python, trait-agent, and the role's own intro.
+TRAIT_MARKER_DEV = "## PYTHON DEVELOPMENT"
 TRAIT_MARKER_AGENT_PROTOCOL = "Agent Protocol"
-ROLE_MARKER_INTRO = "primary development assistant for the"
+ROLE_MARKER_INTRO = "PYTHON DEVELOPMENT ASSISTANT"
 SECTION_HEADER_RULES = "## RULES"
 SECTION_HEADER_PRIORITIES = "## PRIORITIES"
 
@@ -136,17 +136,11 @@ SECTION_HEADER_PRIORITIES = "## PRIORITIES"
 def test_bare_session_includes_full_role_injection(
     project_with_maintainer_default: Path, monkeypatch
 ):
-    """Bare ``ai-hats`` (no ``--role``) — the canonical HATS-452 trigger.
-
-    ``active_role: maintainer`` in ``ai-hats.yaml`` makes the runtime
-    resolve to the maintainer role. The composed system prompt MUST
-    contain the trait/role injection bodies. Pre-fix this fails: prompt
-    is missing every marker.
-    """
+    """Bare ``ai-hats`` (no ``--role``) — the canonical HATS-452 trigger."""
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, ["-r", "maintainer"])
+    result = CliRunner().invoke(main, ["-r", "dev-python"])
 
     assert result.exit_code == 0, (
         f"bare ai-hats exited {result.exit_code}\n"
@@ -179,31 +173,27 @@ def test_bare_session_includes_full_role_injection(
     # Body opens ahead of PRIORITIES; RULES follow that block (ADR-0035 D5).
     pri_pos = text.find(SECTION_HEADER_PRIORITIES)
     rules_pos = text.find(SECTION_HEADER_RULES)
-    dev_pos = text.find(TRAIT_MARKER_DEV)
-    assert 0 <= dev_pos < pri_pos < rules_pos, (
+    intro_pos = text.find(ROLE_MARKER_INTRO)
+    assert 0 <= intro_pos < pri_pos < rules_pos, (
         f"injection in wrong layout slot: "
-        f"PRIORITIES@{pri_pos}, ai-hats-dev@{dev_pos}, RULES@{rules_pos}"
+        f"PRIORITIES@{pri_pos}, intro@{intro_pos}, RULES@{rules_pos}"
     )
 
 
 def test_explicit_role_session_includes_full_role_injection(
     project_with_maintainer_default: Path, monkeypatch
 ):
-    """``ai-hats --role maintainer`` (explicit) — must also carry the
-    injection. Pre-fix this path also happens to work (role propagates
-    correctly through ComposeRole), but lock the contract so a future
-    refactor cannot regress only this branch.
-    """
+    """``ai-hats --role dev-python`` (explicit) — must also carry the injection."""
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    result = CliRunner().invoke(main, ["--role", "maintainer"])
+    result = CliRunner().invoke(main, ["--role", "dev-python"])
 
     assert result.exit_code == 0, (
-        f"ai-hats --role maintainer exited {result.exit_code}\n"
+        f"ai-hats --role dev-python exited {result.exit_code}\n"
         f"stdout:\n{result.output}\nexc:\n{result.exception!r}"
     )
     text = sink.get("prompt_text", "")
-    assert TRAIT_MARKER_DEV in text, f"--role maintainer regression: {TRAIT_MARKER_DEV!r} missing"
+    assert TRAIT_MARKER_DEV in text, f"--role dev-python regression: {TRAIT_MARKER_DEV!r} missing"
     assert TRAIT_MARKER_AGENT_PROTOCOL in text
     assert ROLE_MARKER_INTRO in text
