@@ -1,15 +1,9 @@
 ---
 name: golang-modernize
 description: >-
-  Continuously modernize Golang code to use the latest language features,
-  standard library improvements, and idiomatic patterns. Use this skill
-  whenever writing, reviewing, or refactoring Go code to ensure it
-  leverages modern Go idioms. Also use when the user asks about Go
-  upgrades, migration, modernization, deprecation, or when modernize
-  linter reports issues. Also covers tooling modernization: linters, SAST,
-  AI-powered code review in CI, and modern development practices. Trigger
-  this skill proactively when you notice old-style Go patterns that have
-  modern replacements.
+  Modern Go language features, stdlib idioms, and tooling upgrades. Use
+  when upgrading Go versions, refactoring legacy patterns, or addressing
+  modernize linter findings.
 user-invocable: true
 license: MIT
 compatibility: Designed for Claude Code or similar AI coding agents, and for projects using Golang.

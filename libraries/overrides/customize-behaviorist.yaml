@@ -1,4 +1,4 @@
 schema_version: 1
 type: override
 apply: "^behaviorist$"
-expr: "+ ai-hats-gates"
+expr: "+ ai-hats-dev + ai-hats-framework + ai-hats-behaviorist::prompt"

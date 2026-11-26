@@ -105,6 +105,24 @@ One grammar everywhere (`composite`, `override`, CLI `-r`):
 - **Suffix resolution:** a bare term matches any full name ending in `::<term>`
   or equal to `<term>`; zero matches or >1 match fails loudly with candidates.
 
+**Composition comments point down.** A comment in a `composite` or `override`
+`.yaml` follows `dev_rule_comment_discipline` plus reference direction:
+
+```yaml
+# ✅ a role composite saying why it takes a mixin — points DOWN
+# dev-python.yaml
+expr: >-
+  dev-python::prompt + dev::shell  # this role ships install scripts
+
+# ❌ a mixin composite naming its consumer — points UP (rots when dropped)
+# release-gates.yaml
+expr: >-
+  deploy-gate  # the release role installs its pre-push hook
+```
+
+Who composes a component belongs to the composition graph, not to the child
+component's comments.
+
 ### 4. Know when the edit takes effect
 
 There is no sync command. Compositions are built fresh at every launch, so an

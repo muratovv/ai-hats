@@ -27,7 +27,7 @@ from _helpers.hitl import drive_bare_hitl
 
 pytestmark = [pytest.mark.integration, pytest.mark.library]
 
-EXPR = "hypothesis-intake + worker"
+EXPR = "hypothesis-intake + trait-base + worker"
 
 
 def _prompt_body(full_text: str) -> str:

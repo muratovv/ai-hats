@@ -39,6 +39,7 @@ history and branch manipulation.
 - Types: feat, fix, refactor, docs, test, chore, ci
 - Commit messages explain WHY, not WHAT
 - Commit frequently with atomic changes
+- No `Co-Authored-By` trailers — commits are authored solely by the user
 - Check status before operations
 - Never force push without explicit approval
 
@@ -48,8 +49,8 @@ Before every `git add` / `git commit`:
 
 1. Run `git status` and `git diff --stat` to review what will be committed.
 2. For each file verify:
-   - Project code? (not agent config like ai-hats.yaml, .agent/)
-   - Meaningful content? (not empty placeholders)
+   - Project code? (not agent config like personal `ai-hats.yaml` exports, `.agent/`, `/cost` or quota dumps, or real session recordings)
+   - Meaningful content? (not empty placeholders or binary fixtures > ~5 KB under `tests/fixtures/`)
    - Belongs in the repo? (not .env, credentials, temp files)
 
 "Don't commit" failure modes (agent configs, empty placeholders, `.gitignore`

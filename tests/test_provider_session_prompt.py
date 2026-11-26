@@ -175,7 +175,7 @@ def test_composed_default_role_covers_canonical_baseline_content(tmp_path):
     for rule_name in (
         "global_rule_destructive_actions",
         "global_rule_resource_hygiene",
-        "dev_rule_secure_coding",
+        "dev_rule_comment_discipline",
         "dev_rule_tool_call_hygiene",
     ):
         assert rule_name in composed, f"always-on rule missing: {rule_name}"

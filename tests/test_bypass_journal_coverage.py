@@ -12,6 +12,7 @@ cruder failure, a hatch wired to nothing, which is how the whole class started.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -28,6 +29,12 @@ HOOK_GLOBS = (
     "usage/skills/*/hooks/*.py",
     "ai-hats-dev/skills/*/hooks/*.sh",
     "ai-hats-dev/skills/*/hooks/*.py",
+    "core/hooks/*/*.sh",
+    "core/hooks/*/*.py",
+    "usage/hooks/*/*.sh",
+    "usage/hooks/*/*.py",
+    "ai-hats-dev/hooks/*/*.sh",
+    "ai-hats-dev/hooks/*/*.py",
     "hooks/*.sh",
 )
 
@@ -184,13 +191,13 @@ def test_every_hatch_in_every_hook_is_journaled():
     )
 
 
-#: The one sanctioned way a gate reaches the journal (HATS-1337). Env first —
-#: the dispatcher resolves it and it is the only form correct for a gate shipped
-#: outside the builtin library; the relative path is the standalone fallback.
-JOURNAL_SOURCE = (
-    '. "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}"'
-)
-JOURNAL_RELATIVE = "../../../../hooks/bypass_journal.sh"
+def _expected_journal_relative(hook_path: Path) -> str:
+    return os.path.relpath(LIB / "hooks" / "bypass_journal.sh", hook_path.parent)
+
+
+def _expected_journal_source(hook_path: Path) -> str:
+    rel = _expected_journal_relative(hook_path)
+    return f'. "${{AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/{rel}}}"'
 
 
 def test_every_gate_sources_the_journal_the_one_sanctioned_way():
@@ -208,13 +215,19 @@ def test_every_gate_sources_the_journal_the_one_sanctioned_way():
         f"discovery went stale — only {len(sourcing)} gates source the journal"
     )
 
-    wrong_form = [str(p.relative_to(LIB)) for p in sourcing if JOURNAL_SOURCE not in p.read_text()]
-    assert not wrong_form, f"must source the journal as `{JOURNAL_SOURCE}`: {wrong_form}"
+    wrong_form = [
+        f"{p.relative_to(LIB)} (expected `{_expected_journal_source(p)}`)"
+        for p in sourcing
+        if _expected_journal_source(p) not in p.read_text()
+    ]
+    assert not wrong_form, (
+        f"gates must source the journal via env + relative fallback: {wrong_form}"
+    )
 
     unresolvable = [
         str(p.relative_to(LIB))
         for p in sourcing
-        if not (p.parent / JOURNAL_RELATIVE).resolve().is_file()
+        if not (p.parent / _expected_journal_relative(p)).resolve().is_file()
     ]
     assert not unresolvable, (
         f"the standalone fallback does not resolve from these gates: {unresolvable}"

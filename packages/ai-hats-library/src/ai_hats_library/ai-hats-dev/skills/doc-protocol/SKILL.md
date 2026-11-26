@@ -88,7 +88,7 @@ At plan stage, do NOT plan to enumerate every item. Instead:
 2. **Present a keep / drop / merge triage** via `AskUserQuestion` or as an explicit plan-stage fork.
 3. **Defaults:**
    - Keep **≤5** items.
-   - **Merge clusters** that share an audience (e.g., "judge / role-judge / role-auditor" → one entry for the reflection-role cluster).
+   - **Merge clusters** that share an audience (e.g., "judge / judge-auditor / role-judge" → one entry for the reflection-role cluster).
    - **Drop low-surface items** (engine-internal plumbing, names referenced only from code).
 
 Treat the task-description enumeration as **research notes** (which items
@@ -113,7 +113,7 @@ Result with triage: 4 hours saved + tighter doc.
 
 Doc text accumulates claims that were true once — a renamed skill, a moved
 path, a glob that stopped matching, a count that drifted. The invariant and the
-four kinds of checkable claim are rule `rule_verify_authored_claims`; this
+four kinds of checkable claim are in skill **verify-authored-claims**; this
 section is the doc-side recipe for applying it.
 
 ### Verification procedure (before commit)
@@ -185,7 +185,7 @@ Applies to translation tasks and drift-fix tasks alike — verification is ortho
 
 - **Settling style silently** — landing the PR and discovering 6 style questions only in review.
 - **Enumerating all ≥6 items** because they were listed in the task description — enumeration ≠ contract.
-- **Verifying only the names** on a doc that also asserts a glob, an "every"/"always", or a count — they rot the same way (rule `rule_verify_authored_claims`).
+- **Verifying only the names** on a doc that also asserts a glob, an "every"/"always", or a count — they rot the same way (skill **verify-authored-claims**).
 - **Lifting precedent doc structure** without asking "keep this or simplify?" — precedent drift bypasses user approval.
 - **Bundling style decisions into review feedback** — pay 2-3 rounds upstream of writing.
 
@@ -201,7 +201,7 @@ A doc task passes this protocol when:
 
 ## See also
 
-- `rule_verify_authored_claims` — the invariant §3 applies; covers injections and `SKILL.md` too, which this skill does not.
+- `verify-authored-claims` — the invariant §3 applies; covers prompt blocks and `SKILL.md` too, which this skill does not.
 - `design-minimalism` — same upstream principle (curate, don't enumerate), applied at design phase.
 - `scope-guard` — implementation-stage scope discipline.
 - `CONTRIBUTING.md#documentation-references` — numbered-refs format spec.

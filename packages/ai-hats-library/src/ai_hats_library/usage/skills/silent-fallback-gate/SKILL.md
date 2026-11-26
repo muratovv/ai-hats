@@ -1,8 +1,7 @@
 ---
 name: silent-fallback-gate
 description: >-
-  PreToolUse hook — refuses an Edit or Write that adds an inert broad
-  except. Use when a Python edit was blocked for a silent fallback.
+  PreToolUse silent-fallback gate for Python. Read to diagnose a block.
 ai_hats:
   schema_version: 1
   type: skill

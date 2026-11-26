@@ -101,7 +101,9 @@ def test_a_leading_sign_over_active_drops_the_skill(tmp_project):
     assert cut["composition"]["identity"] == "maintainer - devils-advocate"
     left = {skill["name"] for skill in cut["composition"]["skills"]}
     assert not any(name.endswith("devils-advocate") for name in left)
-    phrase = "steelmans the value"  # the skill's own description; OpenCode's index quotes it
+    phrase = (
+        "Skeptic value-challenge pass"  # the skill's own description; OpenCode's index quotes it
+    )
     kept = tmp_project.run(
         "-p", "opencode", "show-prompt", "maintainer", extra_env=isolated
     ).expect_ok()

@@ -6,13 +6,13 @@ Add your own roles, traits, rules, skills, and pipelines to ai-hats — without 
 
 When you install ai-hats, three layers ship as built-in content:
 
-- **`core/`** — engine fundament. System roles (`initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent`), base traits (`trait-base`, `trait-agent`, `trait-analyst-base`, `base-judge`, `base-auditor`, `trait-reflect-mode`), global rules, foundational skills (`hatrack`, `git-mastery`, `context-*`, `review-*`, etc.), and all reflect-pipeline YAML. Without these, `ai-hats init` / `ai-hats self init` / reflect pipelines do not work.
+- **`core/`** — engine fundament. System roles (`initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent`), base traits (`trait-base`, `trait-agent`, `base-judge`, `base-auditor`, `trait-reflect-mode`), global rules, foundational skills (`hatrack`, `git-mastery`, `context-*`, `review-*`, etc.), and all reflect-pipeline YAML. Without these, `ai-hats init` / `ai-hats self init` / reflect pipelines do not work.
 - **`usage/`** — curated content catalog. Opinionated roles (`assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`), domain traits (`trait-se-mindset`, `dev::python`, `dev::web`, `dev::shell`, `dev::go-*`, `env::proxmox`, …), and the optional skills (golang, terraform, ansible, observability, system-design, component authoring, …).
-- **`ai-hats-dev/`** — the layer the ai-hats repository wears to develop *itself*: the `maintainer` and `role-curator` roles, their traits, and the gates wired to this repo's CI. Nothing here is meant for a consuming project; it ships today only because it has not yet been unbundled.
+- **`ai-hats-dev/`** — the layer the ai-hats repository wears to develop *itself*: the `maintainer` role, its traits, and the gates wired to this repo's CI. Nothing here is meant for a consuming project; it ships today only because it has not yet been unbundled.
 
 The split is informational — all three layers are loaded at runtime, `core` → `usage` → `ai-hats-dev`, and a later layer wins a name it shares with an earlier one. You can override any of them from your own library path.
 
-Deciding which layer a *new* component belongs to is `CONTRIBUTING.md` § "Library structure"; in this repo it is `role-curator`'s call.
+Deciding which layer a *new* component belongs to is `CONTRIBUTING.md` § "Library structure: the three layers"; in this repo it is `behaviorist`'s call.
 
 ## Override points (last-wins precedence)
 
@@ -791,7 +791,7 @@ Verify with `ai-hats config status` and `ai-hats list overrides` — no fork of 
 
 ## Engine internals, for verifying a composition
 
-Written for the `role-curator` / `maintainer` / `behaviorist` roles; kept out of always-on prompt injections so it costs zero resident tokens until needed.
+Written for the `maintainer` / `behaviorist` roles; kept out of always-on prompt injections so it costs zero resident tokens until needed.
 
 ### The objects
 
@@ -848,7 +848,7 @@ from pathlib import Path
 from ai_hats.composition_seam import build_preview_payload
 
 wt = Path(".").resolve()   # run this FROM inside the worktree
-payload = build_preview_payload(wt, role="role-curator")
+payload = build_preview_payload(wt, role="behaviorist")
 assert payload.plan is not None
 assert not payload.diagnostics
 ```

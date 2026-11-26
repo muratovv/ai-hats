@@ -61,16 +61,17 @@ def test_positional_prompt_and_role_expression_stay_separate(tmp_project) -> Non
 
 
 def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
+    expr = "hypothesis-intake + trait-base + worker"
     result = tmp_project.run(
         "dry-run",
-        "hypothesis-intake + worker",
+        expr,
         "--json",
         extra_env=_empty_user_home(tmp_project),
     ).expect_ok()
     record = json.loads(result.stdout)
     composition = record["composition"]
-    assert record["role"] == "hypothesis-intake + worker"
-    assert composition["identity"] == "hypothesis-intake + worker"
+    assert record["role"] == expr
+    assert composition["identity"] == expr
 
     body, *named = composition["prompt"]["blocks"]
     members = [m["name"] for m in body["members"]]
@@ -88,10 +89,11 @@ def test_dry_run_json_projects_the_candidate_plan(tmp_project) -> None:
     assert [(hook["object"], hook["at"]) for hook in external] == [("fs.remove", "critical-path")]
 
     brought = {t["term"]: t["brought_by"] for t in composition["trace"]}
-    assert brought["trait-base"] == "hypothesis-intake"
-    assert brought["worker"] == "hypothesis-intake + worker"
-    assert brought["skills::safety-guard"] == "trait-base"
-    assert brought["skills::consent-policy"] == "trait-base"
+    assert brought["trait-base"] == expr
+    assert brought["safety-block"] == "trait-base"
+    assert brought["worker"] == expr
+    assert brought["skills::safety-guard"] == "safety-block"
+    assert brought["skills::consent-policy"] == "safety-block"
     assert record["notes"] == [], "a clean expression over the shipped copy warns about nothing"
 
 

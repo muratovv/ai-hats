@@ -1,6 +1,6 @@
 schema_version: 1
 type: composite
 expr: >-
-  judge-auditor::prompt + judge-auditor::priorities + trait-analyst-base
+  judge-auditor::prompt + judge-auditor::priorities + trait-base
   + base-auditor + review-hypothesis + review-proposal + judge-auditor-protocol
 tags: [role, automate]

@@ -1,10 +1,9 @@
 ---
 name: devils-advocate
 description: >-
-  The Approach & counter stage of the plan-gate — a skeptic value-counter
-  that steelmans the value, then challenges whether the work is worth
-  doing (needed? missed anything? another way?) before scoping. Reached
-  through plan-gate, not as an independent trigger.
+  Skeptic value-challenge pass for design plans. Use when filling
+  plan.md's Approach & counter section before scoping a non-trivial task
+  (reached via plan-gate).
 license: MIT
 ai_hats:
   schema_version: 1

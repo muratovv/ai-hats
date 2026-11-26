@@ -70,7 +70,7 @@ def test_the_session_start_is_ai_hats_own_point():
 
     ``startup`` permits ``on_error: warn``: unlike the wt teardown points, no data
     is protected here, so whether a stale gate blocks the launch is the declaring
-    role's call (``role-curator`` warns where ``maintainer`` refuses).
+    role's call (``behaviorist`` warns where ``maintainer`` refuses).
     """
     assert owns_app(AI_HATS_APP)
     assert AI_HATS_APP in KNOWN_APPS

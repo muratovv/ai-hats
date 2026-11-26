@@ -43,7 +43,7 @@ def _lib_text(*parts: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("trait", ["trait-base", "trait-analyst-base"])
+@pytest.mark.parametrize("trait", ["trait-base"])
 def test_harness_reminder_left_both_base_traits(trait):
     plan = compose(trait, ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])
     text = plan.prompt.text
@@ -87,7 +87,7 @@ def test_maintainer_prompt_drops_the_harness_copy_and_keeps_backlog_discipline()
 
 @pytest.mark.parametrize(
     "rule_name",
-    ["global_rule_destructive_actions", "dev_rule_secure_coding", "rule_backlog_discipline"],
+    ["global_rule_destructive_actions", "dev_rule_comment_discipline", "rule_backlog_discipline"],
 )
 def test_composed_rule_body_reaches_prompt(rule_name):
     plan = compose(f"rules::{rule_name}", ROOTS, layout=ProjectLayout.at(REPO_ROOT), diagnostics=[])

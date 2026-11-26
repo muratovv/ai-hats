@@ -30,8 +30,7 @@ LIB_USAGE = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_librar
 @pytest.fixture
 def project_with_maintainer(tmp_path: Path, monkeypatch) -> Path:
     """Tmp project pointing at this repo's library layers (core + usage)
-    so the real composition is exercised, including the new
-    ``rule_composition_value_contract`` rule wired into ``trait-agent``.
+    so the real composition is exercised.
     """
     project = tmp_path / "proj"
     project.mkdir()

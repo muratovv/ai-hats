@@ -114,10 +114,10 @@ Wizard is one-shot — to change provider / role / prefix later use `ai-hats con
 
 In the flat library model, a **role** is any composite tagged `role` (or any expression that yields a valid plan) — definition in [1]. The shipped library is layered:
 
-| Layer                                                 | Roles                                                                                                                           | When to pick                                       |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `packages/ai-hats-library/src/ai_hats_library/usage/` | `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`                    | Curated user-facing — pick one.                    |
-| `packages/ai-hats-library/src/ai_hats_library/core/`  | `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `role-auditor`, `hypothesis-intake`, `test-agent` | Engine-internal — do **not** pick as your primary. |
+| Layer                                                 | Roles                                                                                                           | When to pick                                       |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `packages/ai-hats-library/src/ai_hats_library/usage/` | `assistant`, `dev-python`, `dev-web`, `behaviorist`, `architect`, `sre`, `go-dev`, `tech-writer`, `designer`    | Curated user-facing — pick one.                    |
+| `packages/ai-hats-library/src/ai_hats_library/core/`  | `initial-wizard`, `session-reviewer`, `judge-auditor`, `judge`, `role-judge`, `hypothesis-intake`, `test-agent` | Engine-internal — do **not** pick as your primary. |
 
 Bring-your-own composites go under `~/.ai-hats/library/<name>.yaml` or `<project>/libraries/<name>.yaml`. Override precedence and full library layout — see [3].
 

@@ -1,13 +1,7 @@
 ---
 name: safety-guard
 description: >-
-  PreToolUse hooks that refuse destructive commands, ask before a
-  shared-state write, block raw merges of task branches into a base branch
-  outside the review flow, refuse a gate flag the agent writes for itself,
-  keep the tracker writable only through `rack`, refuse the harness task
-  list, and turn a consent-declared move into a question for the
-  supervisor. Infrastructure — read it to diagnose a block, not to invoke
-  it.
+  PreToolUse safety and consent hooks. Read only to diagnose a block.
 ai_hats:
   schema_version: 1
   type: skill

@@ -1,6 +1,6 @@
 schema_version: 1
 type: composite
 expr: >-
-  judge::prompt + judge::priorities + trait-base + trait-agent + base-judge
-  + trait-reflect-mode + judge-protocol
+  judge::prompt + judge::priorities + trait-base + base-judge
+  + trait-reflect-mode + judge-protocol + hatrack
 tags: [role, hitl]

@@ -19,9 +19,8 @@ HOOK_PATH = (
     / "src"
     / "ai_hats_library"
     / "ai-hats-dev"
-    / "skills"
+    / "hooks"
     / "rule-delivery-gate"
-    / "git_hooks"
     / "pre-commit-rule-delivery.sh"
 )
 

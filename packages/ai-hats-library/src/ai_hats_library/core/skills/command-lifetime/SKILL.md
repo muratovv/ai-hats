@@ -1,9 +1,7 @@
 ---
 name: command-lifetime
 description: >-
-  Diagnose a shell command refused or flagged for having no bound on its
-  lifetime — an unbounded while/until loop, an unbounded background
-  launch, or a long-running command with no timeout.
+  PreToolUse lifetime guard for shell commands. Read to diagnose a block.
 ai_hats:
   schema_version: 1
   type: skill

@@ -57,13 +57,9 @@ def _term_kind(term: str) -> str:
     return "other"
 
 
-#: The two roles that edit this repo and drive cards to `done`. Named once: two
-#: tests below ask the same pair a different question, and a third copy is how
-#: they would start disagreeing about who "both roles" are.
-_GATED_ROLES = (
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml",
-    "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml",
-)
+#: Shipped role(s) in `ai-hats-dev` that edit this repo and drive cards to `done`
+#: (`behaviorist` receives `ai-hats-dev` via this repo's project override).
+_GATED_ROLES = ("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml",)
 
 
 def _read(rel: str) -> str:
@@ -150,7 +146,6 @@ def test_maintainer_composition_has_expected_traits() -> None:
         "skill-engineer",
         "ai-hats-dev",
         "ai-hats-framework",
-        "ai-hats-gates",
         "dev::python",
         "dev::shell",
     }
@@ -168,20 +163,15 @@ def test_maintainer_injection_has_role_header() -> None:
 @pytest.mark.parametrize(
     "needle",
     [
-        # CONTRIBUTING-derived policies
-        "Conventional Commits",
-        "What NOT to commit",
-        "Branches and commits",
-        # Canonical CLI
-        "ai-hats self update",
+        # Delegated commit/ops pointers
+        "git-mastery",
+        "ai-hats-ops",
         "Glossary-first",
         # Architectural defaults (design preferences)
         "Strict typed contracts",
         "Immutable state",
         "Open registries",
         "Bash-composable",
-        # Anti-patterns (testability, memory dedup)
-        "Memory pattern duplication",
     ],
 )
 def test_ai_hats_dev_injection_contains(needle: str) -> None:
@@ -221,7 +211,7 @@ def test_moved_discipline_still_has_a_home() -> None:
     doc = (LIBRARY / "ai-hats-dev/skills/doc-protocol/SKILL.md").read_text()
     assert "Numbered-refs" in doc
     rule = (LIBRARY / "core/rules/rule_backlog_discipline.md").read_text()
-    assert "agent-behaviour hypotheses" in rule
+    assert "agent-behaviour hypotheses" in rule.lower()
     gate = (LIBRARY / "ai-hats-dev/skills/quality-gate/SKILL.md").read_text()
     assert "outside" in gate and "Python process" in gate
 
@@ -231,6 +221,8 @@ def test_shared_discipline_reaches_both_roles() -> None:
     content test cannot see. Both roles that edit this repo must carry it."""
     for path in _GATED_ROLES:
         assert "ai-hats-dev" in _load(path).composition.traits, path
+    override = _read("libraries/overrides/customize-behaviorist.yaml")
+    assert "ai-hats-dev" in override
 
 
 def test_repo_discipline_is_not_duplicated() -> None:
@@ -242,7 +234,7 @@ def test_repo_discipline_is_not_duplicated() -> None:
     specialties = _load(
         "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
     ).injection
-    for heading in ("### Branches and commits", "### Anti-patterns to refuse"):
+    for heading in ("### Branches, commits & repo ops", "### Architectural defaults"):
         assert heading in shared and heading not in specialties, heading
     assert "### E2E gate" not in shared and "### E2E gate" not in specialties
     assert "### Release flow" in specialties and "### Release flow" not in shared
@@ -260,26 +252,46 @@ def test_single_consumer_trait_was_folded_into_its_role() -> None:
 
 
 def test_the_gate_carrier_reaches_both_roles() -> None:
-    """Both roles edit `src/ai_hats/` and merge to master, so every road into
-    `review` / `done` / a merge owes the same refusal.
-
-    Asserted on the COMPOSITION edge, not on either role's own file: since
-    HATS-1955 the rows live in `ai-hats-gates`, and a copy left behind in a role
-    would satisfy a file-level read while the trait it no longer needs rots. The
-    gate's EFFECT is `tests/e2e/test_done_gate.py`'s — a row resolved is not a
-    row that ran.
-    """
+    """Both roles editing this repo (`maintainer` directly, `behaviorist` via
+    project override) carry `ai-hats-dev`, which bundles the card gates."""
+    assert not (LIBRARY / "ai-hats-dev/ai-hats-gates.yaml").exists()
     for path in _GATED_ROLES:
-        assert "ai-hats-gates" in _load(path).composition.traits, path
+        assert "ai-hats-dev" in _load(path).composition.traits, path
         assert not _load(path).composition.apps, (
             f"{path} kept its own apps block; the carrier trait is the one copy"
         )
+    override = _read("libraries/overrides/customize-behaviorist.yaml")
+    assert "ai-hats-dev" in override
+
+    dev_terms = {
+        t.name
+        for t in parse_expr(
+            str(
+                yaml.safe_load((LIBRARY / "ai-hats-dev/ai-hats-dev.yaml").read_text()).get("expr")
+                or ""
+            )
+        ).terms
+        if t.sign > 0
+    }
+    assert "ai-hats-quality-gate" in dev_terms
+
+    gate_terms = {
+        t.name
+        for t in parse_expr(
+            str(
+                yaml.safe_load((LIBRARY / "ai-hats-dev/ai-hats-quality-gate.yaml").read_text()).get(
+                    "expr"
+                )
+                or ""
+            )
+        ).terms
+        if t.sign > 0
+    }
+    assert {"review-gate-review", "done-gate-done", "merge-gate-pre-merge"} <= gate_terms
 
     hook_dir = LIBRARY / "ai-hats-dev/hooks/quality-gate"
     rows = []
     for path in sorted(hook_dir.glob("*.yaml")):
-        import yaml
-
         data = yaml.safe_load(path.read_text()) or {}
         if data.get("kind") == "workflow":
             rows.append(data)
@@ -298,6 +310,9 @@ def test_ai_hats_dev_attaches_doc_protocol() -> None:
 def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     """HATS-1834: the rule was absorbed by the skill that enforces it."""
     trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
+    gate_carrier = _load(
+        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
+    )
     assert "dev_rule_e2e_gate" not in trait.composition.rules
     assert not (LIBRARY / "core/rules/dev_rule_e2e_gate").exists()
 
@@ -305,7 +320,8 @@ def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     assert "tests/e2e/" in gate and "@pytest.mark.integration" in gate
     # The always-on notice is the skill description. The injection no longer repeats it.
     assert "When a change owes an e2e test" in gate
-    assert "quality-gate" in trait.composition.skills
+    assert "quality-gate" in gate_carrier.composition.skills
+    assert "ai-hats-quality-gate" in trait.composition.traits
     assert "### E2E gate" not in trait.injection
 
 
@@ -321,10 +337,10 @@ def test_the_layer_split_is_carried_by_no_component() -> None:
     assert framework.composition.rules == []
     assert framework.composition.skills == []
 
-    curator = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml")
+    maintainer = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
     for carrier in ("rule_core_vs_usage_split", "library-layer-split"):
-        assert carrier not in curator.composition.rules
-        assert carrier not in curator.composition.skills
+        assert carrier not in maintainer.composition.rules
+        assert carrier not in maintainer.composition.skills
 
 
 def test_ai_hats_framework_injection_mentions_layered_library() -> None:
@@ -364,9 +380,11 @@ def test_trait_se_mindset_attaches_predictive_accounting() -> None:
 # --- Initial-wizard wiring -------------------------------------------------
 
 
-def test_initial_wizard_includes_ai_hats_framework_trait() -> None:
+def test_initial_wizard_omits_framework_layer_blurb() -> None:
+    """HATS-2181: initial-wizard only onboards a project; it does not need
+    ai-hats-framework's layer-authoring prompt."""
     role = _load("packages/ai-hats-library/src/ai_hats_library/core/initial-wizard.yaml")
-    assert "ai-hats-framework" in role.composition.traits
+    assert "ai-hats-framework" not in role.composition.traits
 
 
 # --- Rule extensions (existing rules, new content) -------------------------
@@ -376,8 +394,8 @@ def test_rule_backlog_discipline_has_hyp_vs_technical_risk() -> None:
     body = _read(
         "packages/ai-hats-library/src/ai_hats_library/core/rules/rule_backlog_discipline.md"
     )
-    assert "HYP vs technical risk" in body
-    assert "agent-behaviour" in body or "agent-behavior" in body
+    assert "HYP / PROP" in body
+    assert "agent-behaviour" in body.lower() or "agent-behavior" in body.lower()
 
 
 def test_scope_guard_has_skeleton_signal_bullet() -> None:
@@ -393,7 +411,7 @@ def test_glossary_has_reflect_role_mapping_table() -> None:
     body = _read("docs/glossary.md")
     # Compact table introduced by HATS-381 promoting reference_ai_hats_reflect_roles.
     assert "ai-hats reflect roles" in body
-    assert "role-auditor" in body
+    assert "judge-auditor" in body
     assert "role-judge" in body
 
 
@@ -409,16 +427,14 @@ def test_contributing_has_maintainer_pointer() -> None:
 
 
 def test_assistant_has_expected_traits() -> None:
-    """HATS-433: personal-workflow removed. HATS-510 (5a): integration::google
-    dropped (opinionated default did not fit non-Google users) → 6 traits."""
+    """HATS-2181: dev::python and dev::shell detached so assistant stays a
+    clean universal baseline distinct from dev-python."""
     role = _load("packages/ai-hats-library/src/ai_hats_library/usage/assistant.yaml")
     expected = {
         "trait-base",
         "trait-agent",
         "trait-se-mindset",
         "trait-researcher-mindset",
-        "dev::python",
-        "dev::shell",
     }
     assert set(role.composition.traits) == expected
 
@@ -510,7 +526,7 @@ def test_doc_catalog_mentions_dev_python(doc_rel: str) -> None:
 
 BEHAVIORIST = "packages/ai-hats-library/src/ai_hats_library/usage/behaviorist.yaml"
 SKILL_ENGINEER = "packages/ai-hats-library/src/ai_hats_library/usage/skill-engineer.yaml"
-ROLE_CURATOR = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/role-curator.yaml"
+REPO_BEHAVIORIST_PROMPT = "libraries/ai-hats-behaviorist/prompt.md"
 HYP_PROTOCOL = (
     "packages/ai-hats-library/src/ai_hats_library/usage/skills/"
     "library-change-hypothesis-protocol/SKILL.md"
@@ -524,30 +540,30 @@ def test_behaviorist_carries_the_gear_to_automate() -> None:
     assert "dev::shell" in traits and "dev::python" in traits
 
 
-@pytest.mark.parametrize(
-    "heading", ["### Start from an observation", "### Confirm it reached the prompt"]
-)
-def test_craft_entry_and_exit_live_in_the_shared_trait(heading: str) -> None:
-    """Moved, not copied: the trait owns both ends of the craft, so every role
-    composing it gets them — and the role injection does not repeat them."""
-    assert heading in _load(SKILL_ENGINEER).injection
-    assert heading not in _load(BEHAVIORIST).injection
+def test_craft_entry_lives_in_the_shared_trait() -> None:
+    """Moved, not copied: the trait owns the craft entry and points to
+    composition-verification, so every role composing it gets them — and the
+    role injection does not repeat them."""
+    trait_inj = _load(SKILL_ENGINEER).injection
+    assert "### Start from an observation" in trait_inj
+    assert "composition-verification" in trait_inj
+    assert "### Start from an observation" not in _load(BEHAVIORIST).injection
 
 
 def test_verification_is_a_skill_not_an_inline_recipe() -> None:
     """A procedure with branches is a skill (loaded on trigger), not always-on
     prose duplicated per role."""
     assert "composition-verification" in _load(SKILL_ENGINEER).composition.skills
-    curator = _load(ROLE_CURATOR).injection
-    assert "composition-verification" in curator
-    assert "a.composer.compose(" not in curator
+    repo_prompt = _read(REPO_BEHAVIORIST_PROMPT)
+    assert "composition-verification" in repo_prompt
+    assert "a.composer.compose(" not in repo_prompt
 
 
 def test_hypothesis_protocol_reaches_any_project() -> None:
     """Filing the prediction is part of the craft, so it rides the trait — and
     its body must not name this repository, or consumers cannot follow it."""
     assert "library-change-hypothesis-protocol" in _load(SKILL_ENGINEER).composition.skills
-    assert "library-change-hypothesis-protocol" not in _load(ROLE_CURATOR).composition.skills
+    assert not (LIBRARY / "ai-hats-dev/role-curator.yaml").exists()
     body = _read(HYP_PROTOCOL)
     for repo_path in ("packages/ai-hats-library", "src/ai_hats/", "cli/maintenance.py"):
         assert repo_path not in body, repo_path

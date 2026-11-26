@@ -1,12 +1,9 @@
 ---
 name: golang-design-patterns
 description: >-
-  Idiomatic Golang design patterns — functional options, constructors,
-  error flow and cascading, resource management and lifecycle, graceful
-  shutdown, resilience, architecture, dependency injection, data handling,
-  and streaming. Apply when designing Go APIs, structuring applications,
-  choosing between patterns, making design decisions, architectural
-  choices, or production hardening.
+  Idiomatic Go design and architecture patterns. Use when designing Go
+  APIs, functional options, resource lifecycles, graceful shutdown, or
+  resilient service structures.
 user-invocable: false
 license: MIT
 compatibility: Designed for Claude Code or similar AI coding agents, and for projects using Golang.

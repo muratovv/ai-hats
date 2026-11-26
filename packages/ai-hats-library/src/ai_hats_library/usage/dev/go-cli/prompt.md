@@ -3,8 +3,9 @@ schema_version: 1
 type: prompt
 block: body
 ---
+
 ## GO CLI
 
-Build CLIs with Cobra + Viper. Respect Unix conventions: stdout for
-data, stderr for diagnostics, exit codes meaningful, signals handled,
-shell completion provided, version embedded at build time.
+Keep stdout strictly for machine-readable output and stderr for
+diagnostics; propagate OS signals into `context.Context` and return
+meaningful exit codes.

@@ -35,11 +35,11 @@ SKILL_SRC = (
 MAINTAINER_ROLE = (
     REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
 )
-#: The TRAIT that carries the shipped binding since HATS-1955. The rows left the
-#: roles so three of them could share one copy; reading a role here would assert
-#: an empty block and pass for the wrong reason.
+#: The TRAIT that carries the shipped binding (`ai-hats-quality-gate`). The rows live
+#: on the shared trait so roles editing this repo share one copy; reading a role
+#: here would assert an empty block and pass for the wrong reason.
 GATES_TRAIT = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-gates.yaml"
+    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
 )
 
 TASKS_SUB = Path(".agent") / "ai-hats" / "tracker" / "backlog" / "tasks"
@@ -93,7 +93,7 @@ def gate_stages(gate: str) -> list[str]:
 
 
 def shipped_apps() -> dict:
-    """The ``composition.apps`` block the ``ai-hats-gates`` trait actually ships.
+    """The ``composition.apps`` block the ``ai-hats-dev`` trait actually ships.
 
     Read from the library rather than restated here, so the sandbox exercises
     the rows under review — a hand-copied literal drifts from them in silence,
@@ -138,9 +138,18 @@ def _seed_library(project: Path, *, bind: bool, overlay: bool = False, role: str
     shutil.copytree(SKILL_SRC, lib / "skills" / SKILL)
     shutil.copytree(GATES_TRAIT.parent / "hooks" / SKILL, lib / "hooks" / SKILL)
 
-    # The augment road: the same rows on a composite, so a role can be armed by an
-    # override instead of by editing the role. Shape of `ai-hats-gates`.
-    (lib / "carrier.yaml").write_text(GATES_TRAIT.read_text(encoding="utf-8"), encoding="utf-8")
+    # The augment road: the same gate rows on a composite, so a role can be armed by an
+    # override instead of by editing the role.
+    hook_dir = GATES_TRAIT.parent / "hooks" / SKILL
+    gate_hook_terms = {p.stem for p in hook_dir.glob("*.yaml")}
+    gates_data = yaml.safe_load(GATES_TRAIT.read_text(encoding="utf-8")) or {}
+    carrier_terms = [
+        t for t in str(gates_data.get("expr") or "").split() if t == SKILL or t in gate_hook_terms
+    ]
+    (lib / "carrier.yaml").write_text(
+        f"schema_version: 1\ntype: composite\nexpr: {' + '.join(carrier_terms)}\n",
+        encoding="utf-8",
+    )
 
     gated_expr = "gated::prompt + carrier" if bind else f"gated::prompt + skills::{SKILL}"
     for name, expr in (

@@ -141,6 +141,14 @@ rack transition PROP-025 accept       # named edge; or --state accepted
 contracts. Cross-backlog links (`related_hypotheses`, `source_task`) mirror
 automatically; the derived read-views refresh on every write — no manual `sync`.
 
+**HYP vs technical risk:** Reserve HYP/PROP for **agent-behaviour hypotheses**
+(decisions, triggers, practices). Do not file a HYP for carry-over technical,
+migration, harness, documentation, or coordination risks surfaced in review —
+they pay heavy scaffolding (`validation_log`, votes, judge triage). Attach
+bound technical risks to the relevant task via
+`rack transition <FOLLOW_UP_ID> --log "…"` (or as plan additions); unbound
+non-behavioural risks can be skipped.
+
 ## Task lifecycle — edges, policy, cadence
 
 ### Legal transitions (this backlog's FSM)
@@ -175,10 +183,14 @@ completes** — never batch every transition at the end. Finished work left in
 | `execute/review → failed`                    | the task cannot be completed                       | **self-retrospective** (mandatory — why it failed), then `failed → brainstorm` to re-plan                                                                                   |
 | any non-terminal `→ cancelled`               | won't-fix / duplicate / obsolete                   | requires `--resolution "<why>"` (the audit trail); the worktree is discarded — work is not preserved                                                                        |
 
-**Before `plan → execute`, re-validate the premise:** scan the card for a
-retracted/superseded driver since the plan was authored; if the justification is
-stale, bounce to `brainstorm` instead of building on a dead premise
-(`rule_backlog_discipline §5`).
+**Before `plan → execute`, re-validate the premise (and on any premise
+retraction):** writing `[RETRACTED]` / `[SUPERSEDED]`, *"no longer holds"* /
+*"driver changed"*, or removing a plan's strategic driver or sole consumer
+while a card sits in `plan` / `execute` is a **go/no-go transition trigger**,
+not a routine description or work-log edit. Bounce the card back to
+`brainstorm` so `plan-gate` → `devils-advocate` re-fires before execute work —
+do not rationalize *"substance unchanged"* when the underlying justification
+collapsed.
 
 ### Completion
 

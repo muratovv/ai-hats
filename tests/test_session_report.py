@@ -82,7 +82,7 @@ def _composition(**overrides) -> CompositionPlan:
                     "->done",
                     payload("quality-gate/hooks/done-gate.sh"),
                     OnError.REFUSE,
-                    "ai-hats-gates",
+                    "ai-hats-dev",
                 ),
                 ExternalHook(
                     "wt", None, "teardown[merge]", payload("x/hooks/drain.sh"), None, "skills::x"
@@ -336,7 +336,7 @@ def test_composition_section_shows_hooks_by_kind_and_consent_ends(tmp_path: Path
             "digest": composition["hooks"]["external"][1]["run"]["digest"],
         },
         "on_error": "refuse",
-        "declared_by": "ai-hats-gates",
+        "declared_by": "ai-hats-dev",
     }
     assert composition["hooks"]["external"][3] == {
         "app": "consent_gate",
@@ -357,7 +357,7 @@ def test_composition_section_shows_hooks_by_kind_and_consent_ends(tmp_path: Path
         in text
     )
     assert (
-        "external  rack.tasks '->done'  /lib/skills/quality-gate/hooks/done-gate.sh  on_error=refuse  by ai-hats-gates"
+        "external  rack.tasks '->done'  /lib/skills/quality-gate/hooks/done-gate.sh  on_error=refuse  by ai-hats-dev"
         in text
     )
     assert "external  wt 'teardown[merge]'  /lib/skills/x/hooks/drain.sh  by skills::x" in text
@@ -395,7 +395,7 @@ def test_the_checks_section_names_the_gate_and_where_it_runs_from(tmp_path: Path
     assert check["runs_from"] == str(mirror / "hooks" / "done-gate.sh")
     assert check["planned"] is True
     assert "rack:->done" in text and "quality-gate/hooks/done-gate.sh" in text
-    assert "on_error=refuse  by ai-hats-gates" in text
+    assert "on_error=refuse  by ai-hats-dev" in text
 
 
 def test_an_entry_shows_its_source_and_one_from_outside_the_composition_is_marked(tmp_path: Path):

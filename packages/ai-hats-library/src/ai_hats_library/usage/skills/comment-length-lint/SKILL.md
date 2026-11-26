@@ -1,9 +1,7 @@
 ---
 name: comment-length-lint
 description: >-
-  PostToolUse hook — flags oversized comment blocks and docstrings on
-  every `.py` you Edit/Write and forwards them non-blockingly; fail-open,
-  no manual invocation.
+  PostToolUse comment/docstring length hook for Python; no manual use.
 ai_hats:
   schema_version: 1
   type: skill

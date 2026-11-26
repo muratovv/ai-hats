@@ -4646,7 +4646,7 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/ticket-id-gate/git_hooks/pre-commit-ticket-ids.sh
+  bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/ticket-id-gate/pre-commit-ticket-ids.sh
   python -m ai_hats.cli.githooks_hook pre-commit --project-dir . --githooks-dir .githooks
   ```
 
@@ -4906,7 +4906,7 @@ as a claim to check, not as evidence.
 
   ```console
   git worktree add --detach <wt>
-  python -m ai_hats config show-prompt --role role-curator
+  python -m ai_hats config show-prompt --role maintainer
   ```
 
 - **expect** — stdout carries the trait as edited in the WORKTREE, not the main checkout's copy of it — asserted on content, never status, because the failure mode is exit 0 with the block present and carrying the wrong text

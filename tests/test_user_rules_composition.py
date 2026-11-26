@@ -88,7 +88,7 @@ def test_with_user_rules_defaults_to_empty():
 
 
 def test_with_user_rules_returns_copy_leaving_original_intact():
-    """``rule_composition_value_contract §1``: derive, never mutate."""
+    """ADR-0005 §1 (composition value contract): derive, never mutate."""
     original = _bare_result()
     derived = original.with_user_rules([Path("a.md")])
     assert original.user_rules == ()
