@@ -13,7 +13,7 @@ from __future__ import annotations
 LIBRARY_PKG = "ai_hats_library"
 
 # Composition layers under the library root, lowest priority first.
-LIBRARY_LAYERS = ("core", "usage", "ai-hats-dev")
+LIBRARY_LAYERS = ("core", "usage")
 
 # The subset a dir must hold to BE a library root. Kept apart from
 # LIBRARY_LAYERS so a newer integrator still validates an older library wheel

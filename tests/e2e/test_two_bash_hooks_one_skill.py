@@ -111,7 +111,7 @@ def _skill_with_two_bash_probes(project: Path) -> Path:
             f"run: skills/{SKILL}/hooks/{script}\n"
         )
     (lib / "probe-override.yaml").write_text(
-        "schema_version: 1\ntype: override\napply: maintainer\nexpr: + probe-one + probe-two\n"
+        "schema_version: 1\ntype: override\napply: dev-python\nexpr: + probe-one + probe-two\n"
     )
     return dest
 
@@ -128,7 +128,7 @@ def project(shared_launcher, tmp_path_factory):
     init_repo(proj)
     _skill_with_two_bash_probes(proj)
     result = subprocess.run(  # noqa: S603 - launcher path from the session fixture
-        [str(launcher), "self", "init", "-p", "claude", "-r", "maintainer", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "claude", "-r", "dev-python", "--no-wizard"],
         cwd=str(proj),
         env=env,
         capture_output=True,
@@ -137,7 +137,7 @@ def project(shared_launcher, tmp_path_factory):
     )
     if result.returncode != 0:
         raise AssertionError(f"self init failed:\n{result.stdout}\n{result.stderr}")
-    settings = build_session_settings(proj, role="maintainer", session_id=SESSION_ID)
+    settings = build_session_settings(proj, role="dev-python", session_id=SESSION_ID)
     return proj, env, settings
 
 

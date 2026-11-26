@@ -128,9 +128,13 @@ def components(lib: Path) -> list[Component]:
     """Every component file in the library, layer by layer (flat and legacy)."""
     out: list[Component] = []
     seen_paths: set[Path] = set()
-    for layer in sorted(
+    scan_roots = sorted(
         p for p in lib.iterdir() if p.is_dir() and p.name not in {"hooks", "__pycache__"}
-    ):
+    )
+    local_libs = lib.parents[2] / "libraries" if len(lib.parents) >= 3 else None
+    if local_libs is not None and local_libs.is_dir() and local_libs not in scan_roots:
+        scan_roots.append(local_libs)
+    for layer in scan_roots:
         for kind, fname in KIND_FILE.items():
             directory = layer / kind
             if not directory.is_dir():

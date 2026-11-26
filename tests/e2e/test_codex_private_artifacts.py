@@ -127,7 +127,7 @@ def _run(
     mode: str,
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     before = set(capture_dir.glob("*.json"))
-    argv = [str(ai_hats_shim), "-p", "codex", "-r", "maintainer"]
+    argv = [str(ai_hats_shim), "-p", "codex", "-r", "dev-python"]
     stdin = ""
     if kind == "automate":
         argv = [
@@ -137,7 +137,7 @@ def _run(
             "-p",
             "codex",
             "-r",
-            "maintainer",
+            "dev-python",
             "--isolation",
             "discard",
             "--prompt",
@@ -200,8 +200,8 @@ def test_codex_hitl_and_automate_artifacts_are_private(tmp_path: Path, ai_hats_s
     ProjectConfig(
         provider="codex",
         library_paths=[str(LIBRARY_DIR)],
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     Assembler(project, library_paths=[LIBRARY_DIR]).init()
     init_repo(project)

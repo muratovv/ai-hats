@@ -173,7 +173,7 @@ ai-hats list overrides
 - **User-wide (`~/.ai-hats/library/overrides/<slug>.yaml`)** — applies to **every** project you open (e.g. adding your personal workflow composite to every `hitl`-tagged role with `apply: "^hitl$"`).
 - **Project-local (`<project>/libraries/overrides/<slug>.yaml`)** — tracked in git with the repository, so every contributor and worktree gets the same gates and notes.
 
-**Fold order:** built-in layers (`core` → `usage` → `ai-hats-dev`) → entry-point packages → user roots (`~/.ai-hats/library/`, `~/.ai-hats/config.yaml` `library.paths`) → project roots (`ai-hats.yaml` `library.paths`, `<project>/libraries/`, `--library`) → CLI `-r`. Composite definitions resolve first; overrides apply afterwards in `(layer, path)` order, so later layers win:
+**Fold order:** built-in layers (`core` → `usage`) → entry-point packages → user roots (`~/.ai-hats/library/`, `~/.ai-hats/config.yaml` `library.paths`) → project roots (`ai-hats.yaml` `library.paths`, `<project>/libraries/`, `--library`) → CLI `-r`. Composite definitions resolve first; overrides apply afterwards in `(layer, path)` order, so later layers win:
 
 | user override | project override | result                             |
 | ------------- | ---------------- | ---------------------------------- |
@@ -343,7 +343,7 @@ If only one of `AI_HATS_PTY_IN_FD` or `AI_HATS_PTY_OUT_FD` is set, `ai-hats` use
 
 **[2]** — [`docs/how-to.md`](how-to.md) — override cookbook: full recipes for §4, plus the recovery table referenced from §8.
 
-**[3]** — [`docs/how-to-extend.md`](how-to-extend.md) — flat library layout (`core/` / `usage/` / `ai-hats-dev/`), override precedence, recipes for adding your own composites, prompts, hooks, skills, and overrides.
+**[3]** — [`docs/how-to-extend.md`](how-to-extend.md) — flat library layout (`core/` / `usage/` + `<project>/libraries/`), override precedence, recipes for adding your own composites, prompts, hooks, skills, and overrides.
 
 **[4]** — [`docs/how-to-feedback-loop.md`](how-to-feedback-loop.md) — reflect-session and reflect-hypothesis in practice; policy threshold tuning; what the retro emits.
 

@@ -47,7 +47,7 @@ def maintainer_project(shared_launcher, tmp_path: Path, monkeypatch):
     init_repo(project, branch="master", harden=True)
 
     initialized = subprocess.run(  # noqa: S603 - launcher from the installed e2e fixture
-        [str(launcher), "self", "init", "-p", "claude", "-r", "maintainer", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "claude", "-r", "dev-python", "--no-wizard"],
         cwd=project,
         env=env,
         capture_output=True,
@@ -63,7 +63,7 @@ def maintainer_project(shared_launcher, tmp_path: Path, monkeypatch):
     scripts = project / "scripts"
     scripts.mkdir(exist_ok=True)
     shutil.copy2(REPO_ROOT / "scripts" / "gates.sh", scripts / "gates.sh")
-    hooks = project / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
+    hooks = project / "libraries/skills/quality-gate"
     shutil.copytree(REPO_ROOT / hooks.relative_to(project), hooks)
     runner = tmp_path / "runner.sh"
     runner.write_text(
@@ -78,7 +78,7 @@ def maintainer_project(shared_launcher, tmp_path: Path, monkeypatch):
     git(project, "add", "-A")
     git(project, "commit", "--no-verify", "-m", "seed gate project")
 
-    settings = build_session_settings(project, role="maintainer", session_id="sid-card-gate")
+    settings = build_session_settings(project, role="dev-python", session_id="sid-card-gate")
     return project, env, settings
 
 

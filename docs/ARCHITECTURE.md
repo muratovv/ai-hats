@@ -61,7 +61,7 @@ From flat DSL to materialized session — one processing pipeline producing a pu
 
 <!-- Source: docs/assets/diagrams/composition-flow.d2 — render: docs/assets/diagrams/render.sh -->
 
-Root order (lowest → highest): shipped `core` → `usage` → `ai-hats-dev` → `ai_hats.skills` entry-point packages → `~/.ai-hats/library/` → `~/.ai-hats/config.yaml` (`library.paths`) → project `ai-hats.yaml` (`library.paths`) → `<project>/libraries/` → `--library`. Composite definitions merge first; `override` files apply afterwards in `(layer, path)` order, followed by the configured expression (`library.default` / `local.yaml` `active`) and any CLI `-r` expression.
+Root order (lowest → highest): shipped `core` → `usage` → `ai_hats.skills` entry-point packages → `~/.ai-hats/library/` → `~/.ai-hats/config.yaml` (`library.paths`) → project `ai-hats.yaml` (`library.paths`) → `<project>/libraries/` → `--library`. Composite definitions merge first; `override` files apply afterwards in `(layer, path)` order, followed by the configured expression (`library.default` / `local.yaml` `active`) and any CLI `-r` expression.
 
 <a id="materialization"></a>
 
@@ -244,13 +244,9 @@ ai_hats_library/
     rules/<name>.md                  # env_rule_proxmox_infra
     hooks/<skill>/<name>.yaml        # usage-layer runtime/git/worktree hook bindings
     skills/<name>/SKILL.md           # 55+ skills (golang-*, terraform, ansible, observability, system-design, ...)
-  ai-hats-dev/                       # this repository's own maintainer/curator layer
-    <name>.yaml + <name>/prompt.md   # maintainer, ai-hats-dev
-    hooks/<skill>/<name>.yaml        # card gates, pre-push, skill-lint, rule-delivery, ticket-id, worktree-venv
-    skills/<name>/SKILL.md           # quality-gate, doc-protocol, d2-diagrams, red-attribution, ...
 ```
 
-All three layers load in order `core` → `usage` → `ai-hats-dev`. User and project roots layer on top via `~/.ai-hats/library/`, `~/.ai-hats/config.yaml` (`library.paths`), project `ai-hats.yaml` (`library.paths`), `<project>/libraries/`, and `--library` — see [11].
+Both shipped layers load in order `core` → `usage`. User and project roots layer on top via `~/.ai-hats/library/`, `~/.ai-hats/config.yaml` (`library.paths`), project `ai-hats.yaml` (`library.paths`), `<project>/libraries/` (where this repository's own `maintainer`, `ai-hats-dev`, and quality gates live), and `--library` — see [11].
 
 Vendored `golang-*` skills carry the upstream commit SHA, LICENSE, and attribution in `metadata.yaml.upstream.*`.
 

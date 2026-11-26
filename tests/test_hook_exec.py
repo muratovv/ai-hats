@@ -356,6 +356,34 @@ def test_pass(tmp_path):
     assert run.ok
 
 
+def test_run_hook_injects_bypass_journal_by_default_and_respects_none(tmp_path, monkeypatch):
+    monkeypatch.delenv("AI_HATS_BYPASS_JOURNAL", raising=False)
+    seen = tmp_path / "seen.txt"
+    probe = _script(
+        tmp_path / "probe.sh",
+        f'printf "%s" "${{AI_HATS_BYPASS_JOURNAL:-<unset>}}" > "{seen}"\nexit 0\n',
+    )
+    run = run_hook(
+        probe,
+        budget=10,
+        deadline=Deadline.without_lock(10, why="unit test"),
+        project_dir=tmp_path,
+    )
+    assert run.ok
+    journal_path = Path(seen.read_text())
+    assert journal_path.name == "bypass_journal.sh" and journal_path.is_file()
+
+    run_none = run_hook(
+        probe,
+        budget=10,
+        deadline=Deadline.without_lock(10, why="unit test"),
+        project_dir=tmp_path,
+        bypass_journal=None,
+    )
+    assert run_none.ok
+    assert seen.read_text() == "<unset>"
+
+
 def test_non_executable_is_corrupt(tmp_path):
     p = tmp_path / "ne.sh"
     p.write_text("#!/usr/bin/env bash\nexit 0\n")  # no +x

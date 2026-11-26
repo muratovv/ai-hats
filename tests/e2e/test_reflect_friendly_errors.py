@@ -36,7 +36,7 @@ def provider_less_project(tmp_project):
     "argv",
     [
         pytest.param(("reflect", "all"), id="reflect-all"),
-        pytest.param(("reflect", "role", "maintainer"), id="reflect-role"),
+        pytest.param(("reflect", "role", "dev-python"), id="reflect-role"),
         pytest.param(("reflect", "roles"), id="reflect-roles"),
         pytest.param(("reflect", "issue", "something broken"), id="reflect-issue"),
     ],

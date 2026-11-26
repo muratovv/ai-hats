@@ -44,8 +44,8 @@ class _FlatComponent:
 
 def _term_kind(term: str) -> str:
     rel = term.replace("::", "/")
-    for layer in LIBRARY_LAYERS:
-        base = LIBRARY / layer
+    roots = [*(LIBRARY / layer for layer in LIBRARY_LAYERS), REPO_ROOT / "libraries"]
+    for base in roots:
         if (base / "skills" / rel / "SKILL.md").is_file() or (base / rel / "SKILL.md").is_file():
             return "skill"
         if (base / "rules" / f"{rel}.md").is_file() or (base / f"{rel}.md").is_file():
@@ -57,9 +57,9 @@ def _term_kind(term: str) -> str:
     return "other"
 
 
-#: Shipped role(s) in `ai-hats-dev` that edit this repo and drive cards to `done`
+#: Repo-local role(s) in `libraries/` that edit this repo and drive cards to `done`
 #: (`behaviorist` receives `ai-hats-dev` via this repo's project override).
-_GATED_ROLES = ("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml",)
+_GATED_ROLES = ("libraries/maintainer.yaml",)
 
 
 def _read(rel: str) -> str:
@@ -89,7 +89,7 @@ def _load(rel: str) -> _FlatComponent:
 
 
 def test_maintainer_role_exists() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    role = _load("libraries/maintainer.yaml")
     assert role.name == "maintainer"
 
 
@@ -113,7 +113,7 @@ def test_layer_decision_is_not_a_component() -> None:
     assert not (LIBRARY / "ai-hats-dev/skills/library-layer-split").exists()
 
     contributing = (REPO_ROOT / "CONTRIBUTING.md").read_text()
-    for layer in ("**core**", "**usage**", "**ai-hats-dev**"):
+    for layer in ("**core**", "**usage**", "**libraries/**"):
         assert layer in contributing, f"CONTRIBUTING must name the {layer} layer"
 
 
@@ -122,7 +122,7 @@ def test_layer_decision_is_not_a_component() -> None:
     [
         "packages/ai-hats-library/src/ai_hats_library/core/skills/design-minimalism/SKILL.md",
         "packages/ai-hats-library/src/ai_hats_library/core/skills/predictive-accounting/SKILL.md",
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/doc-protocol/SKILL.md",
+        "libraries/skills/doc-protocol/SKILL.md",
     ],
 )
 def test_new_skill_exists_with_frontmatter(skill_rel: str) -> None:
@@ -136,7 +136,7 @@ def test_new_skill_exists_with_frontmatter(skill_rel: str) -> None:
 
 
 def test_maintainer_composition_has_expected_traits() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    role = _load("libraries/maintainer.yaml")
     # HATS-433: personal-workflow dropped — now layered via user-scope `--global`.
     expected = {
         "trait-base",
@@ -153,7 +153,7 @@ def test_maintainer_composition_has_expected_traits() -> None:
 
 
 def test_maintainer_injection_has_role_header() -> None:
-    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    role = _load("libraries/maintainer.yaml")
     assert "AI-HATS MAINTAINER" in role.injection
 
 
@@ -176,14 +176,14 @@ def test_maintainer_injection_has_role_header() -> None:
 )
 def test_ai_hats_dev_injection_contains(needle: str) -> None:
     """Repo discipline every role editing this checkout needs."""
-    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
+    trait = _load("libraries/ai-hats-dev.yaml")
     assert needle in trait.injection, f"missing in ai-hats-dev injection: {needle!r}"
 
 
 def test_maintainer_role_injection_contains() -> None:
     """Release flow stays on the role. Diagrams moved to the skill a single
     role takes, which is not a trait."""
-    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    role = _load("libraries/maintainer.yaml")
     assert "Release flow" in role.injection
     assert "Diagrams (d2)" not in role.injection
     assert "d2-diagrams" in role.composition.skills
@@ -202,17 +202,17 @@ def test_maintainer_role_injection_contains() -> None:
     ],
 )
 def test_d2_diagrams_skill_holds_the_craft(needle: str) -> None:
-    text = (LIBRARY / "ai-hats-dev/skills/d2-diagrams/SKILL.md").read_text()
+    text = (REPO_ROOT / "libraries/skills/d2-diagrams/SKILL.md").read_text()
     assert needle in text, needle
 
 
 def test_moved_discipline_still_has_a_home() -> None:
     """The injection copies left. The homes they pointed at still say the thing."""
-    doc = (LIBRARY / "ai-hats-dev/skills/doc-protocol/SKILL.md").read_text()
+    doc = (REPO_ROOT / "libraries/skills/doc-protocol/SKILL.md").read_text()
     assert "Numbered-refs" in doc
     rule = (LIBRARY / "core/rules/rule_backlog_discipline.md").read_text()
     assert "agent-behaviour hypotheses" in rule.lower()
-    gate = (LIBRARY / "ai-hats-dev/skills/quality-gate/SKILL.md").read_text()
+    gate = (REPO_ROOT / "libraries/skills/quality-gate/SKILL.md").read_text()
     assert "outside" in gate and "Python process" in gate
 
 
@@ -228,12 +228,8 @@ def test_shared_discipline_reaches_both_roles() -> None:
 def test_repo_discipline_is_not_duplicated() -> None:
     """Moved, not copied: a section present in the shared trait AND in the
     maintainer injection would reach that role twice."""
-    shared = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml"
-    ).injection
-    specialties = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml"
-    ).injection
+    shared = _load("libraries/ai-hats-dev.yaml").injection
+    specialties = _load("libraries/maintainer.yaml").injection
     for heading in ("### Branches, commits & repo ops", "### Architectural defaults"):
         assert heading in shared and heading not in specialties, heading
     assert "### E2E gate" not in shared and "### E2E gate" not in specialties
@@ -246,15 +242,16 @@ def test_repo_discipline_is_not_duplicated() -> None:
 def test_single_consumer_trait_was_folded_into_its_role() -> None:
     """`ai-hats-maintainer` had exactly one composer, so its content belongs in
     that role. A trait no second role would take only adds an indirection."""
-    assert not (LIBRARY / "ai-hats-dev/traits/ai-hats-maintainer").exists()
-    role = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    assert not (REPO_ROOT / "libraries/traits/ai-hats-maintainer").exists()
+    role = _load("libraries/maintainer.yaml")
     assert "ai-hats-maintainer" not in role.composition.traits
 
 
 def test_the_gate_carrier_reaches_both_roles() -> None:
     """Both roles editing this repo (`maintainer` directly, `behaviorist` via
     project override) carry `ai-hats-dev`, which bundles the card gates."""
-    assert not (LIBRARY / "ai-hats-dev/ai-hats-gates.yaml").exists()
+    local_lib = REPO_ROOT / "libraries"
+    assert not (local_lib / "ai-hats-gates.yaml").exists()
     for path in _GATED_ROLES:
         assert "ai-hats-dev" in _load(path).composition.traits, path
         assert not _load(path).composition.apps, (
@@ -266,10 +263,7 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
     dev_terms = {
         t.name
         for t in parse_expr(
-            str(
-                yaml.safe_load((LIBRARY / "ai-hats-dev/ai-hats-dev.yaml").read_text()).get("expr")
-                or ""
-            )
+            str(yaml.safe_load((local_lib / "ai-hats-dev.yaml").read_text()).get("expr") or "")
         ).terms
         if t.sign > 0
     }
@@ -279,9 +273,7 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
         t.name
         for t in parse_expr(
             str(
-                yaml.safe_load((LIBRARY / "ai-hats-dev/ai-hats-quality-gate.yaml").read_text()).get(
-                    "expr"
-                )
+                yaml.safe_load((local_lib / "ai-hats-quality-gate.yaml").read_text()).get("expr")
                 or ""
             )
         ).terms
@@ -289,7 +281,7 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
     }
     assert {"review-gate-review", "done-gate-done", "merge-gate-pre-merge"} <= gate_terms
 
-    hook_dir = LIBRARY / "ai-hats-dev/hooks/quality-gate"
+    hook_dir = local_lib / "hooks/quality-gate"
     rows = []
     for path in sorted(hook_dir.glob("*.yaml")):
         data = yaml.safe_load(path.read_text()) or {}
@@ -303,20 +295,18 @@ def test_the_gate_carrier_reaches_both_roles() -> None:
 
 def test_ai_hats_dev_attaches_doc_protocol() -> None:
     """It followed its section: `### Documentation discipline` points at it."""
-    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
+    trait = _load("libraries/ai-hats-dev.yaml")
     assert "doc-protocol" in trait.composition.skills
 
 
 def test_e2e_gate_policy_folded_into_the_gate_skill() -> None:
     """HATS-1834: the rule was absorbed by the skill that enforces it."""
-    trait = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-dev.yaml")
-    gate_carrier = _load(
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/ai-hats-quality-gate.yaml"
-    )
+    trait = _load("libraries/ai-hats-dev.yaml")
+    gate_carrier = _load("libraries/ai-hats-quality-gate.yaml")
     assert "dev_rule_e2e_gate" not in trait.composition.rules
     assert not (LIBRARY / "core/rules/dev_rule_e2e_gate").exists()
 
-    gate = (LIBRARY / "ai-hats-dev/skills/quality-gate/SKILL.md").read_text()
+    gate = (REPO_ROOT / "libraries/skills/quality-gate/SKILL.md").read_text()
     assert "tests/e2e/" in gate and "@pytest.mark.integration" in gate
     # The always-on notice is the skill description. The injection no longer repeats it.
     assert "When a change owes an e2e test" in gate
@@ -337,7 +327,7 @@ def test_the_layer_split_is_carried_by_no_component() -> None:
     assert framework.composition.rules == []
     assert framework.composition.skills == []
 
-    maintainer = _load("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer.yaml")
+    maintainer = _load("libraries/maintainer.yaml")
     for carrier in ("rule_core_vs_usage_split", "library-layer-split"):
         assert carrier not in maintainer.composition.rules
         assert carrier not in maintainer.composition.skills
@@ -349,7 +339,7 @@ def test_ai_hats_framework_injection_mentions_layered_library() -> None:
     # HATS-1629: assert the layering, not a path spelling — pinning the literal
     # is what let a retired path survive here. HATS-1834: and no source path at
     # all, since a consumer's library lives in site-packages, not the checkout.
-    for layer in ("`core/`", "`usage/`", "`ai-hats-dev/`"):
+    for layer in ("`core/`", "`usage/`", "`libraries/`"):
         assert layer in inj, f"injection must name the {layer} layer"
     assert "universal" in inj.lower()
     assert "packages/ai-hats-library" not in inj

@@ -230,7 +230,7 @@ def _real_project(tmp_path: Path, *, active_role: str | None) -> Path:
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
         active_role=active_role or "",
-        default_role="maintainer",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     Assembler(project, library_paths=[LIBRARY_DIR]).init()
     return project
@@ -254,11 +254,11 @@ def _compose_spy():
 
 def test_session_start_composes_exactly_once(tmp_path: Path):
     """HATS-1435: the seam composes once and hands the plan downstream."""
-    project = _real_project(tmp_path, active_role="maintainer")
+    project = _real_project(tmp_path, active_role="dev-python")
     with _compose_spy() as calls:
         payload = build_composition_payload(project, interactive=True)
     assert len(calls) == 1, f"expected exactly one compose, got: {calls}"
-    assert payload.plan is not None and payload.plan.identity == "maintainer"
+    assert payload.plan is not None and payload.plan.identity == "dev-python"
 
 
 def test_first_run_session_start_composes_exactly_once(tmp_path: Path):
@@ -267,7 +267,7 @@ def test_first_run_session_start_composes_exactly_once(tmp_path: Path):
     with _compose_spy() as calls:
         payload = build_composition_payload(project, interactive=True)
     assert len(calls) == 1, f"expected exactly one compose, got: {calls}"
-    assert payload.plan is not None and payload.plan.identity == "maintainer"
+    assert payload.plan is not None and payload.plan.identity == "dev-python"
 
 
 def _traits(plan) -> dict[str, str | None]:
@@ -280,11 +280,11 @@ def _traits(plan) -> dict[str, str | None]:
 def test_an_overlay_remove_shows_in_the_trace_and_the_trait_leaves(tmp_path: Path):
     """A project override subtracts a trait. The trace names the override and
     the term is gone from what the session composed."""
-    project = _real_project(tmp_path, active_role="maintainer")
+    project = _real_project(tmp_path, active_role="dev-python")
     override = project / "libraries" / "drop-shell.yaml"
     override.parent.mkdir()
     override.write_text(
-        'schema_version: 1\ntype: override\napply: "^maintainer$"\nexpr: "- dev::shell"\n'
+        'schema_version: 1\ntype: override\napply: "^dev-python$"\nexpr: "- dev::shell"\n'
     )
 
     payload = build_composition_payload(project, interactive=False)
@@ -298,36 +298,36 @@ def test_an_overlay_remove_shows_in_the_trace_and_the_trait_leaves(tmp_path: Pat
 def test_runtime_role_composition_shows_in_the_trace(tmp_path: Path):
     """HATS-1456: a trait the expression adds is attributed to the expression
     itself, and the expression is the plan's identity. ``leader`` is one the
-    ``maintainer`` role does not declare, so the attribution is the runtime's."""
-    project = _real_project(tmp_path, active_role="maintainer")
+    ``dev-python`` role does not declare, so the attribution is the runtime's."""
+    project = _real_project(tmp_path, active_role="dev-python")
     payload = build_composition_payload(
-        project, role_override="maintainer + leader", interactive=False
+        project, role_override="dev-python + leader", interactive=False
     )
 
-    assert payload.plan.identity == "maintainer + leader"
+    assert payload.plan.identity == "dev-python + leader"
     brought = {t.term: t.brought_by for t in payload.plan.trace if t.removed_by is None}
-    assert brought["leader"] == "maintainer + leader"
-    assert brought["ai-hats-framework"] == "maintainer", "the role's own traits stay the role's"
+    assert brought["leader"] == "dev-python + leader"
+    assert brought["dev::python"] == "dev-python", "the role's own traits stay the role's"
 
 
 def test_runtime_role_composition_role_in_second_position(tmp_path: Path):
     """An expression may name a second role. The flat library composes it."""
-    project = _real_project(tmp_path, active_role="maintainer")
+    project = _real_project(tmp_path, active_role="dev-python")
     payload = build_composition_payload(
-        project, role_override="maintainer + assistant", interactive=False
+        project, role_override="dev-python + assistant", interactive=False
     )
     assert payload.plan is not None
-    assert payload.plan.identity == "maintainer + assistant"
+    assert payload.plan.identity == "dev-python + assistant"
 
 
 def test_runtime_role_composition_unknown_component(tmp_path: Path):
     """An unknown term in the expression is refused by name."""
     from ai_hats.processing.errors import ProcessingError
 
-    project = _real_project(tmp_path, active_role="maintainer")
+    project = _real_project(tmp_path, active_role="dev-python")
     with pytest.raises(ProcessingError, match="unknown name 'non-existent'"):
         build_composition_payload(
-            project, role_override="maintainer + non-existent", interactive=False
+            project, role_override="dev-python + non-existent", interactive=False
         )
 
 

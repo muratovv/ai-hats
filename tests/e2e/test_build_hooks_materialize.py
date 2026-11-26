@@ -4,8 +4,8 @@ flow:   a role author declaring `kind: build` (`at: materialize`) hooks in flat 
 cmds:
     ai-hats --dry-run-json -p grok -r build-demo
     ai-hats --dry-run-json --materialize -p grok -r build-demo
-    ai-hats --dry-run-json --materialize -p grok -r "maintainer"
-    ai-hats --dry-run-json --materialize -p grok -r "maintainer + clear_session_build"
+    ai-hats --dry-run-json --materialize -p grok -r "dev-python"
+    ai-hats --dry-run-json --materialize -p grok -r "dev-python + clear_session_build"
 expect: plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
 why:    without a declarative build phase after apply(plan), external rule engines either fall back to lazy compilation on the first runtime hook or hardcode engine-specific paths inside session_plan.py.
 """
@@ -120,7 +120,7 @@ def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
     lib_dir = cache_mat / "library"
 
     # Positive control: maintainer alone materializes a non-empty library dir
-    tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "maintainer").expect_ok()
+    tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "dev-python").expect_ok()
     assert lib_dir.is_dir()
     assert any(lib_dir.rglob("*"))
 
@@ -131,7 +131,7 @@ def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
         "-p",
         "grok",
         "-r",
-        "maintainer + clear_session_build",
+        "dev-python + clear_session_build",
     ).expect_ok()
     assert not lib_dir.exists()
 

@@ -39,10 +39,10 @@ OPT_OUT_RE = re.compile(rf"^[ \t]*(?:#|//|<!--)?[ \t]*{re.escape(OPT_OUT)}", re.
 WAS = f"{CHECK}: was"
 WAS_RE = re.compile(re.escape(WAS))
 
-#: Prefixes that named the library before it moved under `packages/` (HATS-1437
-#: moved it; the prose did not follow). A token opening with one of these is a
-#: finding whether or not its tail resolves — the tail tells us which message.
-STALE_LIBRARY_PREFIXES = ("library", "libraries")
+#: Prefix that named the library before it moved under `packages/` (HATS-1437
+#: moved it; the prose did not follow). `libraries/` is now a real tracked
+#: project-local library root, so only `library/` remains stale.
+STALE_LIBRARY_PREFIXES = ("library",)
 
 #: Spellings that correctly denote the library root today, defined by the prose
 #: itself (the repo-local `ai-hats-behaviorist` prompt defines `$LIB`).
@@ -61,7 +61,7 @@ TICK_RE = re.compile(r"`([^`\n]{1,160})`")
 BARE_LIBRARY_RE = re.compile(
     #: The `-` in the lookbehind matters: without it the tail of
     #: `packages/ai-hats-library/src/...` reads as a bare `library/` reference.
-    r"(?<![\w\-`/])((?:library|libraries)/[^\s,;:)\]`\"]+)"
+    r"(?<![\w\-`/])(library/[^\s,;:)\]`\"]+)"
 )
 
 #: `component § "Heading"` — as rigid a form as an ADR marker citation, and
@@ -113,23 +113,27 @@ class Finding:
 
 
 def library_roots(root: Path) -> list[Path]:
-    """The library root plus every composition layer under it.
+    """The library root, every shipped layer under it, plus repo-local `libraries/`.
 
     Layers are DISCOVERED, not listed: a layer this script had to be told about
     is a layer it silently never scans until someone remembers (HATS-1834). A
     layer is any child dir holding at least one component bucket.
     """
+    out: list[Path] = []
     lib = root / LIBRARY_RELPATH
-    if not lib.is_dir():
-        return []
-    layers = sorted(
-        child
-        for child in lib.iterdir()
-        if child.is_dir()
-        and child.name not in {"hooks", "__pycache__"}
-        and (any((child / b).is_dir() for b in COMPONENT_DIRS) or any(child.glob("*.yaml")))
-    )
-    return [lib, *layers]
+    if lib.is_dir():
+        layers = sorted(
+            child
+            for child in lib.iterdir()
+            if child.is_dir()
+            and child.name not in {"hooks", "__pycache__"}
+            and (any((child / b).is_dir() for b in COMPONENT_DIRS) or any(child.glob("*.yaml")))
+        )
+        out.extend([lib, *layers])
+    local = root / "libraries"
+    if local.is_dir():
+        out.append(local)
+    return out
 
 
 def tracked_top_level(root: Path) -> frozenset[str]:
@@ -253,16 +257,16 @@ def corpus(root: Path) -> list[Path]:
     out from under them.
     """
     seen: set[Path] = set()
-    lib = root / LIBRARY_RELPATH
-    if lib.is_dir():
-        seen |= {
-            *lib.rglob("rules/*.md"),
-            *lib.rglob("rules/**/*.md"),
-            *lib.rglob("skills/**/SKILL.md"),
-            *lib.rglob("prompt.md"),
-            *lib.rglob("traits/*/config.yaml"),
-            *lib.rglob("roles/*/config.yaml"),
-        }
+    for base in (root / LIBRARY_RELPATH, root / "libraries"):
+        if base.is_dir():
+            seen |= {
+                *base.rglob("rules/*.md"),
+                *base.rglob("rules/**/*.md"),
+                *base.rglob("skills/**/SKILL.md"),
+                *base.rglob("prompt.md"),
+                *base.rglob("traits/*/config.yaml"),
+                *base.rglob("roles/*/config.yaml"),
+            }
     docs = root / "docs"
     if docs.is_dir():
         seen |= {

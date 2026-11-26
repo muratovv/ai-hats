@@ -47,6 +47,7 @@ def _project(path: Path) -> None:
     (path / ".gitignore").write_text(".agent/\nai-hats.yaml\n", encoding="utf-8")
     (path / "scripts").mkdir()
     shutil.copy(REPO_ROOT / "scripts" / "gates.sh", path / "scripts" / "gates.sh")
+    shutil.copytree(REPO_ROOT / "libraries", path / "libraries")
     git(path, "add", "-A")
     git(path, "commit", "-m", "seed")
 
@@ -85,7 +86,7 @@ def _env(project: Path, checkout_bin: Path, library: Path) -> dict[str, str]:
         if hook.app == "rack" and hook.at == "->done" and hook.run is not None
     ]
     assert done and done[0].on_error is not None and done[0].on_error.value == "refuse"
-    assert library in done[0].run.path.parents
+    assert (project / "libraries").resolve() in done[0].run.path.resolve().parents
 
     env = os.environ.copy()
     drop_identity(env)

@@ -97,7 +97,7 @@ def test_unlisted_lone_word_is_refused(project: Path) -> None:
     defect for that word.
     """
     before = _session_dirs(project)
-    r = _run_ai_hats(project, "-r", "maintainer", "deploy")
+    r = _run_ai_hats(project, "-r", "dev-python", "deploy")
     out = r.stdout + r.stderr
     assert r.returncode == 2, out
     assert "deploy" in out
@@ -106,7 +106,7 @@ def test_unlisted_lone_word_is_refused(project: Path) -> None:
 
 def test_double_dash_is_not_refused(project: Path) -> None:
     """The escape reaches the provider path — whatever happens next is not the guard."""
-    r = _run_ai_hats(project, "-r", "maintainer", "--dry-run", "--", "githooks")
+    r = _run_ai_hats(project, "-r", "dev-python", "--dry-run", "--", "githooks")
     out = r.stdout + r.stderr
     assert GUARD_MARKER not in out, f"`--` must bypass the guard entirely\n{out}"
 

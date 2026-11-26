@@ -130,21 +130,21 @@ def test_reflect_audits_the_overridden_flat_composition(tmp_path: Path, monkeypa
     overrides = project / "libraries" / "overrides"
     overrides.mkdir(parents=True)
     (overrides / "add-proxmox.yaml").write_text(
-        'schema_version: 1\ntype: override\napply: "^maintainer$"\n'
+        'schema_version: 1\ntype: override\napply: "^dev-python$"\n'
         'expr: "+ env_rule_proxmox_infra"\n'
     )
     ProjectConfig(
         provider="claude",
         library_paths=[],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     Assembler(project).init()
 
-    payload = _audit_target(project, "maintainer")
+    payload = _audit_target(project, "dev-python")
 
     assert payload.plan is not None
     brought = {t.term: t.brought_by for t in payload.plan.trace if t.removed_by is None}
     assert brought["rules::env_rule_proxmox_infra"] == "overrides::add-proxmox"
-    assert brought["ai-hats-framework"] == "maintainer"
+    assert brought["dev::python"] == "dev-python"

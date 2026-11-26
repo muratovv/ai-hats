@@ -37,8 +37,8 @@ pytestmark = [pytest.mark.library, pytest.mark.wt]
 
 # The curator prose folded from its own trait into the role (HATS-1900), so the
 # worktree-only edit now lands in the role's injection.
-ROLE_CONFIG = Path("packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/maintainer/prompt.md")
-ANCHOR = "# ROLE: AI-HATS MAINTAINER\n"
+ROLE_CONFIG = Path("packages/ai-hats-library/src/ai_hats_library/usage/dev-python/prompt.md")
+ANCHOR = "# ROLE: PYTHON DEVELOPMENT ASSISTANT\n"
 SENTINEL = "SENTINEL_HATS_1501_WORKTREE_EDIT"
 PROJECT_SENTINEL = "SENTINEL_HATS_1699_PROJECT_CONFIG"
 
@@ -72,8 +72,8 @@ def test_worktree_library_edit_reaches_show_prompt(repo_root: Path, tmp_path: Pa
     (wt / "libraries" / "proj-sentinel.md").write_text(
         f"---\nschema_version: 1\ntype: prompt\nblock: body\n---\n{PROJECT_SENTINEL}\n"
     )
-    (wt / "libraries" / "overrides" / "maintainer-sentinel.yaml").write_text(
-        'schema_version: 1\ntype: override\napply: "^maintainer$"\nexpr: "+ proj-sentinel"\n'
+    (wt / "libraries" / "overrides" / "dev-python-sentinel.yaml").write_text(
+        'schema_version: 1\ntype: override\napply: "^dev-python$"\nexpr: "+ proj-sentinel"\n'
     )
     ProjectConfig(provider="claude").save(wt / PROJECT_CONFIG)
     Assembler(wt).init()
@@ -96,7 +96,7 @@ def test_worktree_library_edit_reaches_show_prompt(repo_root: Path, tmp_path: Pa
     assert root.stdout.strip() == str(wt), f"resolved {root.stdout.strip()}, not the worktree"
 
     proc = subprocess.run(
-        [sys.executable, "-m", "ai_hats", "config", "show-prompt", "--role", "maintainer"],
+        [sys.executable, "-m", "ai_hats", "config", "show-prompt", "--role", "dev-python"],
         cwd=str(wt),
         env=_bare_env(wt),
         capture_output=True,
@@ -107,7 +107,7 @@ def test_worktree_library_edit_reaches_show_prompt(repo_root: Path, tmp_path: Pa
     assert proc.returncode == 0, proc.stderr
     # Positive control first: if the trait vanished entirely, a missing
     # sentinel would prove nothing about WHICH checkout was composed.
-    assert "AI-HATS MAINTAINER" in proc.stdout, "role injection did not compose at all"
+    assert "PYTHON DEVELOPMENT ASSISTANT" in proc.stdout, "role injection did not compose at all"
     assert PROJECT_SENTINEL in proc.stdout, "worktree project config did not compose"
     assert SENTINEL in proc.stdout, (
         "composed the main checkout's library, not the worktree's — HATS-1501"

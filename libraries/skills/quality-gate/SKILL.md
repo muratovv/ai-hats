@@ -19,7 +19,7 @@ license: MIT
 
 **This directory is machinery, not prose.** It carries the gates that guard the
 ai-hats codebase — one thin script per edge in `hooks/`, and the git one in
-`git_hooks/` — while `type: hook` files under `ai-hats-dev/hooks/quality-gate/`
+`git_hooks/` — while `type: hook` files under `libraries/hooks/quality-gate/`
 bind each script by relative path. Delete it and the gates stop running.
 
 **A gate is a few lines: the stages it requires, and a call into `lib/gate.sh`.**
@@ -183,7 +183,7 @@ suite stubbed the very contracts the change broke.
    so. It outlives a foreground call, so run it in the background through the
    wrapper, which exits with the tier's own status:
 
-       timeout 1800 bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/bin/runcheck.sh \
+       timeout 1800 bash libraries/skills/quality-gate/bin/runcheck.sh \
            --log /tmp/e2e.log -- bash scripts/gates.sh e2e
 
    Report the number in `/tmp/e2e.log.rc`, never the completion notice: that
@@ -191,7 +191,7 @@ suite stubbed the very contracts the change broke.
    announces — two red tiers arrived as `exit code 0` that way. What a gate
    requires of every tree:
 
-       bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/hooks/done-gate.sh --stages
+       bash libraries/skills/quality-gate/hooks/done-gate.sh --stages
 
 ### What a stamp saves
 

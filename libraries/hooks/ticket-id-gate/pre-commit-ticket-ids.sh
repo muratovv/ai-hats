@@ -19,8 +19,8 @@
 #   never a prefix on an agent's command line (safety-guard refuses it).
 set -uo pipefail
 
-# shellcheck source=../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=/dev/null
+if [[ -z "${AI_HATS_BYPASS_JOURNAL:-}" ]] || ! . "${AI_HATS_BYPASS_JOURNAL}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }

@@ -27,8 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         record_fail_open,
         run_chain,
     )
-    from ..hooks_manager import GITHOOKS_BYPASS_JOURNAL
-    from ..paths import builtin_library_hooks
+    from ..paths import builtin_bypass_journal
     from ..session_identity import IdentityFault, SessionIdentity, SessionIdentityError
 
     parser = argparse.ArgumentParser(prog="ai_hats.cli.githooks_hook")
@@ -80,12 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     # Resolved FIRST, before anything that can refuse: every branch
     # below either records a skip or refuses, and one resolved after them could
     # not record its own. Resolving it early was already wanted before composition.
-    journal: Path | None = None
-    hooks_root = builtin_library_hooks(project_dir)
-    candidate = None if hooks_root is None else hooks_root / GITHOOKS_BYPASS_JOURNAL
-    if candidate is not None and candidate.is_file():
-        journal = candidate
-    else:
+    journal = builtin_bypass_journal(project_dir)
+    if journal is None:
         # Every hatch branch sources this; without it the gates still run
         # but stop recording bypasses.
         print(

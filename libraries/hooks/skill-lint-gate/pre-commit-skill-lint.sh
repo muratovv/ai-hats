@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # HATS-617 — git pre-commit: lint STAGED library SKILL.md files with agnix.
 #
-# Standalone git pre-commit hook under ai-hats-dev/hooks/skill-lint-gate/,
+# Standalone git pre-commit hook under libraries/hooks/skill-lint-gate/,
 # wired by the `ai-hats-dev` composite → installed only for the roles that
 # author the SHIPPED library.
 #
@@ -28,8 +28,8 @@
 set -uo pipefail
 
 # HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# shellcheck source=../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=/dev/null
+if [[ -z "${AI_HATS_BYPASS_JOURNAL:-}" ]] || ! . "${AI_HATS_BYPASS_JOURNAL}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }

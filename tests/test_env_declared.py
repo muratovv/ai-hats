@@ -174,8 +174,13 @@ def _rostered() -> set[str]:
 
 
 def _roots(repo: Path) -> tuple[Path, ...]:
-    """Every tree that ships: this package, each sibling distribution, scripts."""
+    """Every tree that ships Python code: this package, each sibling distribution, scripts."""
     return (repo / "src", *sorted((repo / "packages").glob("*/src")), repo / "scripts")
+
+
+def _shell_roots(repo: Path) -> tuple[Path, ...]:
+    """Every tree holding shell scripts or shims, including repo-local `libraries/`."""
+    return (*_roots(repo), repo / "libraries")
 
 
 def _is_test(path: Path) -> bool:
@@ -194,7 +199,9 @@ def _python_files(repo: Path) -> list[tuple[Path, Path]]:
 def _shell_files(repo: Path) -> list[Path]:
     """``*.sh`` plus the extensionless shims — a surface's hook file has no suffix."""
     found: list[Path] = []
-    for root in _roots(repo):
+    for root in _shell_roots(repo):
+        if not root.is_dir():
+            continue
         for path in sorted(root.rglob("*")):
             if not path.is_file() or _is_test(path):
                 continue

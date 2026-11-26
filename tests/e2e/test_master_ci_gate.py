@@ -180,7 +180,7 @@ def test_the_notice_on_a_red_master_says_why_it_does_not_refuse(tmp_path: Path):
     assert "not refusing" in combined, combined
 
 
-_GATE_HOOKS = "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/hooks"
+_GATE_HOOKS = "libraries/skills/quality-gate/hooks"
 
 
 def test_the_done_gate_stays_offline():

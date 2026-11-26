@@ -717,7 +717,7 @@ def run_cline_hook_session(
     launch_env["AI_HATS_CLINE_TEST_COMMAND"] = command
 
     launched = subprocess.run(  # noqa: S603 - launcher is the installed test fixture
-        [str(launcher), "-p", "cline", "-r", "maintainer"],
+        [str(launcher), "-p", "cline", "-r", "dev-python"],
         cwd=project,
         env=launch_env,
         capture_output=True,

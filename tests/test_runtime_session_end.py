@@ -383,12 +383,12 @@ def wrap_runner_factory(tmp_path, monkeypatch):
         provider="claude",
         library_paths=[str(library)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[library])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
 
     monkeypatch.setenv("AI_HATS_QUIET", "1")
 

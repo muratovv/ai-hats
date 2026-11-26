@@ -116,7 +116,7 @@ def project(shared_launcher, tmp_path_factory):
     proj = tmp_path_factory.mktemp("wt-gate-exts-proj")
     init_repo(proj)
     result = subprocess.run(  # noqa: S603 - launcher path from the session fixture
-        [str(launcher), "self", "init", "-p", "claude", "-r", "maintainer", "--no-wizard"],
+        [str(launcher), "self", "init", "-p", "claude", "-r", "dev-python", "--no-wizard"],
         cwd=str(proj),
         env=env,
         capture_output=True,
@@ -138,13 +138,13 @@ def test_an_extension_added_to_the_projects_json_changes_the_verdict(project):
     probe = proj / f"probe{PROJECT_EXT}"
     probe.write_text("payload\n")
 
-    stock = build_session_settings(proj, role="maintainer", session_id="sid-exts-stock")
+    stock = build_session_settings(proj, role="dev-python", session_id="sid-exts-stock")
     before = _edit(proj, env, stock, probe)
     assert not before.gated, f"{PROJECT_EXT} is in no shipped language group; got {before}"
 
     _install_project_override(proj)
 
-    overridden = build_session_settings(proj, role="maintainer", session_id="sid-exts-project")
+    overridden = build_session_settings(proj, role="dev-python", session_id="sid-exts-project")
     after = _edit(proj, env, overridden, probe)
     assert after.denied, f"the project's own {EXTS_FILENAME} must drive the gate; got {after}"
     assert SKILL in after.reason, f"the deny must name the discipline it enforces; got {after}"
@@ -157,7 +157,7 @@ def test_a_missing_extensions_file_is_recorded_before_the_defaults_decide(projec
     verdict below is unchanged, which is exactly the blindness this asserts away.
     """
     proj, env = project
-    settings = build_session_settings(proj, role="maintainer", session_id="sid-exts-degraded")
+    settings = build_session_settings(proj, role="dev-python", session_id="sid-exts-degraded")
     (_wired_gate(settings).parent / EXTS_FILENAME).unlink()
 
     journal = proj / JOURNAL_REL

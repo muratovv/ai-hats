@@ -46,7 +46,7 @@ def test_agy_materializes_and_enforces_wt_gate_in_main_checkout(tmp_path: Path) 
     # Compose maintainer role (includes worktree-isolation skill) and materialize for agy
     from _helpers.sessions import composition_for
 
-    composition = composition_for(main, "maintainer")
+    composition = composition_for(main, "dev-python")
     home = tmp_path / "home"
     home.mkdir()
     build_session(
@@ -124,7 +124,7 @@ def test_agy_wt_gate_denies_create_and_target_file_keys(tmp_path: Path) -> None:
 
     from _helpers.sessions import composition_for
 
-    composition = composition_for(main, "maintainer")
+    composition = composition_for(main, "dev-python")
     home = tmp_path / "home"
     home.mkdir()
     build_session(

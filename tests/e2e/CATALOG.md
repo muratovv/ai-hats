@@ -481,8 +481,8 @@ as a claim to check, not as evidence.
   ```console
   ai-hats --dry-run-json -p grok -r build-demo
   ai-hats --dry-run-json --materialize -p grok -r build-demo
-  ai-hats --dry-run-json --materialize -p grok -r "maintainer"
-  ai-hats --dry-run-json --materialize -p grok -r "maintainer + clear_session_build"
+  ai-hats --dry-run-json --materialize -p grok -r "dev-python"
+  ai-hats --dry-run-json --materialize -p grok -r "dev-python + clear_session_build"
   ```
 
 - **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
@@ -3261,7 +3261,7 @@ as a claim to check, not as evidence.
   ai-hats --dry-run-json maintainer
   ai-hats -r maintainer --dry-run-json
   ai-hats -r maintainer+worker --dry-run-json
-  ai-hats -r "maintainer + worker" --dry-run-json
+  ai-hats -r "dev-python + worker" --dry-run-json
   ai-hats -r maintainer deploy  # no-resolve: provider word, the refusal this flow pins
   ai-hats -r maintainer --dry-run
   ```
@@ -3559,7 +3559,7 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  timeout 60 bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/bin/runcheck.sh --log /tmp/e2e.log -- bash scripts/gates.sh unit
+  timeout 60 bash libraries/skills/quality-gate/bin/runcheck.sh --log /tmp/e2e.log -- bash scripts/gates.sh unit
   ```
 
 - **expect** — the wrapper exits with the runner's own status and writes that same number to <log>.rc, so the completion notice and the file agree
@@ -4646,7 +4646,7 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  bash packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/hooks/ticket-id-gate/pre-commit-ticket-ids.sh
+  bash libraries/hooks/ticket-id-gate/pre-commit-ticket-ids.sh
   python -m ai_hats.cli.githooks_hook pre-commit --project-dir . --githooks-dir .githooks
   ```
 

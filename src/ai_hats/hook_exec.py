@@ -26,6 +26,7 @@ from ai_hats_core.deadline import Deadline
 
 from .env import (
     AI_HATS_PROJECT_DIR_ENV,
+    ENV_BYPASS_JOURNAL,
     ENV_FORCE,
     ENV_HOOK_CALL,
     ENV_HOOK_POINT,
@@ -34,6 +35,9 @@ from .env import (
     ENV_TASKS_DIR,
     ENV_WORKTREE_PATH,
 )
+from .paths.library import builtin_bypass_journal
+
+_AUTO_JOURNAL = object()
 
 # Big enough for a multi-line instruction, not just a verdict line.
 REASON_TAIL_BYTES = 4096
@@ -139,6 +143,7 @@ def run_hook(
     drop_env: Sequence[str] = (),
     cwd: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    bypass_journal: Path | None | object = _AUTO_JOURNAL,
 ) -> HookRun:
     """Run ``script`` under the D2 contract and return its outcome.
 
@@ -232,6 +237,7 @@ def run_hook(
         selector,
         extra_env,
         base=environ,
+        bypass_journal=bypass_journal,
     )
     for name in drop_env:
         env.pop(name, None)
@@ -454,6 +460,7 @@ def _hook_env(
     extra: Mapping[str, str] | None,
     *,
     base: Mapping[str, str] | None = None,
+    bypass_journal: Path | None | object = _AUTO_JOURNAL,
 ) -> dict[str, str]:
     """The shared base every hook receives (ADR-0020 D2), then the caller's own
     point-specific vocabulary on top.
@@ -485,6 +492,13 @@ def _hook_env(
     env[ENV_HOOK_CALL] = _call_envelope(
         point, project_dir, force, task_id, worktree_path, tasks_dir, actor, selector
     )
+    if bypass_journal is _AUTO_JOURNAL:
+        if ENV_BYPASS_JOURNAL not in env and (extra is None or ENV_BYPASS_JOURNAL not in extra):
+            resolved_journal = builtin_bypass_journal(project_dir)
+            if resolved_journal is not None:
+                env[ENV_BYPASS_JOURNAL] = str(resolved_journal)
+    elif isinstance(bypass_journal, Path):
+        env[ENV_BYPASS_JOURNAL] = str(bypass_journal)
     env.update(extra or {})
     return env
 

@@ -63,12 +63,12 @@ def project_with_maintainer(tmp_path: Path, monkeypatch) -> Path:
         provider="claude",
         library_paths=[str(LIBRARY_DIR)],
         ai_hats_dir=".agent/ai-hats",
-        active_role="maintainer",
-        default_role="maintainer",
+        active_role="dev-python",
+        default_role="dev-python",
     ).save(project / PROJECT_CONFIG)
     asm = Assembler(project, library_paths=[LIBRARY_DIR])
     asm.init()
-    asm.set_role("maintainer", provider_name="claude")
+    asm.set_role("dev-python", provider_name="claude")
     monkeypatch.chdir(project)
     # HATS-1493: check_update_async is step 1 of the real human pipeline and
     # would fire a detached network probe from a test that spawns nothing else.
@@ -154,7 +154,7 @@ def test_show_prompt_block_matches_session_prompt_block(project_with_maintainer:
     sink: dict[str, Any] = {}
     _install_pty_capture(monkeypatch, sink)
 
-    res_session = CliRunner().invoke(main, ["-r", "maintainer"])
+    res_session = CliRunner().invoke(main, ["-r", "dev-python"])
     assert res_session.exit_code == 0, (
         f"bare ai-hats exited {res_session.exit_code}\n"
         f"stdout:\n{res_session.output}\nexc:\n{res_session.exception!r}"

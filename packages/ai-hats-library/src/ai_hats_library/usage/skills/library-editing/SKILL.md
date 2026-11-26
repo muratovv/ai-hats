@@ -38,7 +38,7 @@ Your own roots are **flat** — no layer directory under them:
 Any further root listed under `library.paths` in `~/.ai-hats/config.yaml` or
 `<project>/ai-hats.yaml` has the same flat shape.
 `~/.ai-hats/library/core/rules/foo.md` resolves to nothing — the `core/` /
-`usage/` / `ai-hats-dev/` split exists only inside the shipped library. Roots
+`usage/` split exists only inside the shipped library. Roots
 layer last-wins by full entity name, so a file at the same path in a higher
 root overrides a shipped one.
 

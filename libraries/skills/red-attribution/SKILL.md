@@ -55,7 +55,7 @@ against 32 on master with large unique sets *in both directions*, and neither
 number meant what it looked like.
 
 ```bash
-RUNCHECK=packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate/bin/runcheck.sh
+RUNCHECK=libraries/skills/quality-gate/bin/runcheck.sh
 BASE=$(git merge-base HEAD master)
 
 timeout 3000 bash "$RUNCHECK" --log /tmp/branch.log -- \

@@ -39,11 +39,11 @@ def test_session_wiring_survives_later_materialization(tmp_venv_project) -> None
 
     # Step 1: Init with maintainer role
     tmp_venv_project.run(
-        "self", "init", "-r", "maintainer", "-p", "claude", "--no-update", timeout=120
+        "self", "init", "-r", "dev-python", "-p", "claude", "--no-update", timeout=120
     ).expect_ok()
 
     # Step 2: Compose session and materialize its settings.json
-    settings = build_session_settings(project, role="maintainer", session_id="sid-1477")
+    settings = build_session_settings(project, role="dev-python", session_id="sid-1477")
     commands = pretooluse_hooks(settings, "Bash")
 
     # Precondition assertion: commands list is non-empty and every script path exists

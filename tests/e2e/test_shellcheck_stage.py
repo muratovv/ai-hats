@@ -93,10 +93,7 @@ def test_a_missing_shellcheck_is_announced_not_silent(tmp_path: Path):
 
 def test_the_merge_gate_names_the_stage():
     """The gate runs what its `--stages` names, so dropping it here disarms it."""
-    hook = (
-        "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
-        "/hooks/merge-gate.sh"
-    )
+    hook = "libraries/skills/quality-gate/hooks/merge-gate.sh"
     listed = subprocess.run(
         ["bash", hook, "--stages"],
         cwd=str(REPO_ROOT),

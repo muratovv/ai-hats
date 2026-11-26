@@ -2,7 +2,7 @@
 # HATS-700 — git pre-commit: block a commit that introduces a `see rule X`
 # pointer to a rule the agent cannot read.
 #
-# Standalone git pre-commit hook under ai-hats-dev/hooks/rule-delivery-gate/,
+# Standalone git pre-commit hook under libraries/hooks/rule-delivery-gate/,
 # wired by the `ai-hats-dev` composite → installed only for the roles that
 # author the SHIPPED library.
 #
@@ -27,8 +27,8 @@
 set -uo pipefail
 
 # HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# shellcheck source=../../../hooks/bypass_journal.sh
-if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../hooks/bypass_journal.sh}" 2>/dev/null; then
+# shellcheck source=/dev/null
+if [[ -z "${AI_HATS_BYPASS_JOURNAL:-}" ]] || ! . "${AI_HATS_BYPASS_JOURNAL}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }

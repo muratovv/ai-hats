@@ -72,9 +72,7 @@ def test_unknown_stage_lists_the_description_stage():
 
 def test_only_the_push_gate_names_the_stage():
     """A card gate that names it refuses a branch the push has not reached."""
-    skill = (
-        REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
-    )
+    skill = REPO_ROOT / "libraries/skills/quality-gate"
     push = subprocess.run(  # noqa: S603
         ["bash", str(skill / "git_hooks/pre-push-e2e-master.sh"), "--stages"],
         capture_output=True,

@@ -159,10 +159,12 @@ def control_ok() -> bool:
 
 
 def corpus(root: Path) -> list[Path]:
-    lib = root / LIBRARY_RELPATH
-    if not lib.is_dir():
-        return []
-    return sorted(path for path in lib.rglob("SKILL.md") if path.is_file())
+    found: list[Path] = []
+    for rel in (LIBRARY_RELPATH, "libraries"):
+        base = root / rel
+        if base.is_dir():
+            found.extend(path for path in base.rglob("SKILL.md") if path.is_file())
+    return sorted(set(found))
 
 
 def main(argv: list[str] | None = None) -> int:

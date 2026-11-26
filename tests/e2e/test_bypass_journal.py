@@ -38,12 +38,12 @@ GIT_HOOK_HATCHES = [
     (f"{GM}/pre-commit-no-raw-destructive.sh", "pre-commit", "AI_HATS_NO_RAW_DESTRUCTIVE_SKIP"),
     (f"{GM}/pre-push-shared-state.sh", "pre-push", "AI_HATS_SHARED_STATE_ACK"),
     (
-        "ai-hats-dev/hooks/rule-delivery-gate/pre-commit-rule-delivery.sh",
+        "libraries/hooks/rule-delivery-gate/pre-commit-rule-delivery.sh",
         "pre-commit",
         "AI_HATS_RULE_DELIVERY_ACK",
     ),
     (
-        "ai-hats-dev/hooks/skill-lint-gate/pre-commit-skill-lint.sh",
+        "libraries/hooks/skill-lint-gate/pre-commit-skill-lint.sh",
         "pre-commit",
         "AI_HATS_SKILL_LINT_ACK",
     ),
@@ -238,7 +238,7 @@ def test_every_git_hook_hatch_is_recorded(tmp_path: Path, hook_rel: str, event: 
     init_repo(repo)
 
     # HATS-1337: gates run in place from the library, journal handed over as env.
-    hook = LIB / hook_rel
+    hook = REPO_ROOT / hook_rel if hook_rel.startswith("libraries/") else LIB / hook_rel
 
     env = os.environ.copy()
     for key in list(env):

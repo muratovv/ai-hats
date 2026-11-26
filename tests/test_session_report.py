@@ -270,7 +270,7 @@ def test_the_shipped_declaration_renders_each_grammar_by_its_own_field(tmp_path:
     project = tmp_path / "proj"
     project.mkdir()
     ProjectConfig(provider="claude").save(project / PROJECT_CONFIG)
-    plan = build_preview_payload(project, role="maintainer").plan
+    plan = build_preview_payload(project, role="trait-base + trait-agent").plan
     assert plan is not None
 
     rendered = {}

@@ -29,11 +29,7 @@ import pytest
 pytestmark = [pytest.mark.integration, pytest.mark.gates]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-HOOK = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/ai-hats-dev/skills/quality-gate"
-    / "git_hooks/pre-push-e2e-master.sh"
-)
+HOOK = REPO_ROOT / "libraries/skills/quality-gate" / "git_hooks/pre-push-e2e-master.sh"
 ZERO = "0" * 40
 OLD_SHA = "2" * 40
 OTHER_SHA = "3" * 40

@@ -18,24 +18,29 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
+LOCAL_LIB = REPO_ROOT / "libraries"
 
 HOOK_GLOBS = (
     "core/skills/*/git_hooks/*.sh",
     "usage/skills/*/git_hooks/*.sh",
-    "ai-hats-dev/skills/*/git_hooks/*.sh",
     "core/skills/*/hooks/*.sh",
     "core/skills/*/hooks/*.py",
     "usage/skills/*/hooks/*.sh",
     "usage/skills/*/hooks/*.py",
-    "ai-hats-dev/skills/*/hooks/*.sh",
-    "ai-hats-dev/skills/*/hooks/*.py",
     "core/hooks/*/*.sh",
     "core/hooks/*/*.py",
     "usage/hooks/*/*.sh",
     "usage/hooks/*/*.py",
-    "ai-hats-dev/hooks/*/*.sh",
-    "ai-hats-dev/hooks/*/*.py",
     "hooks/*.sh",
+)
+
+LOCAL_HOOK_GLOBS = (
+    "skills/*/git_hooks/*.sh",
+    "skills/*/hooks/*.sh",
+    "skills/*/hooks/*.py",
+    "skills/*/lib/*.sh",
+    "hooks/*/*.sh",
+    "hooks/*/*.py",
 )
 
 #: Env vars that read as hatches but are not: they configure a gate rather than
@@ -53,7 +58,9 @@ HATCH_RE = re.compile(r"AI_HATS_[A-Z0-9_]*(?:_ACK|_SKIP|_OFF|YOLO)\b")
 
 
 def hook_files() -> list[Path]:
-    return sorted(p for glob in HOOK_GLOBS for p in LIB.glob(glob))
+    shipped = [p for glob in HOOK_GLOBS for p in LIB.glob(glob)]
+    local = [p for glob in LOCAL_HOOK_GLOBS for p in LOCAL_LIB.glob(glob)]
+    return sorted({*shipped, *local})
 
 
 def strip_comments(text: str) -> str:
@@ -183,7 +190,7 @@ def test_every_hatch_in_every_hook_is_journaled():
     for path in hook_files():
         missing = unjournaled(path.read_text()) - set(KNOWN_UNJOURNALED)
         if missing:
-            offenders[str(path.relative_to(LIB))] = sorted(missing)
+            offenders[str(path.relative_to(REPO_ROOT))] = sorted(missing)
 
     assert not offenders, (
         "these hatches skip a gate without recording it — add the "
@@ -200,35 +207,39 @@ def _expected_journal_source(hook_path: Path) -> str:
     return f'. "${{AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/{rel}}}"'
 
 
-def test_every_gate_sources_the_journal_the_one_sanctioned_way():
-    """Gates run in place now, so `$0` is the library path, not a flat copy.
+_LOCAL_JOURNAL_SOURCE = '. "${AI_HATS_BYPASS_JOURNAL}"'
 
-    The pre-1337 `$(dirname "$0")/../bypass_journal.sh` was correct only for the
-    retired `.githooks/<event>.d/` copy. Getting this wrong degrades into the
-    "NOT RECORDED" stub — silently, and only at the moment somebody uses a
-    hatch, which is exactly when the trail is needed.
-    """
+
+def test_every_gate_sources_the_journal_the_one_sanctioned_way():
+    """Shipped gates keep env + relative fallback; project-local gates under
+    `libraries/` source env-only so they stay decoupled from package layout."""
     sourcing = [
-        p for p in hook_files() if "bypass_journal.sh" in p.read_text() and p.parent.name != "hooks"
+        p
+        for p in hook_files()
+        if "AI_HATS_BYPASS_JOURNAL" in p.read_text() and p.parent.name != "hooks"
     ]
     assert len(sourcing) >= 8, (
         f"discovery went stale — only {len(sourcing)} gates source the journal"
     )
 
-    wrong_form = [
-        f"{p.relative_to(LIB)} (expected `{_expected_journal_source(p)}`)"
-        for p in sourcing
-        if _expected_journal_source(p) not in p.read_text()
-    ]
-    assert not wrong_form, (
-        f"gates must source the journal via env + relative fallback: {wrong_form}"
-    )
+    wrong_form: list[str] = []
+    unresolvable: list[str] = []
+    for p in sourcing:
+        text = p.read_text()
+        if p.is_relative_to(LOCAL_LIB):
+            if _LOCAL_JOURNAL_SOURCE not in text or "hooks/bypass_journal.sh" in text:
+                wrong_form.append(
+                    f"{p.relative_to(REPO_ROOT)} (expected env-only `{_LOCAL_JOURNAL_SOURCE}`)"
+                )
+        else:
+            if _expected_journal_source(p) not in text:
+                wrong_form.append(
+                    f"{p.relative_to(LIB)} (expected `{_expected_journal_source(p)}`)"
+                )
+            if not (p.parent / _expected_journal_relative(p)).resolve().is_file():
+                unresolvable.append(str(p.relative_to(LIB)))
 
-    unresolvable = [
-        str(p.relative_to(LIB))
-        for p in sourcing
-        if not (p.parent / _expected_journal_relative(p)).resolve().is_file()
-    ]
+    assert not wrong_form, f"gates must source the journal the sanctioned way: {wrong_form}"
     assert not unresolvable, (
         f"the standalone fallback does not resolve from these gates: {unresolvable}"
     )
