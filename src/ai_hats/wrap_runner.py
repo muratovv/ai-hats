@@ -13,6 +13,7 @@ import time
 import uuid
 from types import SimpleNamespace
 from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 
 from ai_hats_core.layout import ProjectLayout
@@ -88,6 +89,8 @@ if TYPE_CHECKING:
     from ai_hats_observe import Session, SessionManager, SidecarTracer
     from ai_hats_observe.canonical.signals import Blocking, Signal
     from ai_hats_observe.event_log_writer import EventLogWriter
+
+    from .surfaces import MaterializationPlan
 
     from .pty_tap import PtyTapFactory
 
@@ -234,6 +237,16 @@ def interpreter_pin_notices(running: str, *, venv: str, managed: bool) -> list[S
     if running == PINNED_PYTHON:
         return []
     return [StartupNotice("warn", _interpreter_pin_text(running, venv=venv, managed=managed))]
+
+
+@dataclass(frozen=True)
+class _PlannedSession:
+    cmd: list[str]
+    env: dict[str, str]
+    meta_prompt: str
+    record: dict
+    initial_prompt: str | None
+    plan: "MaterializationPlan"
 
 
 class WrapRunner:
@@ -404,6 +417,23 @@ class WrapRunner:
         if findings:
             session.log_sys(f"provider settings lint: {len(findings)} finding(s)")
         return [StartupNotice("warn", text) for text in findings]
+
+    def _lint_materialization_plan(
+        self, session: "Session", plan: "MaterializationPlan | None"
+    ) -> list[StartupNotice]:
+        """Surface pure plan diagnostics (e.g. agy rule size/budget limits); fail-open."""
+        provider = self.payload.provider
+        if provider is None or plan is None:
+            return []
+        try:
+            findings = provider.plan_diagnostics(plan)
+        except Exception as exc:
+            logger.warning("plan diagnostics at session start failed", exc_info=True)
+            session.log_sys(f"plan diagnostics FAILED — {type(exc).__name__}: {exc}")
+            return []
+        if findings:
+            session.log_sys(f"plan diagnostics: {len(findings)} finding(s)")
+        return notices_from_diagnostics(findings)
 
     def _probe_readiness(self, session: "Session") -> list[Signal]:
         """Every readiness finding — not logged in, CLI missing, probe
@@ -682,9 +712,14 @@ class WrapRunner:
         result = payload.result
         # a resumed conversation goes on under its own id, which claude then writes to
         claude_session_id = resumed_session_id(extra_args or ()) or str(uuid.uuid4())
-        cmd, env_map, meta_prompt, record, initial_prompt = self._session_on_the_plan(
+        planned = self._session_on_the_plan(
             session, run, extra_args=extra_args, provider_session_id=claude_session_id
         )
+        cmd = planned.cmd
+        env_map = planned.env
+        meta_prompt = planned.meta_prompt
+        record = planned.record
+        initial_prompt = planned.initial_prompt
         _claim_session_cache(self.layout.cache.session(session.session_id))
         session.init_audit(
             role=active_role,
@@ -726,6 +761,7 @@ class WrapRunner:
             tags=tags,
             pty_tap_factory=pty_tap_factory,
             initial_prompt=initial_prompt,
+            materialization_plan=planned.plan,
         )
 
     def _session_on_the_plan(
@@ -735,7 +771,7 @@ class WrapRunner:
         *,
         extra_args: list[str] | None,
         provider_session_id: str,
-    ) -> tuple[list[str], dict[str, str], str, dict, str | None]:
+    ) -> _PlannedSession:
         """plan → apply → claim → launch → record (ADR-0036 D2–D6)."""
         payload = self.payload
         provider = payload.provider
@@ -772,12 +808,13 @@ class WrapRunner:
             cwd=str(self.layout.cwd),  # where the pty child runs, not the root
             notes=[d.render() for d in payload.diagnostics],
         )
-        return (
-            list(launched.args or ()),
-            dict(launched.env),
-            launched.prompt,
-            record,
-            launched.initial_prompt,
+        return _PlannedSession(
+            cmd=list(launched.args or ()),
+            env=dict(launched.env),
+            meta_prompt=launched.prompt,
+            record=record,
+            initial_prompt=launched.initial_prompt,
+            plan=plan,
         )
 
     def _launch_after_the_record(
@@ -794,6 +831,7 @@ class WrapRunner:
         tags: dict[str, str] | None,
         pty_tap_factory: PtyTapFactory | None,
         initial_prompt: str | None = None,
+        materialization_plan: "MaterializationPlan | None" = None,
     ) -> tuple[int, Session]:
         payload = self.payload
         provider = payload.provider
@@ -814,6 +852,7 @@ class WrapRunner:
         startup_notices.extend(self._payload_startup_notices())
         startup_notices.extend(notices_from_diagnostics(session.startup_diagnostics))
         startup_notices.extend(self._lint_provider_settings(session))
+        startup_notices.extend(self._lint_materialization_plan(session, materialization_plan))
         readiness = self._probe_readiness(session)
         startup_notices.extend(readiness_notices(readiness))
         startup_notices.extend(self._lint_env_drift(session))

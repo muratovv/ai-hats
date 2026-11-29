@@ -35,18 +35,19 @@ while showing none of them.
 All run in `WrapRunner.run()` between session creation and the PTY spawn,
 each fail-open — a broken check must never block session start:
 
-| Producer                         | Emits                                                                              |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| `_resync_managed_hooks`          | NOTE per healed hook surface; WARN on failure / version-skew                       |
-| `_check_skill_collisions`        | NOTE on mirror heal; WARN on a home-scope skill collision                          |
-| `_check_skill_script_collisions` | WARN per skill-script filename collision                                           |
-| `_payload_startup_notices`       | WARN per hooks warning carried from the first-run compose seam                     |
-| `_payload_startup_notices`       | one notice per composition `Diagnostic`, at the level its producer set (below)     |
-| finalize-hitl preload            | WARN when the finalize pipeline fails to eager-load                                |
-| `_lint_provider_settings`        | WARN per provider-reported settings pitfall (below)                                |
-| `_probe_readiness`               | WARN per readiness finding — not logged in, CLI missing, probe unavailable (below) |
-| `_lint_env_drift`                | WARN when the editable dev env is stale — needs `uv sync` (below)                  |
-| `_check_broken_hook_refs`        | WARN per settings hook ref pointing at a missing file (below)                      |
+| Producer                         | Emits                                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `_resync_managed_hooks`          | NOTE per healed hook surface; WARN on failure / version-skew                        |
+| `_check_skill_collisions`        | NOTE on mirror heal; WARN on a home-scope skill collision                           |
+| `_check_skill_script_collisions` | WARN per skill-script filename collision                                            |
+| `_payload_startup_notices`       | WARN per hooks warning carried from the first-run compose seam                      |
+| `_payload_startup_notices`       | one notice per composition `Diagnostic`, at the level its producer set (below)      |
+| finalize-hitl preload            | WARN when the finalize pipeline fails to eager-load                                 |
+| `_lint_provider_settings`        | WARN per provider-reported settings pitfall (below)                                 |
+| `_lint_materialization_plan`     | one notice per `Surface.plan_diagnostics` finding — rule size/budget limits (below) |
+| `_probe_readiness`               | WARN per readiness finding — not logged in, CLI missing, probe unavailable (below)  |
+| `_lint_env_drift`                | WARN when the editable dev env is stale — needs `uv sync` (below)                   |
+| `_check_broken_hook_refs`        | WARN per settings hook ref pointing at a missing file (below)                       |
 
 ## Provider settings lint
 
@@ -208,3 +209,32 @@ The level travels with the finding rather than being applied at the render
 boundary. That is the difference from the neighbouring producers above, which
 build `StartupNotice("warn", text)` from bare strings and so cannot express a
 note — worth remembering when migrating one of them onto this channel.
+
+## Materialization plan diagnostics
+
+A harness can silently truncate or demote composed rules whose size exceeds its
+built-in limits — for example, `agy` 1.5.20 truncates any single rule file above
+24,000 UTF-8 bytes and demotes always-on rules to path pointers above its
+20,000-token rules budget.
+
+The check lives with the surface as a pure function over the planned session:
+`Surface.plan_diagnostics(plan)` returns `list[Diagnostic]` (base surfaces:
+none), and `WrapRunner._lint_materialization_plan` converts findings via
+`notices_from_diagnostics` (fail-open). `AgySurface.plan_diagnostics`
+(`src/ai_hats/surfaces/agy/provider.py`) checks materialized rule markdown files
+under `<root>/rules/` (`GEMINI.md` and `.agents/rules/*.md`, excluding non-rule
+files such as `.agents/hooks.json`):
+
+- per-file UTF-8 bytes: WARN when approaching (`>= 20,000 B`) or exceeding
+  (`> 24,000 B`, reporting the truncated byte count);
+- aggregate rules tokens (`count_tokens_approx`): WARN when approaching
+  (`>= 16,000`) or exceeding (`> 20,000`).
+
+```
+⚠ 1 startup warning(s):
+  • agy rule file GEMINI.md (role 'dots-hat') is 34,345 B — exceeds 24,000 B limit; tail (~10,345 B) will be silently truncated
+    run: ai-hats list tokens dots-hat
+```
+
+Warn-only by design: launches are never blocked, and `RunMode.AUTOMATE` or
+`policy.context=False` (where `AgySurface` writes no rule file) stay silent.
