@@ -1,10 +1,10 @@
 ---
 name: tool-call-hygiene
 description: >-
-  Choose between shell commands and dedicated session file/search tools, and
-  batch or parallelize calls efficiently. Use when reaching for
-  grep/find/cat/sed/rg in shell, running multiple sequential reads, restoring
-  session context, exploring a codebase, or making multiple edits to one file.
+  Use before running shell commands for file search/read/edit
+  (`grep`/`rg`/`find`/`cat`/`sed`), issuing multiple sequential reads or edits
+  to one file, reading large files, restoring session context, or exploring a
+  codebase — guides dedicated-tool choice, read-size scoping, and batching.
 ai_hats:
   schema_version: 1
   type: skill
@@ -13,12 +13,12 @@ license: MIT
 
 # Tool-Call Hygiene
 
-Use the narrowest dedicated tool the current harness provides; batch and parallelize independent calls.
+Use the narrowest dedicated tool the current harness provides; scope reads to what you need; batch and parallelize independent calls.
 
 ## When to Use
 
 - Not for deciding which CLI tools to put *inside* shell scripts you author (that is `dev::shell`).
-- Reach here when tempted to run shell commands for file read/edit/search, when planning >3 exploration calls, when noticing 5+ similar sequential calls, or before 3+ edits to one file.
+- Reach here when tempted to run shell commands for file read/edit/search, before reading a large file or log, when planning >3 exploration calls, when noticing 5+ similar sequential calls, or before 3+ Edits to one file.
 
 ## Conventions
 
@@ -41,6 +41,14 @@ Not every harness exposes every tool (for example, `agy` exposes `read_file`/`ed
 - **Tighten the fallback budget:** raw shell output costs more context, so scope queries tightly and batch checks instead of running a trail of one-off shell commands.
 - **Shell is always right for:** `git`, `pytest`, builds, pipes with no dedicated equivalent, and shell-only state (env vars, processes, exit codes).
 
+### Read-size scoping
+
+Avoid dumping whole large files, logs, or generated artifacts into context:
+
+- **Search first, then slice:** for files >300 lines (or unknown size like logs, transcripts, lockfiles, minified bundles), locate target symbols/headings first (`rg -n` or native search), then read only the needed line window (`StartLine`/`EndLine` or `offset`/`limit`, typically ≤200–300 lines per slice).
+- **Check size before reading artifacts:** for generated outputs or unfamiliar data files, inspect line/byte size or header first rather than opening the whole file blindly.
+- **Keep shell output bounded:** pipe noisy commands through `head`/`tail` or narrow flags (`--max-count`, `-q`) when full output isn't needed for a verdict.
+
 ### Batching, parallelism, and edit efficiency
 
 - **Parallel by default:** issue independent reads/lookups in a single parallel turn, never sequentially.
@@ -53,11 +61,12 @@ For worked examples → `references/examples.md`.
 
 ## Completion
 
-- Every file read/edit/search used the narrowest tool available in the current harness, independent calls were batched in parallel, and shell fallbacks were scoped tightly.
-- **Validation scenario (RED → GREEN):** RED — agent runs 6 sequential `cat`/`rg` shell calls in a session that has native read/search tools. GREEN — agent batches parallel native reads and uses shell only for absent tools or git/test commands.
+- Every file read/edit/search used the narrowest tool available in the current harness, large reads were scoped by line range, independent calls were batched in parallel, and shell fallbacks were scoped tightly.
+- **Validation scenario (RED → GREEN):** RED — agent runs 6 sequential `cat`/`rg` shell calls or reads a 1,500-line file whole just to check one function. GREEN — agent searches for the function line first, reads a scoped 80-line slice with native read, and batches independent reads in parallel.
 
 ## Anti-Patterns
 
 - Using `cat`/`sed -i` via shell when native read/edit tools exist.
+- Reading entire large files, logs, or generated artifacts without scoping line ranges.
 - Sequential reads when targets are independent.
 - Hardcoding one harness's tool names when operating in another harness.

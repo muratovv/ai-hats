@@ -1,9 +1,9 @@
 ---
 name: plan-discipline
 description: >-
-  Keep every task plan in its one canonical home, the tracker `plan.md`, never
-  in harness-local scratch files. Use when entering any harness plan mode,
-  drafting a plan, or moving a task from brainstorm to plan.
+  Use when entering any harness plan mode, drafting a task plan, or moving a
+  task from brainstorm to plan — defines the canonical tracker home and
+  handoff flow for `plan.md`.
 license: MIT
 ai_hats:
   schema_version: 1
