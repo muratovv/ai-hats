@@ -35,6 +35,7 @@ from .mcp import StdioMCPServer
 from .hook_channel import HookRow
 
 if TYPE_CHECKING:
+    from ai_hats_core.diagnostics import Diagnostic
     from ai_hats_observe.canonical.reader import EventReader
     from ai_hats_observe.canonical.signals import Signal
     from ai_hats_observe.event_log_writer import EventSource
@@ -358,6 +359,11 @@ class Surface(abc.ABC):
         Base surfaces lint nothing; ClaudeSurface overrides to check the Claude
         settings chain for permission rules the CLI has deprecated.
         """
+        return []
+
+    def plan_diagnostics(self, plan: MaterializationPlan) -> "list[Diagnostic]":
+        """Pure diagnostics over a planned session (size/budget limits); default none."""
+        del plan
         return []
 
     def readiness_findings(self, environ: Mapping[str, str]) -> "list[Signal]":

@@ -44,14 +44,14 @@ class AcpRunner(WrapRunner):
         provider_session_id: str,
     ):
         """Plan with the id the child accepts, then let it rewrite its session file."""
-        cmd, env, meta_prompt, record, initial_prompt = super()._session_on_the_plan(
+        planned = super()._session_on_the_plan(
             session,
             run,
             extra_args=extra_args,
             provider_session_id=self._acp_child.planned_session_id(provider_session_id),
         )
-        self._acp_child.prepare_spawn(env)
-        return cmd, env, meta_prompt, record, initial_prompt
+        self._acp_child.prepare_spawn(planned.env)
+        return planned
 
     def run(self, extra_args=None, tags=None, pty_tap_factory=None):
         del pty_tap_factory

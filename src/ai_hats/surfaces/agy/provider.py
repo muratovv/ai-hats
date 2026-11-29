@@ -13,16 +13,24 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from contextlib import contextmanager
 from pathlib import Path
 
+from ai_hats_core.diagnostics import Diagnostic, Level
 from ai_hats_core.layout import ProjectLayout
 from typing import TYPE_CHECKING, Generator
 
 from .global_hook import plan_session_hooks_config
 
+from ai_hats.costs import count_tokens_approx
 from ai_hats.env import ENV_AI_HATS_PYTHON, ENV_SESSION_CACHE_DIR
-from ai_hats.materialization import describe_mkdir, describe_write_text
+from ai_hats.materialization import (
+    MaterializationEntry,
+    WriteKind,
+    describe_mkdir,
+    describe_write_text,
+)
 from ai_hats.paths import (
     AI_HATS_PROJECT_DIR_ENV,
     ENV_AI_HATS_DIR,
@@ -39,6 +47,28 @@ from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
 if TYPE_CHECKING:
     from ai_hats_core import CompositionResult
     from ai_hats.surfaces import SurfaceHint
+
+
+AGY_RULE_FILE_HARD_BYTES = 24_000  # agy 1.5.20 rules.go:736 per-file truncation
+AGY_RULE_FILE_WARN_BYTES = 20_000
+AGY_RULES_BUDGET_HARD_TOKENS = 20_000  # agy 1.5.20 defaultRulesBudget
+AGY_RULES_BUDGET_WARN_TOKENS = 16_000
+
+
+def _agy_rule_entries(plan: MaterializationPlan) -> list[MaterializationEntry]:
+    """Rule markdown entries agy loads from the session rules dir."""
+    rules_dir = plan.root / "rules"
+    nested = rules_dir / ".agents" / "rules"
+    root_gemini = rules_dir / GEMINI_MD_FILENAME
+    return [
+        entry
+        for entry in plan.entries
+        if entry.kind is WriteKind.WRITE_TEXT
+        and (
+            entry.target == root_gemini
+            or (entry.target.is_relative_to(nested) and entry.target.suffix == ".md")
+        )
+    ]
 
 
 class AgySurface(Surface):
@@ -178,6 +208,64 @@ class AgySurface(Surface):
             launch=Launch(args=tuple(args), sdk_options=None),
             context=context,
         )
+
+    def plan_diagnostics(self, plan: MaterializationPlan) -> list[Diagnostic]:
+        """Warn when session rule files exceed agy's per-file byte or token limits."""
+        rule_entries = _agy_rule_entries(plan)
+        if not rule_entries:
+            return []
+        rules_dir = plan.root / "rules"
+        role = plan.composition.identity
+        remedy = f"run: ai-hats list tokens {shlex.quote(role)}" if role else ""
+        findings: list[Diagnostic] = []
+        total_tokens = 0
+        for entry in rule_entries:
+            size = entry.size or 0
+            total_tokens += count_tokens_approx(entry.content or "")
+            rel = entry.target.relative_to(rules_dir)
+            if size > AGY_RULE_FILE_HARD_BYTES:
+                overflow = size - AGY_RULE_FILE_HARD_BYTES
+                findings.append(
+                    Diagnostic(
+                        Level.WARN,
+                        f"agy rule file {rel} (role {role!r}) is {size:,} B — "
+                        f"exceeds {AGY_RULE_FILE_HARD_BYTES:,} B limit; "
+                        f"tail (~{overflow:,} B) will be silently truncated",
+                        remedy=remedy,
+                    )
+                )
+            elif size >= AGY_RULE_FILE_WARN_BYTES:
+                headroom = AGY_RULE_FILE_HARD_BYTES - size
+                findings.append(
+                    Diagnostic(
+                        Level.WARN,
+                        f"agy rule file {rel} (role {role!r}) is {size:,} B — "
+                        f"approaching {AGY_RULE_FILE_HARD_BYTES:,} B limit ({headroom:,} B headroom)",
+                        remedy=remedy,
+                    )
+                )
+        if total_tokens > AGY_RULES_BUDGET_HARD_TOKENS:
+            findings.append(
+                Diagnostic(
+                    Level.WARN,
+                    f"agy rules (role {role!r}) total ~{total_tokens:,} tokens — "
+                    f"exceeds {AGY_RULES_BUDGET_HARD_TOKENS:,}-token budget; "
+                    f"always-on rules may be demoted to path pointers",
+                    remedy=remedy,
+                )
+            )
+        elif total_tokens >= AGY_RULES_BUDGET_WARN_TOKENS:
+            headroom_tokens = AGY_RULES_BUDGET_HARD_TOKENS - total_tokens
+            findings.append(
+                Diagnostic(
+                    Level.WARN,
+                    f"agy rules (role {role!r}) total ~{total_tokens:,} tokens — "
+                    f"approaching {AGY_RULES_BUDGET_HARD_TOKENS:,}-token budget "
+                    f"(~{headroom_tokens:,} tokens headroom)",
+                    remedy=remedy,
+                )
+            )
+        return findings
 
     @staticmethod
     def _session_skills_dir_under(root: Path) -> Path:
