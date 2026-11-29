@@ -94,51 +94,56 @@ def test_replace_block_is_not_a_require():
 
 def test_versioned_module_path_still_matches_its_signal():
     """`github.com/jackc/pgx/v5` must satisfy the bare `github.com/jackc/pgx`."""
-    assert "dev::go-database" not in suggest.unsupported_traits(GO_MOD_MIXED)
+    assert "dev::go-database" in suggest.supported_traits(GO_MOD_MIXED)
 
 
-def test_only_traits_without_direct_evidence_are_suggested():
+def test_only_traits_with_direct_evidence_are_suggested():
+    assert suggest.supported_traits(GO_MOD_MIXED) == [
+        "dev::go-database",
+        "dev::go-cli",
+        "dev::go-samber",
+    ]
     assert suggest.unsupported_traits(GO_MOD_MIXED) == ["dev::go-grpc"]
 
 
-def test_go_mod_without_requires_suggests_every_checked_trait():
-    assert suggest.unsupported_traits(GO_MOD_BARE) == list(suggest.GO_TRAIT_SIGNALS)
+def test_go_mod_without_requires_suggests_nothing():
+    assert suggest.supported_traits(GO_MOD_BARE) == []
+    lines = suggest.suggestion_lines(GO_MOD_BARE, "go-dev")
+    assert not [ln for ln in lines if "type: override" in ln or "ai-hats -r" in ln]
+    assert "nothing to suggest" in lines[0]
 
 
-def test_suggestion_names_only_the_traits_without_evidence():
+def test_suggestion_names_only_the_traits_with_evidence():
     lines = suggest.suggestion_lines(GO_MOD_MIXED, "go-dev")
-    assert _command_line(lines) == 'ai-hats -r "go-dev - dev::go-grpc"'
+    assert (
+        _command_line(lines)
+        == 'ai-hats -r "go-dev + dev::go-database + dev::go-cli + dev::go-samber"'
+    )
     assert _override_yaml(lines) == {
         "schema_version": 1,
         "type": "override",
         "apply": "^go-dev$",
-        "expr": "- dev::go-grpc",
+        "expr": "+ dev::go-database + dev::go-cli + dev::go-samber",
     }
 
 
 def test_suggestion_is_one_pasteable_line_even_for_every_trait():
     """Four traits overflow an 80-column console; a wrapped line cannot be pasted."""
-    subtractions = " ".join(f"- {t}" for t in suggest.GO_TRAIT_SIGNALS)
-    lines = suggest.suggestion_lines(GO_MOD_BARE, "go-dev")
-    assert _command_line(lines) == f'ai-hats -r "go-dev {subtractions}"'
-    assert _override_yaml(lines)["expr"] == subtractions
+    additions = " ".join(f"+ {t}" for t in suggest.GO_TRAIT_SIGNALS)
+    lines = suggest.suggestion_lines(GO_MOD_ALL, "go-dev")
+    assert _command_line(lines) == f'ai-hats -r "go-dev {additions}"'
+    assert _override_yaml(lines)["expr"] == additions
 
 
 def test_the_role_in_the_command_is_the_one_asked_for():
     """The wizard names the role it just set; the script never assumes it."""
-    lines = suggest.suggestion_lines(GO_MOD_BARE, "go-dev-custom")
+    lines = suggest.suggestion_lines(GO_MOD_ALL, "go-dev-custom")
     assert _command_line(lines).startswith('ai-hats -r "go-dev-custom ')
     assert _override_yaml(lines)["apply"] == "^go-dev-custom$"
 
 
-def test_suggestion_offers_no_command_when_every_domain_is_used():
-    lines = suggest.suggestion_lines(GO_MOD_ALL, "go-dev")
-    assert not [ln for ln in lines if "type: override" in ln or "ai-hats -r" in ln]
-    assert "nothing to suggest" in lines[0]
-
-
 def test_missing_go_mod_suggests_nothing(tmp_path, capsys):
-    """Acceptance: no go.mod → the full role stands, no questions asked."""
+    """Acceptance: no go.mod → lean core stands, no questions asked."""
     exit_code = suggest.main(["--go-mod", str(tmp_path / "go.mod")])
     out = capsys.readouterr().out
     assert exit_code == 0

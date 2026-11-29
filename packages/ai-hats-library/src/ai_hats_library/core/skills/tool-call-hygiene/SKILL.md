@@ -1,10 +1,10 @@
 ---
 name: tool-call-hygiene
 description: >-
-  Choose between Bash and dedicated Claude Code tools
-  (Grep/Glob/Read/Edit) and edit files efficiently. Triggers on intent to
-  grep/find/cat/sed/rg, multiple sequential reads, session-start context
-  restore, codebase discovery, or multiple sequential Edits to one file.
+  Choose between shell commands and dedicated session file/search tools, and
+  batch or parallelize calls efficiently. Use when reaching for
+  grep/find/cat/sed/rg in shell, running multiple sequential reads, restoring
+  session context, exploring a codebase, or making multiple edits to one file.
 ai_hats:
   schema_version: 1
   type: skill
@@ -13,74 +13,51 @@ license: MIT
 
 # Tool-Call Hygiene
 
-Decide between Bash and dedicated Claude Code tools. Batch and parallelize.
+Use the narrowest dedicated tool the current harness provides; batch and parallelize independent calls.
 
 ## When to Use
 
-- About to call Bash for anything a dedicated tool expresses — `grep`/`rg`/`find`/`ls -R`/`cat`/`head`/`tail`/`sed`/`awk` and equally `bat`/`fd`/`eza`/`git grep`
-- Restoring context at session start (multiple Reads/Greps/Globs)
-- Initial codebase exploration (>3 tool calls planned)
-- Noticing 5+ similar sequential calls
-- About to make 3+ Edits to the same existing file (consider one Write)
+- Not for deciding which CLI tools to put *inside* shell scripts you author (that is `dev::shell`).
+- Reach here when tempted to run shell commands for file read/edit/search, when planning >3 exploration calls, when noticing 5+ similar sequential calls, or before 3+ edits to one file.
 
 ## Conventions
 
-### Forbidden Bash anti-patterns
+### Dedicated tools before shell
 
-The test is **whether a dedicated tool expresses the operation**, not whether
-the binary appears below. A newer or fancier spelling of a listed row (`bat`
-for `cat`, `fd` for `find`, `eza -R` for `ls -R`, `git grep` for `grep`,
-`sed -n '10,40p'` for `head`) is the same violation.
+The test is **whether this session exposes a dedicated tool for the operation**, not the exact tool name (harnesses vary — e.g. `read_file`/`Read`, `edit_file`/`Edit`, `write_file`/`Write`, `Grep`/`Glob`). A newer CLI spelling (`bat` for `cat`, `fd` for `find`, `eza -R` for `ls -R`, `git grep` for `grep`, `sed -n '10,40p'` for `head`) is the same smell when a native tool exists.
 
-| ❌ Bash                            | ✅ Use instead                 | Why                                                   |
-| ---------------------------------- | ------------------------------ | ----------------------------------------------------- |
-| `grep -rn PATTERN path/`           | **Grep** tool                  | Native, faster, no shell parse                        |
-| `rg PATTERN path/`                 | **Grep** tool                  | Same — Grep wraps ripgrep                             |
-| `find . -name "*.py"`              | **Glob** tool                  | Glob handles patterns natively                        |
-| `ls -R dir/`                       | **Glob** tool                  | Recursive listing without shell                       |
-| `cat path/file.md` (known path)    | **Read** tool                  | Numbered output, no truncation surprises              |
-| `head -50 file` / `tail -100 file` | **Read** with `offset`/`limit` | Same data, paginated cleanly                          |
-| `sed -i 's/A/B/' file`             | **Edit** tool                  | Edit checks uniqueness; prevents silent multi-replace |
-| `awk -i ...` / inline rewrite      | **Edit** / **Write**           | See above                                             |
+| Shell anti-pattern (when native tool exists) | Use instead                        | Why                              |
+| -------------------------------------------- | ---------------------------------- | -------------------------------- |
+| `grep` / `rg` / `git grep`                   | native search tool                 | structured, no shell parsing     |
+| `find` / `ls -R` / `fd`                      | native glob/find tool              | native pattern matching          |
+| `cat` / `head` / `tail` / `bat`              | native read tool (with line range) | numbered, predictable pagination |
+| `sed -i` / `awk` inline rewrite              | native edit / write tool           | safer uniqueness checks          |
 
-### When the right column is not on offer
+### When a dedicated tool is absent from the session
 
-The right column assumes the tool exists in this session. Not every session
-carries every tool, and a tool you do not have is not a tool you are refusing
-to use — there the left column is the correct call.
+Not every harness exposes every tool (for example, `agy` exposes `read_file`/`edit_file`/`write_file` but no separate `Grep`/`Glob` tool). A tool absent from your tool list is not one you are refusing to use — there the shell binary (`rg`, `fd`) **is** the right call.
 
-**Establish absence, never assume it.** It counts as absent when it is missing
-from your available tool set, or when calling it comes back *no such tool
-available*. It does NOT count as absent because a search returned nothing, the
-pattern got awkward, or the shell felt faster — those are reasons to fix the
-query, not to abandon the tool.
+- **Establish absence, never assume it:** only fall back when the tool is genuinely absent from your session toolset — never because a query was awkward or returned empty.
+- **Tighten the fallback budget:** raw shell output costs more context, so scope queries tightly and batch checks instead of running a trail of one-off shell commands.
+- **Shell is always right for:** `git`, `pytest`, builds, pipes with no dedicated equivalent, and shell-only state (env vars, processes, exit codes).
 
-**A fallback tightens the budget.** Raw output arrives unstructured and costs
-the context a dedicated tool would have saved, so batch what you would have
-issued singly, scope each command tighter than the tool call it replaces, and
-treat a run of one-off shell searches as the smell **Batching and parallelism**
-below already names.
+### Batching, parallelism, and edit efficiency
 
-**Bash is appropriate for:** `git`, `pytest`, build commands, multi-stage pipes that have no dedicated alternative, anything reading shell-only state (env vars, processes, exit codes).
+- **Parallel by default:** issue independent reads/lookups in a single parallel turn, never sequentially.
+- **Combine independent shell checks** when appropriate, respecting the harness's auto-approve rules.
+- **5-call threshold:** 5+ similar sequential calls → STOP and batch or delegate a broad survey to a research subagent.
+- **Discovery budget:** keep initial exploration to ≤3–5 calls before forming a plan or delegating.
+- **Edit efficiency:** use Write for a new file or when making 3+ Edits across scattered regions of one file; use Edit for targeted surgical changes.
 
-### Batching and parallelism
+For worked examples → `references/examples.md`.
 
-- **Session-entry**: independent context reads → a single parallel tool block, never one-by-one.
-- **Parallel by default**: any independent calls → single batch.
-- **Combine shell checks**: merge with `&&` (e.g. `git status && git log --oneline -5`).
-- **5-call threshold**: 5+ similar sequential calls → STOP, batch or use a more targeted tool.
-- **Discovery budget**: initial codebase exploration ≤ 3–5 tool calls; broader → `Agent(Explore)`.
+## Completion
 
-### Edit efficiency
-
-- **New file → Write**, not a sequence of Edits — building a fresh file with incremental Edits wastes turns.
-- **3+ Edits to the same existing file → STOP**; plan all changes and **Write** it once.
-- **Edit is surgical**: targeted, isolated changes to existing files. Read → plan all edits → execute in the fewest operations.
-
-For ❌/✅ worked examples → `references/examples.md`.
+- Every file read/edit/search used the narrowest tool available in the current harness, independent calls were batched in parallel, and shell fallbacks were scoped tightly.
+- **Validation scenario (RED → GREEN):** RED — agent runs 6 sequential `cat`/`rg` shell calls in a session that has native read/search tools. GREEN — agent batches parallel native reads and uses shell only for absent tools or git/test commands.
 
 ## Anti-Patterns
 
-- Reaching for `rg`/`grep` from Bash when Grep tool fits.
-- Sequential Reads when reads are independent — always parallel.
-- Drilling into a codebase via shell `ls`/`find` instead of one `Agent(Explore)` call.
+- Using `cat`/`sed -i` via shell when native read/edit tools exist.
+- Sequential reads when targets are independent.
+- Hardcoding one harness's tool names when operating in another harness.

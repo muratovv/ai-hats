@@ -142,7 +142,6 @@ def test_maintainer_composition_has_expected_traits() -> None:
         "trait-base",
         "trait-agent",
         "trait-se-mindset",
-        "trait-researcher-mindset",
         "skill-engineer",
         "ai-hats-dev",
         "ai-hats-framework",

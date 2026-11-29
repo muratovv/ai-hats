@@ -1,5 +1,5 @@
 schema_version: 1
 type: composite
 expr: >-
-  ai-hats-dev::prompt + red-attribution + doc-protocol + ai-hats-ops
-  + ai-hats-quality-gate
+  ai-hats-dev::prompt + rack-advanced + verify-authored-claims
+  + red-attribution + doc-protocol + ai-hats-ops + ai-hats-quality-gate

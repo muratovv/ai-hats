@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Which `dev::go-*` composites a project's `go.mod` shows no evidence for.
+"""Which optional `dev::go-*` composites a project's `go.mod` shows direct evidence for.
 
-The Go role composes every Go domain, so the default is never under-equipped.
-The cost of that default is per-project noise, and `go.mod` is the one
-machine-readable statement of which domains a repository actually touches.
+`go-dev` ships a lean core (`dev::go-core` + `dev::go-testing-extended`); this script
+inspects direct `go.mod` requires and suggests additive `+ dev::go-*` overrides only
+for domains the module actually uses.
 
-Stdlib only and read-only: no ai-hats import, and it prints the flat override
-YAML and one-shot `-r` expression rather than writing files. The human decides.
+Stdlib only and read-only: no ai-hats import, and it prints the flat override YAML
+and one-shot `-r` expression rather than writing files. The human decides.
 """
 
 from __future__ import annotations
@@ -16,8 +16,6 @@ import sys
 from pathlib import Path
 
 # Prefix-matched against direct module paths, so a `/v5` suffix still hits.
-# Deliberately generous: a missed signal only means a trait is kept, while a
-# missing entry would tell the user to drop a domain they do use.
 GO_TRAIT_SIGNALS: dict[str, tuple[str, ...]] = {
     "dev::go-database": (
         "github.com/jackc/pgx",
@@ -54,11 +52,7 @@ GO_TRAIT_SIGNALS: dict[str, tuple[str, ...]] = {
 
 
 def direct_requires(go_mod: str) -> set[str]:
-    """Module paths a `go.mod` requires directly.
-
-    `// indirect` lines are excluded: a transitive dependency on grpc says
-    nothing about whether this repository writes gRPC services.
-    """
+    """Module paths a `go.mod` requires directly (excluding `// indirect`)."""
     deps: set[str] = set()
     in_block = False
     for raw in go_mod.splitlines():
@@ -88,46 +82,55 @@ def _matches(dep: str, signal: str) -> bool:
     return dep == signal or dep.startswith(signal + "/")
 
 
-def unsupported_traits(go_mod: str) -> list[str]:
-    """The `GO_TRAIT_SIGNALS` traits with no direct-dependency evidence, ordered."""
+def supported_traits(go_mod: str) -> list[str]:
+    """The `GO_TRAIT_SIGNALS` traits with direct-dependency evidence, ordered."""
     deps = direct_requires(go_mod)
     return [
         trait
         for trait, signals in GO_TRAIT_SIGNALS.items()
-        if not any(_matches(dep, sig) for dep in deps for sig in signals)
+        if any(_matches(dep, sig) for dep in deps for sig in signals)
     ]
 
 
+def unsupported_traits(go_mod: str) -> list[str]:
+    """The `GO_TRAIT_SIGNALS` traits with no direct-dependency evidence, ordered."""
+    supported = set(supported_traits(go_mod))
+    return [trait for trait in GO_TRAIT_SIGNALS if trait not in supported]
+
+
 def suggestion_lines(go_mod: str, role: str) -> list[str]:
-    """What to print for a `go.mod`'s contents, as lines.
+    """Format additive override lines for matched Go domains."""
+    matched = supported_traits(go_mod)
+    if not matched:
+        return [
+            "No optional Go domain dependencies found in go.mod — nothing to suggest "
+            "(lean core default fits)."
+        ]
 
-    Pure, so the wording, the override YAML, and the one-shot `-r` line are
-    testable without a project on disk to stand in.
-    """
-    unsupported = unsupported_traits(go_mod)
-    if not unsupported:
-        return ["Every checked Go composite has a direct dependency here — nothing to suggest."]
-
-    lines = ["", "No direct dependency in go.mod for:"]
-    for trait in unsupported:
-        # Last path segment is the name a Go developer actually says out loud.
-        names = ", ".join(sig.rsplit("/", 1)[-1] for sig in GO_TRAIT_SIGNALS[trait])
-        lines.append(f"  {trait} — no {names}")
-    subtractions = " ".join(f"- {t}" for t in unsupported)
+    deps = direct_requires(go_mod)
+    lines = ["", "Direct dependencies in go.mod match:"]
+    for trait in matched:
+        hits = [
+            sig.rsplit("/", 1)[-1]
+            for sig in GO_TRAIT_SIGNALS[trait]
+            if any(_matches(dep, sig) for dep in deps)
+        ]
+        lines.append(f"  {trait} — found {', '.join(hits)}")
+    additions = " ".join(f"+ {t}" for t in matched)
     return lines + [
         "",
-        "Drop them persistently for this project (libraries/overrides/go-trait-fit.yaml):",
+        "Add them persistently for this project (libraries/overrides/go-trait-fit.yaml):",
         "",
         "  schema_version: 1",
         "  type: override",
         f'  apply: "^{role}$"',
-        f'  expr: "{subtractions}"',
+        f'  expr: "{additions}"',
         "",
         "Or try for a single session:",
         "",
-        f'  ai-hats -r "{role} {subtractions}"',
+        f'  ai-hats -r "{role} {additions}"',
         "",
-        "Undo any removal by deleting its `- <name>` term from the override file.",
+        "Undo any addition by deleting its `+ <name>` term from the override file.",
     ]
 
 
@@ -139,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.go_mod.is_file():
         print(f"No {args.go_mod} here — nothing to suggest.")
-        print(f"`{args.role}` composes every Go domain; that is the intended default.")
+        print(f"`{args.role}` ships the lean Go core; that is the intended default.")
         return 0
 
     print(f"go.mod: {args.go_mod}")

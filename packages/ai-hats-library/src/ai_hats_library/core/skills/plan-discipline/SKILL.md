@@ -1,9 +1,9 @@
 ---
 name: plan-discipline
 description: >-
-  Put a plan in its one canonical home, the tracker `plan.md`, never
-  `.claude/plans`. Use on entering plan mode, on any plan draft including
-  ExitPlanMode output, or when a task enters brainstorm→plan.
+  Keep every task plan in its one canonical home, the tracker `plan.md`, never
+  in harness-local scratch files. Use when entering any harness plan mode,
+  drafting a plan, or moving a task from brainstorm to plan.
 license: MIT
 ai_hats:
   schema_version: 1
@@ -16,63 +16,35 @@ A plan is always a task, authored into `<ai_hats_dir>/tracker/backlog/tasks/<ID>
 
 ## When to Use
 
-- **On `EnterPlanMode`, recall this skill** — so you treat the plan-mode draft as
-  scratch and persist it into the tracker the moment you exit (see the two-phase
-  flow below). Plan mode is for *designing + approval*; the plan of record still
-  becomes a task in the tracker.
-- Also whenever a plan must be persisted — a draft in chat or a plan-mode
-  artifact — even if no task exists yet.
-- This skill is the plan's **home and transport** (where the file lives, how the
-  draft gets there). For filling each section *well*, hand off to **plan-gate**
-  (it routes Requirements / Scope / Steps / Verification to their owners). Don't
-  duplicate that here.
-- Not an enforcement gate: the engine per-section gate blocks
-  `rack transition <ID> execute` on an empty plan. This skill is the authoring discipline
-  upstream of it; the gate is the backstop.
+- Home and transport only (where the plan lives and how any scratch draft lands there). For filling each section well, route through **plan-gate**.
+- Not an enforcement gate: the engine per-section gate blocks `rack transition <ID> execute` on an empty plan; this skill is the upstream authoring discipline.
 
 ## Procedure
 
-`rack` CLI commands (reads, transitions, logs) can be run from either the main repo or any linked worktree — root resolution automatically finds the main repo's `.agent/` tracker. (Teardown commands like `ai-hats wt merge` / `discard` or closing `transition done` should be run from the main repo so your shell cwd isn't removed underfoot — see skill **worktree-isolation**).
+`rack` CLI commands (reads, transitions, logs) run from either the main repo or any linked worktree — root resolution finds the main repo's tracker. Teardown commands (`ai-hats wt merge`/`discard` or closing `transition done`) must run from the main repo (see **worktree-isolation**).
 
-### Preferred — plan directly in the tracker (no plan mode)
+### Preferred — author directly into the tracker
 
-When you control the flow, skip Claude Code plan mode and author straight into the
-tracker — zero round-trip, no `.claude/plans` file.
+Skip read-only harness plan scratch files whenever you can author straight into the tracker:
 
-1. **Make the task** (if none): `rack create "<title>" --description "<intent>" [--priority high|medium|low] [--id PROJ-NNN]` — starts in `brainstorm`; clarify scope there if fuzzy.
-2. **Scaffold:** `rack transition <ID> plan` → empty `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md`.
-3. **Author into it** (Write/Edit), filling the required sections (route each via
-   `plan-gate`). `rack transition <ID> execute` stays blocked until they're non-empty.
+1. **Create the task** (if none): `rack create "<title>" --description "<intent>" [--priority high|medium|low]` — starts in `brainstorm`.
+2. **Scaffold:** `rack transition <ID> plan` → creates `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md`.
+3. **Fill required sections** (Write/Edit), routed via **plan-gate** so `rack transition <ID> execute` passes the per-section gate.
 
-### In Claude Code plan mode — two phases
+### When a harness enforces a read-only plan mode
 
-Plan mode is **read-only**: it blocks the `rack` CLI and every write except
-`.claude/plans/<slug>.md`, so the tracker flow is impossible *until you exit*.
-That's expected — don't fight it, and don't apologise for the draft.
+Some harnesses (such as Claude Code's `EnterPlanMode` / `.claude/plans/<slug>.md` or scratch plan artifacts) block tracker writes until plan approval:
 
-- **Phase 1 — in plan mode:** design; draft into `.claude/plans/<slug>.md`;
-  present via `ExitPlanMode`. Do **not** attempt `rack create` / `rack transition`
-  / tracker writes — they are blocked. The draft is scratch, not the plan of record.
-- **Phase 2 — immediately on approval / exit:** your **first** action, before any
-  other execute work, is to persist into the tracker — `rack create` (if needed)
-  → `rack transition <ID> plan` → Read the `.claude/plans` draft → Write it into
-  `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md` → fill/confirm sections → `rack transition <ID> execute`. There
-  is no auto-sync; the `.claude/plans` file is now inert, leave or delete.
+- **Phase 1 (inside plan mode):** design and present the draft in the harness scratch file; treat it as temporary scratch, not the plan of record.
+- **Phase 2 (immediately on approval / exit):** before any execute work, persist the approved draft into `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md` (`rack create` if needed → `rack transition <ID> plan` → write `plan.md` → `rack transition <ID> execute`).
 
 ## Completion
 
-- `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md` holds the real plan; no task-bearing file remains in
-  `.claude/plans`; `rack transition <ID> execute` passes the gate.
-- Handoff: plan in tracker → `plan-gate` (section quality) → engine gate → execute.
+- `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md` holds the authoritative plan and passes `rack transition <ID> execute`.
+- **Validation scenario (RED → GREEN):** RED — agent writes a plan only into a harness scratch artifact (`.claude/plans/...` or brain artifact) and starts coding without populating tracker `plan.md`. GREEN — agent scaffolds and writes `<ai_hats_dir>/tracker/backlog/tasks/<ID>/plan.md` via `rack transition <ID> plan` before `execute`.
 
 ## Anti-Patterns
 
-- Treating the plan-mode `.claude/plans/<slug>.md` as the plan — in plan mode it is
-  Phase-1 scratch; the plan isn't real until transferred to the tracker on exit.
-- Skipping the Phase-2 transfer (or deferring it behind other execute work) —
-  persisting into the tracker is the **first** post-approval action.
-- Fighting plan mode by trying `rack` CLI / tracker writes while still in it — they
-  are blocked; draft, exit, then persist.
-- Drafting a plan without a task — if it's a plan, you made a task.
-- Running worktree teardown commands (`ai-hats wt merge` / `wt discard` or terminal `transition done`) from inside the worktree being deleted — this orphans your shell. Return to the main repo first.
-
+- Treating a harness scratch file as the plan of record instead of transferring it into tracker `plan.md`.
+- Drafting a plan without an open tracker task.
+- Running worktree teardown (`wt merge`/`discard`, terminal `transition done`) from inside the linked worktree being removed.
