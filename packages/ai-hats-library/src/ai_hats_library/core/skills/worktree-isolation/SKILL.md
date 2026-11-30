@@ -41,14 +41,16 @@ Isolated development using git worktrees. Each task gets its own working copy �
    needs no isolation at all. No other surface has the parameter — skip this
    paragraph there.
 
-   A **PreToolUse gate** (`hooks/wt_gate.py`) **hard-denies** a code/config Edit/Write in
-   the **main checkout** — interactive and headless (the old nudge was ignored).
+   A **PreToolUse gate** (`hooks/wt_gate.py`) **hard-denies** a code/config or library
+   Markdown Edit/Write in the **main checkout of any git repository**, including a
+   sibling repository — interactive and headless (the old nudge was ignored).
    On a deny, move into a worktree and re-apply: `ai-hats wt status` for an
    active one, else `ai-hats wt create <type>/<name>` from `master`. Don't ask to skip a
    worktree (making one is one command); ask the supervisor only for a genuine
    direct-master change. Bypass is supervisor-only (`AI_HATS_WT_GATE_OFF=1`, never
-   agent-set). Docs, non-trigger extensions, and gitignored paths (tracker, `ai-hats.yaml`)
-   are exempt (trigger set: `hooks/code_extensions.json`).
+   agent-set). Other docs, non-trigger extensions, and gitignored paths (tracker,
+   `ai-hats.yaml`) are exempt; Markdown below `library/` or `libraries/` is not
+   (code/config trigger set: `hooks/code_extensions.json`).
 
    A second gate (`hooks/wt_git_gate.py`) does the same for **git state**: a
    command that discards uncommitted work or moves a branch ref is denied where
