@@ -5,7 +5,7 @@ cmds:
     ai-hats -re dry-run "hypothesis-intake + worker" --full
     ai-hats -re dry-run "hypothesis-intake + worker" --json
     ai-hats -re show-prompt "hypothesis-intake + worker"
-    ai-hats -re dry-run "safety-guard + worker" --json
+    ai-hats -re dry-run "worktree-isolation + worker" --json
 expect: show-prompt prints the prompt body dry-run --full dumps; the text and json
         renderings carry one record; a processing warning lands in the notes of
         dry-run and on the stderr of show-prompt
@@ -53,7 +53,7 @@ def test_text_and_json_are_one_record(tmp_project) -> None:
 
 
 def test_a_processing_warning_reaches_both_projections(tmp_project) -> None:
-    expr = "safety-guard + worker"  # the first term brings no prose: body-first warning
+    expr = "worktree-isolation + worker"  # the first term brings no prose: body-first warning
     record = json.loads(tmp_project.run("dry-run", expr, "--json").expect_ok().stdout)
     assert any(
         "first body prompt, worker::prompt, comes through term 2" in n for n in record["notes"]
