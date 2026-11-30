@@ -2524,9 +2524,9 @@ as a claim to check, not as evidence.
 
 ## `test_merge_order_chain.py`
 
-*pins HATS-2062*
+*pins HATS-2062, HATS-2201*
 
-- **flow** — an agent driving a card through the review road and merging its branch
+- **flow** — an agent driving a card through the review road and merging its branch, including companion worktrees whose card lives in a registered root
 - **cmds**
 
   ```console
@@ -2535,8 +2535,8 @@ as a claim to check, not as evidence.
         ai-hats wt merge task/hats-001   (card in review)                  # lands
   ```
 
-- **expect** — wt:pre-merge refuses the merge while the card is before the review road and names the state; ->review refuses a card whose branch is already merged into master; on the road (review) the merge lands
-- **why** — the PreToolUse guard (test_task_merge_guard_chain.py) only keeps the agent on the managed path; the card-state invariant itself lives at wt:pre-merge and ->review, and only a real merge/transition exercises the resolution, the check and the refusal text together
+- **expect** — wt:pre-merge refuses the merge while the card is before the review road and names the state; ->review refuses a card whose branch is already merged into master; on the road (review) local and companion merges land, while a card absent from every root stays fail-closed
+- **why** — the PreToolUse guard (test_task_merge_guard_chain.py) only keeps the agent on the managed path; the card-state invariant itself lives at wt:pre-merge and ->review, and only a real merge/transition exercises local and registered-root resolution, the check and refusal text together
 
 ## `test_migrate_experimental.py`
 

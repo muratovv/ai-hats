@@ -54,8 +54,8 @@ task_id_from_branch() {
     tr '[:lower:]' '[:upper:]' <<<"$id"
 }
 
-card_state() {
-    # .task.state via rack, or empty on any failure (the caller fails closed).
+card_resolution() {
+    # Local state, or state|project from one exact registered-root match; empty fails closed.
     local id="$1" out
     command -v rack >/dev/null 2>&1 || return 0
     if command -v jq >/dev/null 2>&1; then
@@ -68,6 +68,24 @@ try:
 except Exception:
     pass
 ')" || out=""
+    fi
+    if [[ -z "$out" ]]; then
+        if command -v jq >/dev/null 2>&1; then
+            out="$(cd "$project_dir" && rack ls --projects all --grep "id:$id" --all --json 2>/dev/null | jq -r --arg id "$id" '
+[.tasks[]? | select(.id == $id)]
+| if length == 1 then "\(.[0].state // "")|\(.[0].project // "")" else empty end
+')" || out=""
+        elif command -v python3 >/dev/null 2>&1; then
+            out="$(cd "$project_dir" && rack ls --projects all --grep "id:$id" --all --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    rows = [row for row in json.load(sys.stdin).get("tasks", []) if row.get("id") == sys.argv[1]]
+    if len(rows) == 1:
+        print("{}|{}".format(rows[0].get("state") or "", rows[0].get("project") or ""))
+except Exception:
+    pass
+' "$id")" || out=""
+        fi
     fi
     echo "$out"
 }
@@ -109,7 +127,12 @@ if [[ "$point" == *pre-merge* ]]; then
         # Not a task branch — this check guards task merges only.
         exit 0
     fi
-    state="$(card_state "$id")"
+    resolution="$(card_resolution "$id")"
+    state="${resolution%%|*}"
+    resolved_project=""
+    if [[ "$resolution" == *"|"* ]]; then
+        resolved_project="${resolution#*|}"
+    fi
     case "$state" in
         review|done)
             exit 0
@@ -118,6 +141,9 @@ if [[ "$point" == *pre-merge* ]]; then
             refuse "cannot read card $id's state (rack missing or lookup failed) — a merge whose timing cannot be verified does not happen (fail-closed, ADR-0019 D4)."
             ;;
         *)
+            if [[ -n "$resolved_project" ]]; then
+                refuse "card $id is in '$state' in project '$resolved_project' — merging $branch into the base branch is only open on the review road (review → done). A merge now would blind the supervisor's review diff: merge-base becomes the branch tip and the diff is empty by construction (PROX-619)."
+            fi
             refuse "card $id is in '$state' — merging $branch into the base branch is only open on the review road (review → done). A merge now would blind the supervisor's review diff: merge-base becomes the branch tip and the diff is empty by construction (PROX-619)."
             ;;
     esac

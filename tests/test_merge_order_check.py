@@ -125,6 +125,121 @@ def test_pre_merge_fails_closed_on_an_unknown_card(project: Path) -> None:
     assert "fail-closed" in run.stdout or "cannot read" in run.stdout
 
 
+def _secondary_with_registered_primary(
+    project: Path, tmp_path: Path, state: str, *, local_rack: bool
+) -> tuple[Path, Path]:
+    _drive_state(project, state)
+    roots_file = tmp_path / "roots.yaml"
+    registered = _rack(
+        project,
+        _env(project, "test-setup", RACK_ROOTS_FILE=str(roots_file)),
+        "root",
+        "add",
+        str(project),
+    )
+    assert registered.returncode == 0, registered.stderr
+
+    secondary = tmp_path / "secondary"
+    secondary.mkdir()
+    _git(secondary, "init", "-q", "-b", "master")
+    (secondary / "ai-hats.yaml").write_text("task_prefix: LOCAL\n", encoding="utf-8")
+    if local_rack:
+        created = _rack(secondary, _env(secondary, "test-setup"), "create", "local card")
+        assert created.returncode == 0, created.stderr
+    return secondary, roots_file
+
+
+@pytest.mark.parametrize("state", ["review", "done"])
+@pytest.mark.parametrize("local_rack", [False, True])
+@pytest.mark.parametrize("parser", ["jq", "python"])
+def test_pre_merge_resolves_a_review_road_card_from_a_registered_root(
+    project: Path, tmp_path: Path, state: str, local_rack: bool, parser: str
+) -> None:
+    secondary, roots_file = _secondary_with_registered_primary(
+        project, tmp_path, state, local_rack=local_rack
+    )
+    env = _env(
+        secondary,
+        "pre-merge",
+        AI_HATS_BRANCH_NAME="task/test-001",
+        RACK_ROOTS_FILE=str(roots_file),
+    )
+    if parser == "python":
+        env["PATH"] = os.pathsep.join([str(RACK.parent), "/usr/bin", "/bin"])
+
+    run = _run(env)
+
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("local_rack", [False, True])
+def test_pre_merge_names_the_registered_root_and_state_on_refusal(
+    project: Path, tmp_path: Path, local_rack: bool
+) -> None:
+    secondary, roots_file = _secondary_with_registered_primary(
+        project, tmp_path, "execute", local_rack=local_rack
+    )
+    run = _run(
+        _env(
+            secondary,
+            "pre-merge",
+            AI_HATS_BRANCH_NAME="task/test-001",
+            RACK_ROOTS_FILE=str(roots_file),
+        )
+    )
+
+    assert run.returncode == 2
+    assert "execute" in run.stdout
+    assert f"project '{project.name}'" in run.stdout
+
+
+def test_pre_merge_fails_closed_when_no_registered_root_has_the_card(
+    project: Path, tmp_path: Path
+) -> None:
+    secondary, roots_file = _secondary_with_registered_primary(
+        project, tmp_path, "review", local_rack=False
+    )
+    run = _run(
+        _env(
+            secondary,
+            "pre-merge",
+            AI_HATS_BRANCH_NAME="task/test-999",
+            RACK_ROOTS_FILE=str(roots_file),
+        )
+    )
+
+    assert run.returncode == 2
+    assert "cannot read card TEST-999's state" in run.stdout
+
+
+def test_pre_merge_fails_closed_when_registered_roots_have_duplicate_ids(
+    project: Path, tmp_path: Path
+) -> None:
+    secondary, roots_file = _secondary_with_registered_primary(
+        project, tmp_path, "review", local_rack=False
+    )
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "ai-hats.yaml").write_text("task_prefix: TEST\n", encoding="utf-8")
+    other_env = _env(other, "test-setup", RACK_ROOTS_FILE=str(roots_file))
+    created = _rack(other, other_env, "create", "duplicate card")
+    assert created.returncode == 0, created.stderr
+    registered = _rack(other, other_env, "root", "add", str(other))
+    assert registered.returncode == 0, registered.stderr
+
+    run = _run(
+        _env(
+            secondary,
+            "pre-merge",
+            AI_HATS_BRANCH_NAME="task/test-001",
+            RACK_ROOTS_FILE=str(roots_file),
+        )
+    )
+
+    assert run.returncode == 2
+    assert "cannot read card TEST-001's state" in run.stdout
+
+
 def test_pre_merge_fails_closed_without_rack(project: Path) -> None:
     env = _env(project, "pre-merge", AI_HATS_BRANCH_NAME="task/test-001")
     env["PATH"] = "/usr/bin:/bin"  # no rack
