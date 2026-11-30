@@ -679,7 +679,7 @@ def test_real_safety_guard_deny_survives_the_codex_adapter(
     repo = Path(__file__).resolve().parents[5]
     guard = (
         repo
-        / "packages/ai-hats-library/src/ai_hats_library/core/skills"
+        / "packages/ai-hats-library/src/ai_hats_library/core/hooks"
         / "safety-guard/hooks/safety_gate.py"
     )
     cache = tmp_path / "cache"

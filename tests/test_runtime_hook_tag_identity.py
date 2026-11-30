@@ -14,6 +14,8 @@ allows the second row at all.
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
 from pathlib import Path
 
@@ -21,9 +23,12 @@ import pytest
 from ai_hats_core import ComponentKind, CompositionResult, ResolvedComponent
 from ai_hats_core.layout import ProjectLayout
 
+from ai_hats.fs_digest import dir_digest
 from ai_hats.materialization import WriteKind
 from ai_hats.surface_registry import get_surface, surface_names
-from tests._plan_helpers import composition_of, planned
+from ai_hats.surfaces import HookEvent
+from ai_hats.surfaces.plan import Executable, ExternalHook, Hooks, OnError, RuntimeHook
+from tests._plan_helpers import composition_of, composition_with, planned
 
 SKILL = "two-guards"
 EVENT = "PreToolUse"
@@ -61,17 +66,24 @@ def homes(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AI_HATS_OPENCODE_CONFIG_HOME", str(tmp_path / "config-home"))
 
 
-def _rows(tmp_path: Path, surface_name: str) -> list[dict]:
+def _planned(tmp_path: Path, surface_name: str, composition):
     project = tmp_path / "proj"
     project.mkdir(exist_ok=True)
     layout = ProjectLayout.at(project)
-    surface = get_surface(surface_name)
-    plan = planned(
-        surface,
-        composition_of(_result(_skill_with_two_bash_hooks(tmp_path / "skills")), layout=layout),
+    return planned(
+        get_surface(surface_name),
+        composition,
         layout=layout,
         root=layout.cache.session(SESSION_ID),
     )
+
+
+def _rows(tmp_path: Path, surface_name: str) -> list[dict]:
+    layout = ProjectLayout.at(tmp_path / "proj")
+    composition = composition_of(
+        _result(_skill_with_two_bash_hooks(tmp_path / "skills")), layout=layout
+    )
+    plan = _planned(tmp_path, surface_name, composition)
     manifest = next(
         e for e in plan.entries if e.kind is WriteKind.WRITE_TEXT and e.target.name == "hooks.json"
     )
@@ -95,3 +107,73 @@ def test_the_tag_still_starts_with_the_owner_and_skill(tmp_path, homes, surface)
     segment 1, so extending the tag must not disturb its head."""
     for row in _rows(tmp_path, surface):
         assert row["tag"].startswith(f"ai-hats:{SKILL}:{EVENT}:Bash"), row["tag"]
+
+
+def _standalone_composition(base: Path):
+    bundle = base / "library" / "hooks" / "standalone-guard"
+    script = bundle / "hooks" / "guard.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\nexit 2\n")
+    script.chmod(0o700)
+    (bundle / "sibling.json").write_text('{"present": true}\n')
+    run = Executable(
+        script.resolve(),
+        hashlib.sha256(script.read_bytes()).hexdigest(),
+        bundle.resolve(),
+        dir_digest(bundle),
+    )
+    return dataclasses.replace(
+        composition_with("standalone"),
+        hooks=Hooks((RuntimeHook(HookEvent.PRE_TOOL_USE, "Bash", run),), ()),
+    )
+
+
+@pytest.mark.parametrize("surface", sorted(surface_names()))
+def test_a_standalone_hook_is_materialized_and_wired_on_every_surface(tmp_path, homes, surface):
+    composition = _standalone_composition(tmp_path)
+    plan = _planned(tmp_path, surface, composition)
+    bundle = composition.hooks.runtime[0].run.declaration_dir
+    target = plan.root / "hooks" / "standalone-guard"
+
+    copied = next(
+        entry
+        for entry in plan.entries
+        if entry.kind is WriteKind.COPY_TREE and entry.source == bundle
+    )
+    assert copied.target == target
+    manifest = next(
+        entry
+        for entry in plan.entries
+        if entry.kind is WriteKind.WRITE_TEXT and entry.target.name == "hooks.json"
+    )
+    document = json.loads(manifest.content)
+    rows = document["hooks"] if "version" in document else document
+    assert rows[EVENT] == [
+        {
+            "matcher": "Bash",
+            "command": str(target / "hooks" / "guard.sh"),
+            "tag": f"ai-hats:standalone-guard:{EVENT}:Bash:guard",
+        }
+    ]
+
+
+@pytest.mark.parametrize("surface", sorted(surface_names()))
+def test_a_workflow_only_bundle_is_materialized_on_every_surface(tmp_path, homes, surface):
+    runtime_only = _standalone_composition(tmp_path)
+    run = runtime_only.hooks.runtime[0].run
+    composition = dataclasses.replace(
+        runtime_only,
+        hooks=Hooks(
+            (),
+            (ExternalHook("rack", "tasks", "->review", run, OnError.REFUSE, "standalone"),),
+        ),
+    )
+
+    plan = _planned(tmp_path, surface, composition)
+
+    assert any(
+        entry.kind is WriteKind.COPY_TREE
+        and entry.source == run.declaration_dir
+        and entry.target == plan.root / "hooks" / "standalone-guard"
+        for entry in plan.entries
+    )

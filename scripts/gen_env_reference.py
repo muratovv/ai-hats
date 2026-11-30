@@ -65,17 +65,17 @@ class HookBudget:
 HOOK_BUDGETS: tuple[HookBudget, ...] = (
     HookBudget(
         "AI_HATS_COMMENT_MAX_LINES",
-        f"{LIBRARY_SRC}/usage/skills/comment-length-lint/hooks/comment_length_lint.py",
+        f"{LIBRARY_SRC}/usage/hooks/comment-length-lint/hooks/comment_length_lint.py",
         "Consecutive standalone `#` comment lines allowed before the edit-time lint speaks up.",
     ),
     HookBudget(
         "AI_HATS_DOCSTRING_MAX_LINES",
-        f"{LIBRARY_SRC}/usage/skills/comment-length-lint/hooks/comment_length_lint.py",
+        f"{LIBRARY_SRC}/usage/hooks/comment-length-lint/hooks/comment_length_lint.py",
         "Lines a docstring may run to before that same lint flags it.",
     ),
     HookBudget(
         "AI_HATS_DOCSTRING_MAX_CHARS",
-        f"{LIBRARY_SRC}/usage/skills/comment-length-lint/hooks/comment_length_lint.py",
+        f"{LIBRARY_SRC}/usage/hooks/comment-length-lint/hooks/comment_length_lint.py",
         "Characters a docstring may run to before that same lint flags it.",
     ),
     HookBudget(

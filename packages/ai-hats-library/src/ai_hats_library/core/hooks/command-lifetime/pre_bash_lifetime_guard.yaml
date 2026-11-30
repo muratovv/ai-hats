@@ -3,4 +3,4 @@ type: hook
 kind: runtime
 at: PreToolUse
 matcher: Bash
-run: ../../skills/command-lifetime/hooks/pre_bash_lifetime_guard.sh
+run: hooks/pre_bash_lifetime_guard.sh

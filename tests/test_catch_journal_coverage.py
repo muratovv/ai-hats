@@ -20,8 +20,9 @@ LOCAL_LIB = REPO_ROOT / "libraries"
 
 #: Every shipped layer that carries a gate, plus repo-local `libraries/`.
 HOOK_GLOBS = tuple(
-    f"{layer}/skills/*/{where}/*.{ext}"
+    f"{layer}/{home}/*/{where}/*.{ext}"
     for layer in ("core", "usage")
+    for home in ("skills", "hooks")
     for where in ("hooks", "git_hooks", "lib")
     for ext in ("sh", "py")
 )
@@ -32,6 +33,11 @@ LOCAL_HOOK_GLOBS = (
         for ext in ("sh", "py")
     ),
     *(f"hooks/*/*.{ext}" for ext in ("sh", "py")),
+    *(
+        f"hooks/*/{where}/*.{ext}"
+        for where in ("hooks", "git_hooks", "lib")
+        for ext in ("sh", "py")
+    ),
 )
 
 #: Scripts under a hooks dir that decide nothing — journal plumbing, a reader, a

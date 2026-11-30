@@ -155,6 +155,35 @@ def test_other_events_are_not_returned(tmp_path: Path) -> None:
     ]
 
 
+def test_plan_resolver_preserves_a_standalone_hook_bundle_identity(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from ai_hats.githooks_resolve import resolve_git_gates_from_plan
+    from ai_hats.surfaces.plan import Executable, ExternalHook, Hooks
+    from tests._plan_helpers import composition_with
+
+    bundle = tmp_path / "lib" / "hooks" / "standalone-guard"
+    script = bundle / "git_hooks" / "gate.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/usr/bin/env bash\nexit 0\n")
+    script.chmod(0o755)
+    run = Executable(
+        script.resolve(), "g", declaration_dir=bundle.resolve(), declaration_digest="d"
+    )
+    composition = replace(
+        composition_with("standalone"),
+        hooks=Hooks((), (ExternalHook("git", None, "pre-commit", run, None, "role"),)),
+    )
+
+    resolution = resolve_git_gates_from_plan(composition, "pre-commit")
+
+    assert resolution.refusals == ()
+    [gate] = resolution.gates
+    assert gate.skill == "standalone-guard"
+    assert gate.script == "git_hooks/gate.sh"
+    assert gate.path == script.resolve()
+
+
 # ----- the entry point the installed stub delegates to -----
 
 

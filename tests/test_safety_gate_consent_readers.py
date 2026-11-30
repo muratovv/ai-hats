@@ -17,7 +17,7 @@ import pytest
 
 _HOOKS = (
     Path(__file__).resolve().parents[1]
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/hooks"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks"
 )
 
 

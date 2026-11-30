@@ -516,6 +516,13 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
     skill = Skill(name="skills::s", path=skill_dir, content_digest="t")
     inside = Executable(skill_dir / "hooks" / "gate.sh", "g")
     outside = Executable(tmp_path / "elsewhere" / "gate.sh", "e")
+    bundle = tmp_path / "lib" / "hooks" / "standalone"
+    standalone = Executable(
+        bundle / "hooks" / "gate.sh",
+        "g",
+        declaration_dir=bundle,
+        declaration_digest="d",
+    )
 
     def check(run: Executable) -> ExternalHook:
         return ExternalHook("rack", "tasks", "plan->execute", run, OnError.REFUSE, "r")
@@ -525,11 +532,17 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
         identity="r",
         prompt=Prompt((PromptBlock(None, (PromptMember("r::prompt", "# r\n", None),)),)),
         skills=(skill,),
-        hooks=Hooks((), (check(inside), check(outside), consent)),
+        hooks=Hooks((), (check(inside), check(outside), check(standalone), consent)),
         trace=(),
     )
     mirror = MaterializationEntry(
         kind=WriteKind.COPY_TREE, target=root / "skills" / "s", source=skill_dir, tree_digest="t"
+    )
+    hook_mirror = MaterializationEntry(
+        kind=WriteKind.COPY_TREE,
+        target=root / "hooks" / "standalone",
+        source=bundle,
+        tree_digest="d",
     )
 
     def plan(entries) -> MaterializationPlan:
@@ -545,7 +558,7 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
             launch=Launch(args=(), sdk_options=None),
         )
 
-    mirrored, unmirrored = checks_record(plan((mirror,)))
+    mirrored, unmirrored, standalone_row = checks_record(plan((mirror, hook_mirror)))
     assert mirrored == {
         "skill": "s",
         "script": "hooks/gate.sh",
@@ -559,6 +572,9 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
     }
     assert unmirrored["skill"] is None and unmirrored["script"] == str(outside.path)
     assert unmirrored["runs_from"] is None and unmirrored["planned"] is False
-    (unplanned, _) = checks_record(plan(()))
+    assert standalone_row["skill"] == "standalone"
+    assert standalone_row["runs_from"] == str(root / "hooks" / "standalone" / "hooks" / "gate.sh")
+    assert standalone_row["planned"] is True
+    (unplanned, _, _) = checks_record(plan(()))
     assert unplanned["runs_from"] is None and unplanned["planned"] is False
     assert unplanned["skill"] == "s", "the skill is composed; this launch just writes no mirror"

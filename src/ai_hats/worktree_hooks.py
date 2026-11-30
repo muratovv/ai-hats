@@ -86,9 +86,9 @@ def _wt_point(event: str) -> str:
 
 def _wt_reason(run: HookRun, script: Path) -> str:
     """Scripts spawn in place, so a missing one means the declaring
-    skill stopped shipping it — say that, not a re-materialize step that no
+    component stopped shipping it — say that, not a re-materialize step that no
     longer exists. The run already knows which failure it was, so this no longer
     re-stats the file to find out."""
     if run.kind is HookOutcomeKind.SCRIPT_MISSING:
-        return f"{run.reason} — the declaring skill no longer ships this script"
+        return f"{run.reason} — the declaring component no longer ships this script"
     return run.reason

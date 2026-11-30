@@ -102,8 +102,8 @@ composition:
 
 ```yaml
 ---
-name: safety-guard
-description: PreToolUse hooks that refuse destructive commands, …
+name: my-skill
+description: Procedure for a concrete agent-facing task, …
 ai_hats:
   runtime_hooks:                  # точка харнесса + матчер + скрипт
     PreToolUse:
@@ -545,9 +545,9 @@ shebang. Тождество для join — `(kind, адрес, run)`, где а
 | `consent`  | `operation`, `at: <точка операции>`                                       | порождается [3] | нет              |
 
 *Как лежит.* `<имя>.yaml` где угодно; payload — рядом или глубже, по
-относительному пути; путь наружу корня — отказ. Соглашения миграции — одно
-для всех хуков, чей скрипт лежит в скилле, то есть для строк
-`composition.apps` и для трёх каналов frontmatter:
+относительному пути; путь наружу корня — отказ. Hook-only bundle хранит payload
+рядом с декларацией и не требует скилла. Соглашения миграции для хуков, чей
+скрипт остаётся в настоящем скилле:
 `hooks/<скилл>/<стем скрипта>.yaml` (payload остаётся в папке скилла,
 `run: ../../skills/<скилл>/hooks/<файл>` — скилл вправе звать тот же скрипт
 из своего текста; имя по событию не годится: у `git-mastery` четыре скрипта
@@ -564,7 +564,7 @@ type: hook
 kind: runtime
 at: PreToolUse
 matcher: "Bash|run_command|execute"
-run: ../../skills/safety-guard/hooks/safety_gate.py
+run: hooks/safety_gate.py
 ```
 
 ```yaml
@@ -580,7 +580,7 @@ run: ../../skills/quality-gate/git_hooks/pre-push-e2e.sh
 type: hook
 kind: worktree
 at: wt_in
-run: ../../skills/worktree-venv/hooks/provision-venv.sh
+run: hooks/provision-venv.sh
 ```
 
 ```yaml
@@ -633,8 +633,8 @@ binds_ticket: true                   # предмет операции прив�
 
 ```yaml
 ---
-name: safety-guard
-description: PreToolUse hooks that refuse destructive commands, …
+name: my-skill
+description: Procedure for a concrete agent-facing task, …
 ai_hats:
   schema_version: 1
   type: skill
@@ -653,8 +653,8 @@ Agent Skills; наше — под `ai_hats:`. Это единственное о
 *Пример.* `skills/quality-gate/SKILL.md` — как сегодня, минус три канала
 привязки во frontmatter: `git_hooks`, `runtime_hooks`, `worktree` уходят в
 файлы `hook`, а композит, звавший скилл с хуками, называет скилл **и** его
-хуки: `safety-guard + safety_gate + backlog_write_gate + …` — голым именем,
-пока оно единственно, иначе `hooks::safety-guard::safety_gate`.
+хуки: `worktree-isolation + wt_gate + …` — голым именем, пока оно единственно,
+иначе `hooks::worktree-isolation::wt_gate`.
 
 *Чего не выражает.* Привязку к точке — это хук. Скилл теряет исполняемое
 молча и без переопределения имени: на скрипт ссылались каналы привязки, не

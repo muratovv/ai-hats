@@ -79,7 +79,7 @@ def plan_hooks(
                     "ai_hats_dir": str(layout.base),
                     "skills_root": str(skills_root),
                 },
-                "hooks": manifest_rows(composition, skills_root),
+                "hooks": manifest_rows(composition, skills_root, root / "hooks"),
             },
             indent=2,
             sort_keys=True,

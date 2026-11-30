@@ -1,12 +1,12 @@
-"""The session's skill mirror as every surface derives it from the composition
-half: the tree entries, the directories the agent calls scripts from, and the
-rows a hook manifest names. One derivation, so no surface mirrors a skill, puts
-a directory on PATH or wires a hook the others would not (ADR-0036 D2)."""
+"""The session's skill and standalone-hook mirrors as every surface derives them
+from the composition half: tree entries, PATH directories, and hook manifest rows.
+One derivation, so no surface mirrors or wires a component the others would not
+(ADR-0036 D2)."""
 
 from __future__ import annotations
 
 import dataclasses
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from ai_hats.env import ENV_LIBRARY_DIR
 from ai_hats.materialization import (
@@ -16,7 +16,7 @@ from ai_hats.materialization import (
     describe_write_text,
 )
 
-from .plan import CompositionPlan, MaterializationPlan, home_of, mirror_name
+from .plan import CompositionPlan, Executable, MaterializationPlan, home_of, mirror_name
 
 Rows = dict[str, list[dict[str, str]]]
 
@@ -97,25 +97,72 @@ def path_dirs(composition: CompositionPlan, skills_root: Path) -> list[Path]:
     return [skills_root / mirror_name(s) / d for s in composition.skills for d in s.on_path]
 
 
-def manifest_rows(composition: CompositionPlan, skills_root: Path) -> Rows:
-    """``{event: [row, ...]}`` — a command points into the session's own
-    mirror, derived from where the script lives in the library; the mirror is
-    executable by construction (the tree sync keeps modes), so nothing is
-    checked on disk."""
+def _standalone_home(run: Executable, composition: CompositionPlan) -> tuple[Path, PurePath] | None:
+    if home_of(run, composition.skills) is not None:
+        return None
+    root = run.declaration_dir
+    if root is None or not run.path.is_relative_to(root):
+        raise ValueError(
+            f"hook runs {run.path}, outside every composed skill and its declaring hook bundle"
+        )
+    return root, PurePath(run.path.relative_to(root))
+
+
+def hook_entries(composition: CompositionPlan, hooks_root: Path) -> list[MaterializationEntry]:
+    """Standalone hook bundles, copied whole so sibling payloads keep resolving."""
+    entries: list[MaterializationEntry] = []
+    seen: dict[Path, Path] = {}
+    executables = [(hook.run, True) for hook in composition.hooks.runtime]
+    executables.extend(
+        (hook.run, False) for hook in composition.hooks.external if hook.run is not None
+    )
+    for run, required in executables:
+        if home_of(run, composition.skills) is not None:
+            continue
+        source = run.declaration_dir
+        if source is None or not run.path.is_relative_to(source):
+            if required:
+                _standalone_home(run, composition)
+            continue
+        target = hooks_root / source.name
+        previous = seen.get(target)
+        if previous == source:
+            continue
+        if previous is not None:
+            raise ValueError(f"hook bundles {previous} and {source} both mirror to {target}")
+        seen[target] = source
+        entries.append(
+            MaterializationEntry(
+                kind=WriteKind.COPY_TREE,
+                target=target,
+                source=source,
+                tree_digest=run.declaration_digest,
+            )
+        )
+    return entries
+
+
+def manifest_rows(
+    composition: CompositionPlan, skills_root: Path, hooks_root: Path | None = None
+) -> Rows:
+    """``{event: [row, ...]}`` — commands point into the session's skill or hook mirror."""
     rows: Rows = {}
     for hook in composition.hooks.runtime:
         home = home_of(hook.run, composition.skills)
-        if home is None:
-            raise ValueError(
-                f"runtime hook {hook.at.value}/{hook.matcher} runs {hook.run.path}, "
-                "outside every composed skill"
-            )
-        skill, inside = home
-        name = mirror_name(skill)
+        if home is not None:
+            skill, inside = home
+            name = mirror_name(skill)
+            command = skills_root / name / inside
+        else:
+            if hooks_root is None:
+                raise ValueError("a standalone runtime hook requires its hook mirror root")
+            source, inside = _standalone_home(hook.run, composition)
+            name = source.name
+            command = hooks_root / name / inside
         rows.setdefault(hook.at.value, []).append(
             {
                 "matcher": hook.matcher,
-                "command": str(skills_root / name / inside),
+                "command": str(command),
                 "tag": f"ai-hats:{name}:{hook.at.value}:{hook.matcher}:{inside.stem}",
             }
         )
@@ -124,6 +171,7 @@ def manifest_rows(composition: CompositionPlan, skills_root: Path) -> Rows:
 
 __all__ = [
     "Rows",
+    "hook_entries",
     "library_entries",
     "manifest_rows",
     "mirror_entries",

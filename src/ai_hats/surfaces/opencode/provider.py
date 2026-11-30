@@ -13,7 +13,7 @@ from ai_hats.materialization import describe_merge_json, describe_mkdir
 from ai_hats.surfaces import Surface
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 
-from ..mirror import mirror_entries, path_dirs
+from ..mirror import hook_entries, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan, Prompt, mirror_name
 from ..skill_index import skill_index_block
 from .home import (
@@ -164,7 +164,7 @@ class OpenCodeSurface(Surface):
                 skills_root=skills_root,
                 permission_rules=self._permission_rules(layout),
             )
-            entries += [manifest, plugin]
+            entries += [*hook_entries(composition, root / "hooks"), manifest, plugin]
             env.update(hook_env)
             # v2 loads a directory, and the key is `plugins`. A file:// .mjs does not run.
             document["plugins"] = [str(plugin.target.parent)]

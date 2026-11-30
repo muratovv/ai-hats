@@ -26,7 +26,7 @@ pytestmark = pytest.mark.guards
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOOK = (
     REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/usage/skills/comment-length-lint/hooks/comment_length_lint.py"
+    / "packages/ai-hats-library/src/ai_hats_library/usage/hooks/comment-length-lint/hooks/comment_length_lint.py"
 )
 
 # HATS-837 RED sample 1 — the 4-line DI-wiring comment that review trimmed to one.

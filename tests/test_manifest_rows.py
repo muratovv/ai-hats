@@ -23,6 +23,7 @@ def _library(
     root: Path,
     *,
     with_hook: bool = True,
+    with_skill: bool = True,
     name: str = "safety-guard",
     script: str = "hooks/guard.sh",
 ) -> Path:
@@ -33,27 +34,30 @@ def _library(
     )
     terms = ["r::prompt"]
     if with_hook:
-        skill_dir = lib / "skills" / name
-        (skill_dir / "hooks").mkdir(parents=True)
-        path = skill_dir / script
-        path.write_text("#!/bin/sh\nexit 2\n")
-        path.chmod(0o700)
-        (skill_dir / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: Guard skill\n"
-            "ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
-            f"# {name}\n"
-        )
         hook_dir = lib / "hooks" / name
         hook_dir.mkdir(parents=True)
+        payload_dir = lib / "skills" / name if with_skill else hook_dir
+        path = payload_dir / script
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\nexit 2\n")
+        path.chmod(0o700)
+        if with_skill:
+            (payload_dir / "SKILL.md").write_text(
+                f"---\nname: {name}\ndescription: Guard skill\n"
+                "ai_hats:\n  schema_version: 1\n  type: skill\n---\n"
+                f"# {name}\n"
+            )
+            terms.append(f"skills::{name}")
+        run = f"../../skills/{name}/{script}" if with_skill else script
         (hook_dir / "guard.yaml").write_text(
             "schema_version: 1\n"
             "type: hook\n"
             "kind: runtime\n"
             f"at: {EVENT}\n"
             f"matcher: '{MATCHER}'\n"
-            f"run: ../../skills/{name}/{script}\n"
+            f"run: {run}\n"
         )
-        terms.extend([f"skills::{name}", f"hooks::{name}::guard"])
+        terms.append(f"hooks::{name}::guard")
     (lib / "r.yaml").write_text(
         f"schema_version: 1\ntype: composite\nexpr: {' + '.join(terms)}\ntags: [role]\n"
     )
@@ -84,6 +88,27 @@ def test_a_healthy_skill_yields_its_row_and_no_notice(tmp_path: Path) -> None:
             {
                 "matcher": MATCHER,
                 "command": str(skills_dir / "safety-guard" / "hooks" / "guard.sh"),
+                "tag": f"ai-hats:safety-guard:{EVENT}:{MATCHER}:guard",
+            }
+        ]
+    }
+
+
+def test_a_hook_without_a_skill_runs_from_its_own_mirror(tmp_path: Path) -> None:
+    lib = _library(tmp_path, with_skill=False)
+    skills_dir = tmp_path / "session" / "skills"
+    hooks_dir = tmp_path / "session" / "hooks"
+
+    composition, notices = _composed(tmp_path, lib)
+    rows = manifest_rows(composition, skills_dir, hooks_dir)
+
+    assert composition.skills == ()
+    assert notices == []
+    assert rows == {
+        EVENT: [
+            {
+                "matcher": MATCHER,
+                "command": str(hooks_dir / "safety-guard" / "hooks" / "guard.sh"),
                 "tag": f"ai-hats:safety-guard:{EVENT}:{MATCHER}:guard",
             }
         ]

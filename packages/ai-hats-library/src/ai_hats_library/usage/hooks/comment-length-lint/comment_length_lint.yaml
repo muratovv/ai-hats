@@ -3,4 +3,4 @@ type: hook
 kind: runtime
 at: PostToolUse
 matcher: 'Edit|Write|MultiEdit'
-run: ../../skills/comment-length-lint/hooks/comment_length_lint.py
+run: hooks/comment_length_lint.py

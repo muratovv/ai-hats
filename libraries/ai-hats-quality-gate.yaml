@@ -1,7 +1,7 @@
 schema_version: 1
 type: composite
 expr: >-
-  quality-gate + worktree-venv + pre-push-e2e-master
+  quality-gate + pre-push-e2e-master
   + review-gate-review + done-gate-done + merge-gate-pre-merge
   + provision-venv + pre-commit-skill-lint + pre-commit-rule-delivery
   + pre-commit-ticket-ids

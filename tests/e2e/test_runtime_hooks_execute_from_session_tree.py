@@ -74,9 +74,24 @@ def test_every_wired_command_resolves_inside_the_session_tree(hooked_project):
         assert script.is_relative_to(session_root), (
             f"command escapes the session tree: {command} (root {session_root})"
         )
-        assert "plugin/skills" in command, (
-            f"wired command is not in the session skill mirror: {command}"
-        )
+
+
+@pytest.mark.integration
+def test_hook_only_runtime_chain_materializes_and_denies_without_skill(hooked_project):
+    project, env, settings = hooked_project
+    wired = [c for c in pretooluse_hooks(settings, "Bash") if "safety_gate.py" in c]
+    assert wired, "standalone safety gate is not wired — scene did not play"
+    guard = Path(wired[0].split()[0])
+
+    assert guard == settings.parent / "hooks" / "safety-guard" / "hooks" / "safety_gate.py"
+    assert guard.is_file()
+    assert (guard.parent / "shell_walk.py").is_file(), "sibling payload was not mirrored"
+    assert not (settings.parent / "plugin" / "skills" / "safety-guard").exists()
+    assert (settings.parent / "plugin" / "skills" / "hatrack" / "SKILL.md").is_file()
+
+    verdict = run_chain(project, "rm -rf /", settings=settings, env=env)
+    assert verdict.denied, verdict
+    assert "No consent flag overrides" in verdict.reason, verdict
 
 
 @pytest.mark.integration
@@ -100,7 +115,7 @@ def test_a_hook_reached_through_the_chain_writes_the_bypass_journal(hooked_proje
 
     bypass_journal is package data resolved as a SIBLING; the flat copy used to
     manufacture that adjacency. Fail-under-revert: delete
-    ``core/skills/safety-guard/hooks/bypass_journal.sh`` and the guard falls
+    ``core/hooks/safety-guard/hooks/bypass_journal.sh`` and the guard falls
     through to its NOT RECORDED stub, which still exits 0 — this test is what
     tells the two apart.
     """

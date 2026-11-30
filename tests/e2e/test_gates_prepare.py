@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.gates]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DISPATCHER = REPO_ROOT / "scripts" / "gates.sh"
-HOOK_REL = Path("libraries/skills/worktree-venv/hooks/provision-venv.sh")
+HOOK_REL = Path("libraries/hooks/worktree-venv/hooks/provision-venv.sh")
 
 
 def _usable_venv(root: Path) -> Path:

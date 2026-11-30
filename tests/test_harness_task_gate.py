@@ -8,7 +8,7 @@ from pathlib import Path
 
 HOOK = (
     Path(__file__).resolve().parents[1]
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/hooks"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks"
     / "harness_task_gate.py"
 )
 

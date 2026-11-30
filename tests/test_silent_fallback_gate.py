@@ -8,7 +8,7 @@ from pathlib import Path
 
 HOOK = (
     Path(__file__).resolve().parents[1]
-    / "packages/ai-hats-library/src/ai_hats_library/usage/skills"
+    / "packages/ai-hats-library/src/ai_hats_library/usage/hooks"
     / "silent-fallback-gate/hooks/silent_fallback_gate.py"
 )
 

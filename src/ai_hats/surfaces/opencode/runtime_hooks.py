@@ -57,7 +57,7 @@ def plan_hooks(
             {
                 "version": MANIFEST_VERSION,
                 "session": {"id": root.name, "ai_hats_dir": str(layout.base)},
-                "hooks": manifest_rows(composition, skills_root),
+                "hooks": manifest_rows(composition, skills_root, root / "hooks"),
                 "permissions": permission_rules,
             },
             indent=2,

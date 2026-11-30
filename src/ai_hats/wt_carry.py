@@ -96,14 +96,20 @@ def carry_from_plan(plan) -> dict[str, list[dict[str, object]]]:
         if hook.app != "wt" or hook.run is None:
             continue
         home = home_of(hook.run, plan.skills)
-        if home is None:
-            logger.warning(
-                "worktree hooks: dropping %s — its script is outside every composed skill",
-                hook.at,
-            )
-            continue
-        skill, inside = home
-        name, script = mirror_name(skill), inside.as_posix()
+        if home is not None:
+            skill, inside = home
+            name, script = mirror_name(skill), inside.as_posix()
+        else:
+            bundle = hook.run.declaration_dir
+            if bundle is None or not hook.run.path.is_relative_to(bundle):
+                logger.warning(
+                    "worktree hooks: dropping %s — its script is outside every composed "
+                    "skill and its declaring hook bundle",
+                    hook.at,
+                )
+                continue
+            name = bundle.name
+            script = hook.run.path.relative_to(bundle).as_posix()
         if hook.at == "create":
             wt_in.append({"skill": name, "script": script})
             continue

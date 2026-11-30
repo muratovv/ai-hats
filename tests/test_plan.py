@@ -122,8 +122,13 @@ def test_runtime_hooks_are_the_rows_a_surface_wires(tmp_path: Path):
         (HookEvent.PRE_TOOL_USE, "Bash|run_command|execute")
     ]
     assert guard[0].run.path.is_absolute() and len(guard[0].run.content_digest) == 64
-    skill, inside = home_of(guard[0].run, plan.skills)
-    assert skill.name == "skills::safety-guard" and str(inside) == "hooks/safety_gate.py"
+    assert home_of(guard[0].run, plan.skills) is None
+    bundle = guard[0].run.declaration_dir
+    assert bundle is not None and bundle.name == "safety-guard"
+    assert guard[0].run.path == bundle / "hooks" / "safety_gate.py"
+    wt_gate = next(h for h in plan.hooks.runtime if h.run.path.name == "wt_gate.py")
+    skill, _inside = home_of(wt_gate.run, plan.skills)
+    assert skill.name == "skills::worktree-isolation"
 
 
 def test_a_runtime_hook_binds_to_an_event_of_the_channel_not_to_a_spelling():
@@ -180,7 +185,11 @@ def test_external_hooks_carry_git_worktree_checks_and_consent_one_row_per_point(
 def test_trace_attributes_each_term_to_its_bringer(tmp_path: Path):
     _layout, plan = _flat_plan(tmp_path)
     assert TraceEntry("rules::rule_backlog_discipline", "trait-agent", None) in plan.trace
-    assert TraceEntry("skills::silent-fallback-gate", "dev::python", None) in plan.trace
+    assert (
+        TraceEntry("hooks::silent-fallback-gate::silent_fallback_gate", "dev::python", None)
+        in plan.trace
+    )
+    assert TraceEntry("skills::silent-fallback-gate", "dev::python", None) not in plan.trace
 
 
 def _optional(annotation: str) -> bool:

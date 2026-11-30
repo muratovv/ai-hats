@@ -13,8 +13,8 @@ from ai_hats.constants import HOOK_POST_TOOL_USE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
-SKILL_DIR = LIB / "usage/skills/comment-length-lint"
-HOOK = SKILL_DIR / "hooks/comment_length_lint.py"
+BUNDLE_DIR = LIB / "usage/hooks/comment-length-lint"
+HOOK = BUNDLE_DIR / "hooks/comment_length_lint.py"
 HOOK_YAML = LIB / "usage/hooks/comment-length-lint/comment_length_lint.yaml"
 TRAIT = LIB / "usage/dev/python.yaml"
 
@@ -38,9 +38,9 @@ def test_hook_script_present_and_executable():
     assert HOOK.stat().st_mode & 0o111, "hook must be executable"
 
 
-def test_dev_python_trait_composes_skill():
+def test_dev_python_trait_composes_hook_without_a_skill():
     terms = _terms(TRAIT)
-    assert "comment-length-lint" in terms, f"dev::python must compose it; got {terms!r}"
+    assert "comment-length-lint" not in terms
     assert "comment_length_lint" in terms
 
 

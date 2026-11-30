@@ -3,4 +3,4 @@ type: hook
 kind: runtime
 at: PreToolUse
 matcher: 'Edit|Write|MultiEdit'
-run: ../../skills/safety-guard/hooks/backlog_write_gate.py
+run: hooks/backlog_write_gate.py

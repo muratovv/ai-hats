@@ -28,7 +28,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.guards]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = (
     REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/hooks/safety_gate.py"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks/safety_gate.py"
 )
 
 

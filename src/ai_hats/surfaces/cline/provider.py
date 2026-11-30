@@ -18,7 +18,7 @@ from ai_hats.materialization import describe_mkdir
 from ai_hats.surfaces import Surface
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 
-from ..mirror import mirror_entries, path_dirs
+from ..mirror import hook_entries, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
 
 if TYPE_CHECKING:
@@ -133,11 +133,13 @@ class ClineSurface(Surface):
         args += ["--config", str(root)]
         if dirs := path_dirs(composition, skills_dir):
             env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
+        if policy.hooks:
+            entries += hook_entries(composition, root / "hooks")
         if policy.hooks and (
             hooked := plan_hooks(composition, root, host, layout=layout, skills_dir=skills_dir)
         ):
-            hook_entries, hook_env = hooked
-            entries += hook_entries
+            hook_plan_entries, hook_env = hooked
+            entries += hook_plan_entries
             env.update(hook_env)
             args += ["--hooks-dir", str(root / "hooks")]
         env.update(self.get_env(root, layout))

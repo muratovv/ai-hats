@@ -40,7 +40,7 @@ from ai_hats.paths import (
 from ai_hats.surfaces import Surface
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 
-from ..mirror import manifest_rows, mirror_entries, path_dirs
+from ..mirror import hook_entries, manifest_rows, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
 
 
@@ -185,10 +185,12 @@ class AgySurface(Surface):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
         if policy.hooks:
             env[ENV_SESSION_CACHE_DIR] = str(root)
+            entries += hook_entries(composition, root / "hooks")
             entries.append(
                 describe_write_text(
                     root / "hooks.json",
-                    json.dumps(manifest_rows(composition, skills_dir), indent=2) + "\n",
+                    json.dumps(manifest_rows(composition, skills_dir, root / "hooks"), indent=2)
+                    + "\n",
                 )
             )
             entries.append(describe_mkdir(rules_dir / ".agents"))

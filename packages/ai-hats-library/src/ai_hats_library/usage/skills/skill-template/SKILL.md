@@ -131,9 +131,9 @@ Two rules that are not guessable:
   `tool_input.file_path`. Do not add a second reading for another surface's
   payload shape; the adapter has already mapped it.
 
-A shipped example to copy: `usage/skills/py-security-lint/` paired with
-`usage/hooks/py-security-lint/`. Fuller contract, when you have the ai-hats
-checkout at hand: `docs/how-to-extend.md` § "Declaring hooks".
+A shipped hook-only example to copy: `usage/hooks/py-security-lint/` carries
+both the declaration and payload, with no `SKILL.md`. Fuller contract, when you
+have the ai-hats checkout at hand: `docs/how-to-extend.md` § "Declaring hooks".
 
 ## When your edit takes effect
 

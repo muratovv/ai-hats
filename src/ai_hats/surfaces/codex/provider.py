@@ -33,7 +33,7 @@ from ai_hats.surfaces.mcp import StdioMCPServer
 from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
 
 from ..hook_channel import HookEvent, HookRow
-from ..mirror import path_dirs
+from ..mirror import hook_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, Launched, LaunchFlags, MaterializationPlan, Prompt
 from ..skill_index import skill_index_block
 from .home import (
@@ -328,6 +328,8 @@ class CodexSurface(Surface):
             if dirs := path_dirs(composition, skills_root):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
             env.update(session_home_env(home, session_home))
+        if policy.hooks:
+            entries += hook_entries(composition, root / "hooks")
         if policy.hooks and composition.hooks.runtime:
             manifest, hook_env = plan_hooks(
                 composition, root, host, layout=layout, skills_root=skills_root

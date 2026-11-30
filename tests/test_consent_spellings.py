@@ -19,9 +19,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HOOKS = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard" / "hooks"
-)
+HOOKS = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard" / "hooks"
 SPELLINGS = HOOKS / "consent_spellings.py"
 
 
