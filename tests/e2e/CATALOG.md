@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**375 of 375 files catalogued — 384 flows.**
+**376 of 376 files catalogued — 386 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -5059,6 +5059,30 @@ as a claim to check, not as evidence.
 
 - **expect** — the tree lands under <cache_home>/<project-key>/worktrees/, never in the temp root, and merge still tears it down leaving no admin entry
 - **why** — macOS reaps $TMPDIR by access time (dirhelper, 3 days) and a uv-materialized venv arrives pre-aged from the uv cache, so a worktree born there loses its cold half at the next sweep
+
+## `test_wt_cross_repo_gate.py`
+
+*pins HATS-2200*
+
+- **flow** — an ai-hats session edits a sibling repository from that repository's main checkout
+- **cmds**
+
+  ```console
+  Edit <foreign-main>/settings.yaml
+  ```
+
+- **expect** — the composed PreToolUse chain denies the edit and names the foreign wt recipe
+- **why** — every repository must follow the same worktree policy; session cwd must not exempt main
+
+- **flow** — an agent rewinds a branch in a sibling repository
+- **cmds**
+
+  ```console
+  git -C <foreign-main> reset --hard HEAD~1
+  ```
+
+- **expect** — wt_git_gate denies on main and permits the same operation in a linked worktree
+- **why** — file edits and destructive git state changes need one cross-repository policy
 
 ## `test_wt_entry_gate_hook.py`
 

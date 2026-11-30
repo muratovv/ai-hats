@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """HATS-857/HATS-889 — worktree-isolation PreToolUse gate. Denies on trigger, fails open.
 
-Hard-deny an Edit/Write to a code/config file in the MAIN checkout instead of a worktree
-(main-checkout edits collide, HATS-526; a nudge here was ignored, PROX-375). A triggering,
+Hard-deny an Edit/Write to a code/config file or library Markdown in any MAIN checkout
+instead of a worktree (main-checkout edits collide, HATS-526; a nudge here was ignored,
+PROX-375). A triggering,
 non-gitignored file in MAIN -> exit 0 + permissionDecision "deny" (binds headless too,
 unlike "ask"); else exit 0 silent. Recovery + discipline: SKILL.md. Kill switch:
 AI_HATS_WT_GATE_OFF=1. Stdlib-only (system python3 via shebang, inline git). Zero egress.
@@ -67,10 +68,13 @@ _DEFAULT_LANGS = {
     "config": (".yaml", ".yml", ".toml", ".json", ".ini", ".cfg", ".env"),
 }
 
-_DENY_REASON = (
-    "GUARDRAIL (worktree-isolation): blocked — code/config edit in the MAIN checkout. "
-    "Work in a worktree instead; see the worktree-isolation skill for how."
-)
+
+def _deny_reason(repo: Path) -> str:
+    return (
+        "GUARDRAIL (worktree-isolation): blocked — code/config or library-doc edit in the "
+        f"MAIN checkout. Run `cd {repo} && ai-hats wt create task/hats-NNN`, then edit "
+        "inside the linked worktree."
+    )
 
 
 def _read_exts_json(path: Path) -> frozenset[str] | None:
@@ -134,9 +138,8 @@ def _git_info(directory: str) -> tuple[str, Path | None]:
 
     One ``git rev-parse`` (HATS-490): 'main' iff a git work tree whose
     --git-dir == --git-common-dir; 'linked' iff they differ; 'nongit' on any
-    error (fail-safe). The resolved --git-common-dir is the repo *identity* shared
-    across a repo's main checkout and all its linked worktrees — the session-scope
-    key (HATS-959). Mirrors WorktreeManager.is_inside_linked_worktree inline
+    error (fail-safe). The resolved --git-common-dir locates the main checkout for
+    the recovery recipe. Mirrors WorktreeManager.is_inside_linked_worktree inline
     because the hook runs under the system interpreter without ai_hats."""
     try:
         result = subprocess.run(
@@ -209,17 +212,13 @@ def main() -> int:
     location, file_common = _git_info(directory)
     if location != "main":
         return 0  # non-git path or already inside a linked worktree -> silent
+    if file_common is None:
+        return 0
 
-    # HATS-959: a main-checkout file in a DIFFERENT repo than the session cwd (e.g.
-    # ~/dotfiles) is outside this project's worktree discipline -> silent. Key on
-    # --git-common-dir (shared main+worktrees); unresolved cwd falls back to old deny.
-    cwd = (payload.get("cwd") or "").strip()
-    if cwd:
-        _, session_common = _git_info(cwd)
-        if session_common is not None and file_common != session_common:
-            return 0  # file belongs to another repo than the session -> silent
-
-    if Path(file_path).suffix not in _load_extensions():
+    path = Path(file_path)
+    if path.suffix not in _load_extensions() and not (
+        path.suffix == ".md" and any(part in {"library", "libraries"} for part in path.parts)
+    ):
         return 0  # docs / non-triggering file -> silent
 
     if _is_git_ignored(file_path, directory):
@@ -232,7 +231,7 @@ def main() -> int:
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": _DENY_REASON,
+                    "permissionDecisionReason": _deny_reason(file_common.parent),
                 }
             }
         )

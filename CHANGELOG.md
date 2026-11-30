@@ -16,6 +16,7 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ### Fixed
 
+- **Worktree guards apply to sibling repositories** (HATS-2200). `wt_gate` no longer exempts a foreign main checkout, and Markdown below `library/` or `libraries/` is guarded too. The refusal names a `wt create` command for the target repository; linked worktrees, other documentation, non-git paths, and gitignored files remain allowed. `wt_git_gate` keeps the same cross-repository policy for destructive git commands.
 - **A silent launch uses the project's role** (HATS-2157). `ai-hats` and `ai-hats -p <provider>` with no expression take `active_role`, else `default_role`, when `library.default` and the machine `active` are both empty. This holds for every harness. The machine file is `ProjectLayout.local_config` (`ai-hats-core` 0.14.1).
 
 ## [0.19.6] - 2026-11-08
