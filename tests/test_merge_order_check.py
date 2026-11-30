@@ -17,7 +17,7 @@ HOOKS_DIR = (
     Path(__file__).resolve().parents[1]
     / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks"
 )
-CHECK = HOOKS_DIR / "merge_order_check.sh"
+CHECK = HOOKS_DIR / "merge_order_check.py"
 
 #: The rack console script lives beside the interpreter running this suite.
 RACK = Path(sys.executable).parent / "rack"
@@ -151,9 +151,8 @@ def _secondary_with_registered_primary(
 
 @pytest.mark.parametrize("state", ["review", "done"])
 @pytest.mark.parametrize("local_rack", [False, True])
-@pytest.mark.parametrize("parser", ["jq", "python"])
 def test_pre_merge_resolves_a_review_road_card_from_a_registered_root(
-    project: Path, tmp_path: Path, state: str, local_rack: bool, parser: str
+    project: Path, tmp_path: Path, state: str, local_rack: bool
 ) -> None:
     secondary, roots_file = _secondary_with_registered_primary(
         project, tmp_path, state, local_rack=local_rack
@@ -164,8 +163,6 @@ def test_pre_merge_resolves_a_review_road_card_from_a_registered_root(
         AI_HATS_BRANCH_NAME="task/test-001",
         RACK_ROOTS_FILE=str(roots_file),
     )
-    if parser == "python":
-        env["PATH"] = os.pathsep.join([str(RACK.parent), "/usr/bin", "/bin"])
 
     run = _run(env)
 
