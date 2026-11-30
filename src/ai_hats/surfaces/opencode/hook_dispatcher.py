@@ -18,6 +18,7 @@ from typing import Mapping
 from ai_hats.env import ENV_SESSION_CACHE_DIR
 from ai_hats_observe.trace import ENV_SESSION_ID
 
+from ..hook_dispatch import inside_session_mirror
 from ..hook_channel import (
     ChainDecision,
     ChainVerdict,
@@ -77,7 +78,7 @@ def _load_rows(environ: Mapping[str, str], event: HookEvent) -> list[HookRow]:
         if not isinstance(command, str) or not command:
             raise _ManifestError(f"malformed hook entry: {entry.get('tag', '<untagged>')}")
         resolved = Path(command).expanduser().resolve()
-        if not resolved.is_relative_to(skills_root):
+        if not inside_session_mirror(resolved, skills_root, (Path(cache_dir) / "hooks").resolve()):
             raise _ManifestError(f"hook command escapes the session skills mirror: {resolved}")
         if not resolved.is_file() or not os.access(resolved, os.X_OK):
             raise _ManifestError(f"hook command is not an executable session file: {resolved}")

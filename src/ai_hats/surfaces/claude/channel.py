@@ -155,6 +155,7 @@ class ClaudeChannel:
             event=event,
             session_id=session_id,
             skills_root=skills_root.expanduser().resolve(),
+            hooks_root=(cache / "hooks").resolve(),
         )
 
     def read(self, payload: dict, arrival: Arrival) -> list[HookCall]:
