@@ -1,9 +1,9 @@
 schema_version: 1
 type: composite
 expr: >-
-  trait-agent::prompt + rule_backlog_discipline + verify-authored-claims
+  trait-agent::prompt + rule_backlog_discipline
   + dev_rule_tool_call_hygiene + hatrack
-  + rack-advanced + request-supervisor + plan-discipline + plan-gate
+  + request-supervisor + plan-discipline + plan-gate
   + task-slicing + requirements-interview + devils-advocate + scope-guard
   + self-retrospective + git-mastery + worktree-isolation + context-reset
   + context-handoff + task-summary + tool-call-hygiene + command-lifetime

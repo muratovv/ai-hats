@@ -3,7 +3,6 @@ type: composite
 expr: >-
   architect::prompt + architect::priorities + trait-base + trait-agent
   + trait-se-mindset + system-design-verifier + adr-manager + domain-reviewer
-  + distributed-systems-checklist + requirements-interview
-  + api-evolution-checklist + clean-architecture-guide + agentic-topology-design
-  + trust-boundary-mapping + drift-detection
+  + distributed-systems-checklist + api-evolution-checklist
+  + clean-architecture-guide
 tags: [role, hitl]

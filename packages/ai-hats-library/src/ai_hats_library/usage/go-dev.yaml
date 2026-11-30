@@ -2,7 +2,5 @@ schema_version: 1
 type: composite
 expr: >-
   go-dev::prompt + go-dev::priorities + trait-base + trait-agent
-  + trait-se-mindset + dev::go-core + dev::go-database + dev::go-grpc
-  + dev::go-cli + dev::go-observability + dev::go-performance + dev::go-security
-  + dev::go-di + dev::go-samber + dev::go-testing-extended + dev::go-ci
+  + trait-se-mindset + dev::go-core + dev::go-testing-extended
 tags: [role, hitl]
