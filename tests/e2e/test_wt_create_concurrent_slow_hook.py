@@ -48,7 +48,7 @@ def _init_project(project: Path, launcher: Path, env: dict) -> None:
     _git(project, "commit", "-m", "init")
 
     shutil.copytree(FIXTURE_LIB, project / "libraries")
-    hook = project / "libraries" / "skills" / "e2e-wthook" / "hooks" / "seed.sh"
+    hook = project / "libraries" / "hooks" / "e2e-wthook" / "hooks" / "seed.sh"
     hook.write_text(SLOW_HOOK.format(sleep_s=HOOK_SLEEP_S))
     hook.chmod(0o755)
     _git(project, "add", "libraries")
