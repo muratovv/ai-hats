@@ -262,7 +262,7 @@ def _prepare_check_resolution(env: dict[str, str], skills_dir: Path) -> None:
         root = _shipped_library_copy()
         env["AI_HATS_LIBRARY_ROOT"] = str(root)
         os.environ["AI_HATS_LIBRARY_ROOT"] = str(root)
-    guard = root / "core" / "skills" / "safety-guard"
+    guard = root / "core" / "hooks" / "safety-guard"
     mirror = skills_dir / "safety-guard"
     mirror.parent.mkdir(parents=True, exist_ok=True)
     if mirror.exists():

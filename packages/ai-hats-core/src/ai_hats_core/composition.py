@@ -69,8 +69,8 @@ class ResolvedCheck:
     What a point NAME means, and when it fires, belongs to whoever owns ``app``
     (ADR-0019 D11).
 
-    ``script_path`` is absolute and comes from the declaring skill's
-    ``source_path``, never from a provider's tree — that is what makes a row
+    ``script_path`` is absolute and comes from the declaring skill or hook
+    bundle, never from a provider's tree — that is what makes a row
     fire identically under every surface (ADR-0019 D9).
     """  # comment-length: allow — the ownership split IS the contract
 

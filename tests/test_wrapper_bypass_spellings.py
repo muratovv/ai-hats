@@ -21,9 +21,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HOOKS = (
-    REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard" / "hooks"
-)
+HOOKS = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard" / "hooks"
 
 #: Spellings the table generates that no shell can actually run, so the boundary
 #: owes them nothing. `uv` has no passthrough subcommand — measured 2026-08-22:

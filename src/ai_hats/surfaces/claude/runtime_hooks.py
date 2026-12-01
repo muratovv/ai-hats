@@ -32,7 +32,7 @@ def plan_hooks(
     (the tree sync keeps modes), so nothing is checked on disk. The pins are
     the dispatcher's whole address, published beside the manifest they point at.
     """
-    rows = manifest_rows(composition, claude_plugin_skills_dir(root / "plugin"))
+    rows = manifest_rows(composition, claude_plugin_skills_dir(root / "plugin"), root / "hooks")
     manifest = describe_write_text(
         PROFILE.manifest_path(root),
         json.dumps(

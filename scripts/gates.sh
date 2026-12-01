@@ -305,12 +305,12 @@ src/ai_hats/tracker_wiring.py | rack
 packages/ai-hats-library/src/ai_hats_library/core/skills/hatrack/ | rack
 
 packages/ai-hats-library/src/ai_hats_library/hooks/ | guards
-packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/ | guards
+packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/ | guards
 packages/ai-hats-library/src/ai_hats_library/core/skills/tool-call-hygiene/ | guards
-packages/ai-hats-library/src/ai_hats_library/core/skills/command-lifetime/ | guards
+packages/ai-hats-library/src/ai_hats_library/core/hooks/command-lifetime/ | guards
 packages/ai-hats-library/src/ai_hats_library/core/skills/git-mastery/git_hooks/ | guards
-packages/ai-hats-library/src/ai_hats_library/usage/skills/comment-length-lint/ | guards
-packages/ai-hats-library/src/ai_hats_library/usage/skills/py-security-lint/ | guards
+packages/ai-hats-library/src/ai_hats_library/usage/hooks/comment-length-lint/ | guards
+packages/ai-hats-library/src/ai_hats_library/usage/hooks/py-security-lint/ | guards
 libraries/hooks/rule-delivery-gate/ | guards
 libraries/hooks/skill-lint-gate/ | guards
 libraries/hooks/ticket-id-gate/ | guards
@@ -336,7 +336,7 @@ src/ai_hats/worktree_hooks.py | wt
 src/ai_hats/cli/worktree.py | wt
 src/ai_hats/config/worktree.py | wt
 packages/ai-hats-library/src/ai_hats_library/core/skills/worktree-isolation/ | wt
-libraries/skills/worktree-venv/ | wt
+libraries/hooks/worktree-venv/ | wt
 
 scripts/bootstrap.sh | install
 scripts/install-launcher.sh | install
@@ -530,7 +530,7 @@ ci_e2e_observe() {
 # `--sync` is what tells that hook a merely-usable venv is not enough here.
 ci_prepare() {
     echo "[gates] prepare (this checkout's venv, at this tree's pins)" >&2
-    local hook="$repo_root/libraries/skills/worktree-venv/hooks/provision-venv.sh"
+    local hook="$repo_root/libraries/hooks/worktree-venv/hooks/provision-venv.sh"
     if [[ ! -f "$hook" ]]; then
         echo "[gates] no provision-venv hook at $hook — nothing to prepare" >&2
         return 1

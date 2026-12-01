@@ -3,6 +3,10 @@
 All notable changes to this package are documented here. Versioning is semantic,
 on the library **format schema** (see README § Versioning).
 
+## 0.11.5
+
+- **Standalone hook bundles ship without skill stubs** (HATS-2199). `safety-guard`, `command-lifetime`, `py-security-lint`, `comment-length-lint`, and `silent-fallback-gate` keep their payloads and declarations under `hooks/`; their `SKILL.md` entries and composition terms are gone. Genuine skills and skill-owned hooks are unchanged.
+
 ## 0.11.4
 
 - **Native Kimi approvals consume consent tickets** (HATS-2139). The ticket lifecycle binds the native session and tool call to the exact argv and approves one execution; foreign-session candidates stay silent.

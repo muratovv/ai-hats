@@ -27,7 +27,7 @@ dependencies = [
     # First-party workspace packages (uv sources below) — the kernel (HATS-862:
     # composition value-types, YamlModel, git_env, safe_delete, atomic_io) lives
     # in ai-hats-core; the worktree engine (ai_hats_wt) lives in ai-hats-wt.
-    "ai-hats-core>=0.14.1",  # ProjectLayout.local_config (0.14.1)
+    "ai-hats-core>=0.14.2",  # floor tracks the workspace version; ResolvedCheck wording (0.14.2)
     # HATS-1540 grew this package to 0.5.0 (WorktreeLifecycle.before_merge +
     # WorktreeMergeAborted); HATS-1603 to 0.6.0 (merge takes outer_deadline,
     # passed by wt_effects.teardown).
@@ -45,7 +45,7 @@ dependencies = [
     "ai-hats-observe>=0.24.1",  # transcripts keep a single id recorded after launch (0.24.1); floor tracks the workspace version
     # 0.5.7 (HATS-1642) publishes ai_hats_library.hooks.consent_ticket; since
     # HATS-1755 the external session wrapper, not rack, consumes its tickets.
-    "ai-hats-library>=0.11.4",  # native Kimi consent tickets; floor tracks the workspace version
+    "ai-hats-library>=0.11.5",  # standalone hook bundles; floor tracks the workspace version
     "ai-hats-client>=0.4.0",  # the client of `ai-hats headless` ships with the holder it drives
     "click>=8.1",
     "pyyaml>=6.0",

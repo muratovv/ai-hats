@@ -134,11 +134,16 @@ def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[Reso
         if hook.on_error is None or hook.run is None or hook.app != app:
             continue
         home = home_of(hook.run, plan.skills)
-        if home is None:
-            run = hook.run.path.name
-        else:
+        if home is not None:
             skill, inside = home
             run = f"{mirror_name(skill)}/{inside.as_posix()}"
+        elif hook.run.declaration_dir is not None and hook.run.path.is_relative_to(
+            hook.run.declaration_dir
+        ):
+            bundle = hook.run.declaration_dir
+            run = f"{bundle.name}/{hook.run.path.relative_to(bundle).as_posix()}"
+        else:
+            run = hook.run.path.name
         _validate_selector(
             AppBinding(
                 app=hook.app,
@@ -168,9 +173,23 @@ def _checks_from_plan(plan, app: str, point: str | None, identity) -> tuple[Reso
         reject_worktree_root(check.script_path, check)
     if identity is None or not rows:
         return tuple(rows)
+    bundles = tuple(
+        dict.fromkeys(
+            hook.run.declaration_dir.name
+            for hook in plan.hooks.external
+            if hook.run is not None
+            and hook.run.declaration_dir is not None
+            and home_of(hook.run, plan.skills) is None
+            and hook.run.path.is_relative_to(hook.run.declaration_dir)
+        )
+    )
     mirror = _Mirror(
         root=_mirror_root(identity),
         leaf={mirror_name(skill): mirror_name(skill) for skill in plan.skills},
+        hooks_root=Path(identity.session_cache_dir) / "hooks"
+        if identity.session_cache_dir
+        else None,
+        hook_bundles=bundles,
     )
     return tuple(rebase_onto_mirror(check, mirror) for check in rows)
 
@@ -234,7 +253,7 @@ def _rooted(
 
 @dataclass(frozen=True)
 class _Mirror:
-    """The session's skill mirror: its root, and how it names each leaf.
+    """The session's skill mirror and the standalone-hook mirror beside it.
 
     Two conventions used to collide here — every surface writes the leaf as
     the composed skill's raw ``name`` while this module re-derived it with
@@ -245,6 +264,8 @@ class _Mirror:
 
     root: Path
     leaf: dict[str, str]
+    hooks_root: Path | None = None
+    hook_bundles: tuple[str, ...] = ()
 
 
 def mirror_for(root: Path, result: CompositionResult) -> _Mirror:
@@ -289,7 +310,7 @@ def absent_bytes_notice(identity: SessionIdentity | None) -> str:
     if identity is None:
         return (
             "it resolved against the live library, where the file is simply not "
-            "there — the declaring skill no longer ships it"
+            "there — the declaring component no longer ships it"
         )
     return (
         f"session {identity.id!r} executes bytes frozen at launch: its {identity.provider} "
@@ -308,13 +329,16 @@ def rebase_onto_mirror(check: ResolvedCheck, mirror: _Mirror) -> ResolvedCheck:
     from .libraries.models import resolve_namespace
 
     leaf = mirror.leaf.get(resolve_namespace(check.skill))
-    if leaf is None:
+    if leaf is not None:
+        root = (mirror.root / leaf).resolve()
+    elif mirror.hooks_root is not None and check.skill in mirror.hook_bundles:
+        root = (mirror.hooks_root / resolve_namespace(check.skill)).resolve()
+    else:
         raise CheckResolutionError(
             f"checks: {check.declared_by!r} binds {check.skill}/{check.script}, but no "
-            f"composed skill answers to {check.skill!r} — the mirror under {mirror.root} "
-            f"can hold no directory for it"
+            f"composed skill or standalone hook bundle answers to {check.skill!r} — "
+            f"the mirrors under {mirror.root} can hold no directory for it"
         )
-    root = (mirror.root / leaf).resolve()
     script_path = (root / check.script).resolve()
     if not script_path.is_relative_to(root):
         raise CheckResolutionError(

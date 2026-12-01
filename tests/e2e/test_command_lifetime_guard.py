@@ -25,7 +25,7 @@ pytestmark = pytest.mark.guards
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 GUARD = (
     REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/command-lifetime"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/command-lifetime"
     / "hooks/pre_bash_lifetime_guard.sh"
 )
 

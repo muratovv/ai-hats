@@ -13,7 +13,7 @@ from ai_hats.constants import HOOK_PRE_TOOL_USE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library"
-SKILL_DIR = LIB / "core/skills/command-lifetime"
+BUNDLE_DIR = LIB / "core/hooks/command-lifetime"
 HOOK_YAML = LIB / "core/hooks/command-lifetime/pre_bash_lifetime_guard.yaml"
 TRAIT = LIB / "core/trait-agent.yaml"
 
@@ -30,17 +30,17 @@ def test_declares_pretooluse_bash_guard():
     assert data["at"] == HOOK_PRE_TOOL_USE
     assert data["matcher"] == "Bash"
     run = (HOOK_YAML.parent / data["run"]).resolve()
-    assert run == (SKILL_DIR / "hooks/pre_bash_lifetime_guard.sh").resolve(), data["run"]
+    assert run == (BUNDLE_DIR / "hooks/pre_bash_lifetime_guard.sh").resolve(), data["run"]
 
 
 def test_guard_script_present_and_executable():
-    script = SKILL_DIR / "hooks/pre_bash_lifetime_guard.sh"
+    script = BUNDLE_DIR / "hooks/pre_bash_lifetime_guard.sh"
     assert script.is_file()
     assert script.stat().st_mode & 0o111, "guard script must be executable"
 
 
-def test_attached_to_a_universal_trait():
+def test_attached_to_a_universal_trait_without_a_skill():
     """A hook no expression names is a hook nothing materializes."""
     terms = _terms(TRAIT)
-    assert "command-lifetime" in terms, f"trait-agent must compose command-lifetime; got {terms!r}"
+    assert "command-lifetime" not in terms
     assert "pre_bash_lifetime_guard" in terms

@@ -33,6 +33,7 @@ from .. import (
 )
 from ai_hats.materialization import describe_mkdir, describe_write_text
 from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ..mirror import hook_entries
 from ..plan import CompositionPlan, Host, Launch, Launched, LaunchFlags, MaterializationPlan
 from .sdk_options import describe_options, render_sdk_audit
 from . import sdk_runner
@@ -296,6 +297,7 @@ class ClaudeSurface(Surface):
                 [{"type": "local", "path": str(plugin_dir)}] if composition.skills else []
             )
         if policy.hooks:
+            entries += hook_entries(composition, root / "hooks")
             manifest, rows, hook_env = plan_hooks(composition, root, host)
             settings = root / "settings.json"
             entries.append(manifest)

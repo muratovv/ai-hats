@@ -12,8 +12,6 @@ why:    PreToolUse guards rely on materialized script files on disk to enforce s
 
 from __future__ import annotations
 
-from ai_hats_core.layout import ProjectLayout
-
 import json
 import subprocess
 from pathlib import Path
@@ -136,7 +134,7 @@ def _package_hook_source_bytes(name: str) -> bytes:
     """
     lib = REPO_ROOT / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
     if name == GUARD_FLAT_NAME:
-        return (lib / "core/skills/safety-guard/hooks/pre_bash_shared_state_guard.sh").read_bytes()
+        return (lib / "core/hooks/safety-guard/hooks/pre_bash_shared_state_guard.sh").read_bytes()
     return (lib / "hooks" / name).read_bytes()
 
 
@@ -165,18 +163,14 @@ def test_e2e_materialized_hook_blocks_irreversible_no_tty(installed_launcher, tm
     project = tmp_path / "proj_safety_net_live"
     _init_minimal_project(launcher, env, project)
 
-    # HATS-1268: run the copy that has its siblings. The flattened copy under
-    # library/hooks/ no longer carries shared_state_classifier.sh, so executing
-    # THAT one would test a corpse — the session mirror is where the guard lives.
+    # Run the standalone bundle copy that carries shared_state_classifier.sh.
     from _helpers.sessions import build_session, composition_for
 
-    from ai_hats.paths import claude_plugin_skills_dir
     from ai_hats.surfaces.claude.provider import ClaudeSurface
 
     sid = "sid-guard-live"
-    build_session(project, composition_for(project, "assistant"), ClaudeSurface(), sid)
-    skills = claude_plugin_skills_dir(ProjectLayout.at(project).cache.session(sid) / "plugin")
-    guard = skills / "safety-guard" / "hooks" / "pre_bash_shared_state_guard.sh"
+    plan = build_session(project, composition_for(project, "assistant"), ClaudeSurface(), sid)
+    guard = plan.root / "hooks" / "safety-guard" / "hooks" / "pre_bash_shared_state_guard.sh"
     assert guard.is_file(), "precondition: the session mirror must have been built"
     assert (guard.parent / "shared_state_classifier.sh").is_file(), (
         "precondition: the classifier must be beside the guard"

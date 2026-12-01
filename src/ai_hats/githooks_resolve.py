@@ -125,11 +125,18 @@ def resolve_git_gates_from_plan(plan, event: str) -> Resolution:
         if hook.app != "git" or hook.at != event or hook.run is None:
             continue
         home = home_of(hook.run, plan.skills)
-        if home is None:
-            label, script, root = hook.declared_by, hook.run.path.name, None
-        else:
+        if home is not None:
             skill, inside = home
             label, script, root = mirror_name(skill), inside.as_posix(), skill.path.resolve()
+        elif hook.run.declaration_dir is not None and hook.run.path.is_relative_to(
+            hook.run.declaration_dir
+        ):
+            bundle = hook.run.declaration_dir
+            label = bundle.name
+            script = hook.run.path.relative_to(bundle).as_posix()
+            root = bundle.resolve()
+        else:
+            label, script, root = hook.declared_by, hook.run.path.name, None
         candidate = hook.run.path.resolve()
         if refusal := _script_refusal(label, script, candidate, root):
             refusals.append(refusal)

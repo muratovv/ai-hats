@@ -4,5 +4,5 @@ kind: workflow
 app: rack
 object: tasks
 at: '->review'
-run: ../../skills/safety-guard/hooks/merge_order_check.sh
+run: hooks/merge_order_check.sh
 on_error: refuse

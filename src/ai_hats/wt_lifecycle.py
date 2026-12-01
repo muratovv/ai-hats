@@ -63,7 +63,7 @@ def _wt_hook_log_dir(state_dir, branch_name: str):
 
 
 def _skill_search_roots(project_dir: Path, worktree_path: Path | None) -> list[Path]:
-    """Library roots to look a carry row's declaring skill up in.
+    """Library roots to look a carry row's declaring skill or hook bundle up in.
 
     The worktree's own ``libraries/`` ranks highest: composition *inside* a
     worktree re-points the project-local layer to it, so that copy is
@@ -100,7 +100,7 @@ def _skill_search_roots(project_dir: Path, worktree_path: Path | None) -> list[P
 def resolve_hook_script(
     project_dir: Path, row: dict, *, worktree_path: Path | None = None
 ) -> tuple[Path | None, str]:
-    """A carry row's script, resolved fresh inside its declaring skill dir.
+    """A carry row's script, resolved fresh inside its declaring component dir.
 
     Returns ``(path, "")`` or ``(None, reason)``. ADR-0020 D1: the path is
     recomputed at every spawn, never persisted — downstream the library lives in
@@ -119,14 +119,16 @@ def resolve_hook_script(
         return None, f"skill {skill!r} is not a plain component name"
 
     roots = _skill_search_roots(project_dir, worktree_path)
-    skill_dir = find_component_dir(roots, "skills", resolve_namespace(skill))
-    if skill_dir is None:
-        return None, f"skill {skill!r} declaring this hook is not in the library"
-    skill_dir = skill_dir.resolve()
+    component_dir = find_component_dir(roots, "skills", resolve_namespace(skill))
+    if component_dir is None:
+        component_dir = find_component_dir(roots, "hooks", resolve_namespace(skill))
+    if component_dir is None:
+        return None, f"component {skill!r} declaring this hook is not in the library"
+    component_dir = component_dir.resolve()
 
-    candidate = (skill_dir / script).resolve()
-    if not _contains(skill_dir, candidate):
-        return None, f"script {script!r} escapes the root of skill {skill!r}"
+    candidate = (component_dir / script).resolve()
+    if not _contains(component_dir, candidate):
+        return None, f"script {script!r} escapes the root of component {skill!r}"
     return candidate, ""
 
 

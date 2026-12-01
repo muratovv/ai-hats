@@ -17,7 +17,7 @@ import pytest
 
 HOOKS_DIR = (
     Path(__file__).resolve().parents[1]
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/hooks"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks"
 )
 GUARD = HOOKS_DIR / "pre_bash_task_merge_guard.sh"
 CLASSIFIER = HOOKS_DIR / "task_merge_classifier.sh"

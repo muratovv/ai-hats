@@ -378,10 +378,11 @@ skill is the live example: it declares `requires.cli: ai-hats-rack` and drives
 the `rack` CLI, but lives in the library content layer — it is *not*
 bundled inside the `ai-hats-rack` engine package.
 
-On session creation, the assembler resolves skill scripts into the session tree
-(`<cache>/sessions/<sid>/plugin/skills/<skill>/hooks/`) and
-`ClaudeSurface` wires managed entries into the session's
-`settings.json` pointing directly to the session tree copy.
+On session creation, the assembler mirrors skill-owned scripts under the
+surface's skill tree and standalone hook bundles under
+`<cache>/sessions/<sid>/hooks/<bundle>/`. A hook-only bundle keeps its payload
+beside its declaration and needs no `SKILL.md`. `ClaudeSurface` wires managed
+entries into the session's `settings.json` pointing directly to either copy.
 
 Two behaviours worth knowing:
 
@@ -397,8 +398,8 @@ Events recognised today are `PreToolUse` and `PostToolUse` (the set is open).
 Materialized scripts run on tool use — treat them as a security surface (see
 `SECURITY.md`). The shipped shared-state guard is the canonical example
 of a wired `PreToolUse` hook; `tool-call-hygiene` pairs a non-blocking
-`PreToolUse` Bash nudge with its skill; `py-security-lint` pairs a
-`PostToolUse` `.py` ruff security check with its skill.
+`PreToolUse` Bash nudge with its skill; `py-security-lint` is a hook-only
+`PostToolUse` `.py` ruff security check.
 
 > **Write-path discipline — never derive a WRITE path from `__file__` depth.**
 > Since 2026-08-08 the session mirror copies the *whole* skill directory, so

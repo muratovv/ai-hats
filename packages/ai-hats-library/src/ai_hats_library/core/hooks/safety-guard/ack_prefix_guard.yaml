@@ -3,4 +3,4 @@ type: hook
 kind: runtime
 at: PreToolUse
 matcher: Bash
-run: ../../skills/safety-guard/hooks/ack_prefix_guard.py
+run: hooks/ack_prefix_guard.py

@@ -19,6 +19,7 @@ from ai_hats.env import (
 from ai_hats_library.hooks import consent_ticket
 from ai_hats_observe.trace import ENV_SESSION_ID
 
+from ..hook_dispatch import inside_session_mirror
 from ..hook_channel import (
     ChainDecision,
     ChainVerdict,
@@ -87,7 +88,9 @@ def _load_manifest(environ: Mapping[str, str]) -> dict:
             if not isinstance(entry, dict) or not isinstance(entry.get("command"), str):
                 continue
             command = _resolved(entry["command"])
-            if not command.is_relative_to(skills_root):
+            if not inside_session_mirror(
+                command, skills_root, _resolved(str(Path(cache_dir) / "hooks"))
+            ):
                 raise _ManifestError(f"hook command escapes the session skills mirror: {command}")
             if not command.is_file() or not os.access(command, os.X_OK):
                 raise _ManifestError(f"hook command is not an executable session file: {command}")

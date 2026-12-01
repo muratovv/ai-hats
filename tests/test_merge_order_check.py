@@ -15,7 +15,7 @@ import pytest
 
 HOOKS_DIR = (
     Path(__file__).resolve().parents[1]
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/safety-guard/hooks"
+    / "packages/ai-hats-library/src/ai_hats_library/core/hooks/safety-guard/hooks"
 )
 CHECK = HOOKS_DIR / "merge_order_check.sh"
 

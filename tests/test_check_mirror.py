@@ -650,3 +650,33 @@ def test_resolve_checks_at_filters_by_app_as_well_as_point(tmp_path):
         got = resolve_checks_at(tmp_path, app, "shared", compose=lambda _p: result)
 
         assert [c.app for c in got] == [app], f"{app!r} must see only its own row"
+
+
+def test_a_standalone_workflow_check_rebases_onto_the_session_hook_mirror(tmp_path):
+    from dataclasses import replace
+
+    from ai_hats.check_resolve import _checks_from_plan
+    from ai_hats.surfaces.plan import Executable, ExternalHook, Hooks, OnError
+    from tests._plan_helpers import composition_with
+
+    bundle = tmp_path / "library" / "hooks" / "standalone-guard"
+    run = Executable(
+        bundle / "hooks" / "guard.sh",
+        "g",
+        declaration_dir=bundle,
+        declaration_digest="d",
+    )
+    composition = replace(
+        composition_with("standalone"),
+        hooks=Hooks(
+            (),
+            (ExternalHook("rack", "tasks", "->review", run, OnError.REFUSE, "standalone"),),
+        ),
+    )
+    session_cache = ProjectLayout.at(tmp_path).cache.session(SID)
+    identity = replace(_identity(tmp_path), session_cache_dir=str(session_cache))
+
+    [check] = _checks_from_plan(composition, "rack", "->review", identity)
+
+    assert check.run == "standalone-guard/hooks/guard.sh"
+    assert check.script_path == session_cache / "hooks" / "standalone-guard" / "hooks" / "guard.sh"

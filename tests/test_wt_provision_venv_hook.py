@@ -11,7 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
-SKILL_DIR = Path(__file__).parent.parent / "libraries" / "skills" / "worktree-venv"
+SKILL_DIR = Path(__file__).parent.parent / "libraries" / "hooks" / "worktree-venv"
 HOOK_PATH = SKILL_DIR / "hooks" / "provision-venv.sh"
 
 # Stub uv: records argv per call, and materializes .venv/bin/python on `uv venv`

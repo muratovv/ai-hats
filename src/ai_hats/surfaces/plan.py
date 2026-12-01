@@ -167,9 +167,16 @@ class Executable(Digested):
     path: Path
     #: sha256 of the file's bytes, streamed by whoever read it — the plan holds no bytes.
     content_digest: str
+    #: The declaring hook's bundle, mirrored when the script belongs to no skill.
+    declaration_dir: Path | None = None
+    declaration_digest: str | None = None
 
     def __post_init__(self) -> None:
         _absolute(self.path, "an executable's path")
+        if (self.declaration_dir is None) != (self.declaration_digest is None):
+            raise ValueError("an executable's declaration dir and digest arrive together")
+        if self.declaration_dir is not None:
+            _absolute(self.declaration_dir, "an executable's declaration dir")
 
     @property
     def digest(self) -> str:
@@ -920,8 +927,8 @@ def trace_record(trace: Sequence[TraceEntry]) -> list[dict]:
 def checks_record(plan: MaterializationPlan) -> list[dict]:
     """The check bindings as the record names them: where each runs from in
     the session's mirror, read off the plan's own tree entries — nothing is
-    resolved on disk. A script outside every composed skill has no mirror and
-    says so; the adapter reported it when it read the library."""
+    resolved on disk. A script outside both a composed skill and its declaring
+    hook bundle has no mirror and says so; the adapter reported it at read time."""
     mirrored = {
         e.source: e.target
         for e in plan.entries
@@ -934,14 +941,27 @@ def checks_record(plan: MaterializationPlan) -> list[dict]:
             continue
         home = home_of(hook.run, plan.composition.skills)
         runs_from = None
+        name = None
+        script = str(hook.run.path)
         if home is not None:
             skill, inside = home
+            name = mirror_name(skill)
+            script = str(inside)
             target = mirrored.get(skill.path)
+            runs_from = None if target is None else str(target / inside)
+        elif hook.run.declaration_dir is not None and hook.run.path.is_relative_to(
+            hook.run.declaration_dir
+        ):
+            bundle = hook.run.declaration_dir
+            inside = hook.run.path.relative_to(bundle)
+            name = bundle.name
+            script = str(inside)
+            target = mirrored.get(bundle)
             runs_from = None if target is None else str(target / inside)
         rows.append(
             {
-                "skill": None if home is None else mirror_name(home[0]),
-                "script": str(hook.run.path) if home is None else str(home[1]),
+                "skill": name,
+                "script": script,
                 "app": hook.app,
                 "object": hook.object,
                 "at": hook.at,

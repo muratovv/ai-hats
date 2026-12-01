@@ -42,7 +42,7 @@ def plan_hooks(
     """The shims, the manifest and the pins from the plan's runtime rows;
     ``None`` for a composition with no chain to run — cline then gets no
     ``--hooks-dir`` at all, as the builder gave it none."""
-    rows = manifest_rows(composition, skills_dir)
+    rows = manifest_rows(composition, skills_dir, root / "hooks")
     hooks = {event: rows[event] for event in CLINE_HOOK_EVENTS if event in rows}
     if not hooks:
         return None

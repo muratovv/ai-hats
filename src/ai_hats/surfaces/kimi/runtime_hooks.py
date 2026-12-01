@@ -31,7 +31,7 @@ from ai_hats.materialization import (
 )
 
 from ..hook_channel import BINDABLE_EVENTS, surface_timeout
-from ..mirror import manifest_rows
+from ..mirror import hook_entries, manifest_rows
 from ..plan import CompositionPlan, Host
 from .home import KIMI_HOME_ENV, kimi_home
 
@@ -141,7 +141,7 @@ def plan_session_home(
     when the composition carries runtime rows AND the session policy enables
     them (ADR-0018: session wiring is gated by ``SessionPolicy.hooks``).
     Returns entries, env, home."""
-    rows = manifest_rows(composition, skills_dir) if hooks_enabled else {}
+    rows = manifest_rows(composition, skills_dir, root / "hooks") if hooks_enabled else {}
     hooks = {event: rows[event] for event in BINDABLE_EVENTS if event in rows}
     if "PostToolUse" in hooks:
         logger.warning(
@@ -161,6 +161,8 @@ def plan_session_home(
         )
 
     entries: list[MaterializationEntry] = [describe_mkdir(session_home)]
+    if hooks_enabled:
+        entries += hook_entries(composition, hooks_dir)
     credentials = global_home / "credentials"
     if credentials.is_dir():
         entries.append(describe_symlink(credentials, session_home / "credentials"))

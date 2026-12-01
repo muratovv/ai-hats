@@ -16,6 +16,9 @@ versions adhere to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `ResolvedCheck.script_path` documentation names both skill and standalone hook
+  declaration bundles as the source of an absolute script path (0.14.2).
+
 - `RecoveryProtocol.run()` returns `Sequence[Diagnostic]` — what the recovery
   did, for the caller to put on a banner or in a record — and `NoOpRecovery`
   returns `()`. A recovery whose `run()` still returns `None` no longer

@@ -6,7 +6,7 @@ expr: >-
   + request-supervisor + plan-discipline + plan-gate
   + task-slicing + requirements-interview + devils-advocate + scope-guard
   + self-retrospective + git-mastery + worktree-isolation + context-reset
-  + context-handoff + task-summary + tool-call-hygiene + command-lifetime
+  + context-handoff + task-summary + tool-call-hygiene
   + positive-control + design-minimalism + tool_call_hygiene_guard
   + pre-commit-privacy
   + pre-commit-smoke + pre-commit-docs-index + pre-commit-no-raw-destructive

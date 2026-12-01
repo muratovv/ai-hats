@@ -80,7 +80,7 @@ def test_every_trait_carrying_the_gate_declares_the_removal_question():
         if not isinstance(data, dict) or data.get("type") != "composite":
             continue
         terms = _terms(config)
-        if not any(t == "safety-guard" or t.endswith("::safety-guard") for t in terms):
+        if not any(t == "safety_gate" or t.endswith("::safety_gate") for t in terms):
             continue
         carriers.append(config.stem)
         assert "fs.remove::critical-path" in terms, config

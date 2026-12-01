@@ -10,6 +10,7 @@ from pathlib import Path
 from ai_hats_wt import WT_TEARDOWN_EVENTS
 
 from ..diagnostics import Diagnostic, Level
+from ..fs_digest import dir_digest
 from ..surfaces import Executable, ExternalHook, HookEvent, Hooks, OnError, RuntimeHook
 from .errors import ProcessingError
 from .fold import Folded
@@ -93,9 +94,12 @@ def join(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> tuple[_Jo
     return tuple(rows)
 
 
-def _executable(path: Path) -> Executable:
+def _executable(path: Path, declaration_dir: Path) -> Executable:
     return Executable(
-        path=path.resolve(), content_digest=hashlib.sha256(path.read_bytes()).hexdigest()
+        path=path.resolve(),
+        content_digest=hashlib.sha256(path.read_bytes()).hexdigest(),
+        declaration_dir=declaration_dir.resolve(),
+        declaration_digest=dir_digest(declaration_dir),
     )
 
 
@@ -113,7 +117,7 @@ def _runnable(row: _Joined, diagnostics: list[Diagnostic]) -> Executable | None:
             )
         )
         return None
-    return _executable(path)
+    return _executable(path, row.hook.path.parent)
 
 
 def _external(
@@ -163,7 +167,13 @@ def project(folded: Folded, tree: Tree, diagnostics: list[Diagnostic]) -> Hooks:
         if hook.kind == "git":
             if hook.run is not None and hook.run.is_file():
                 external.append(
-                    _external(row, app="git", at=hook.at, run=_executable(hook.run), on_error=None)
+                    _external(
+                        row,
+                        app="git",
+                        at=hook.at,
+                        run=_executable(hook.run, hook.path.parent),
+                        on_error=None,
+                    )
                 )
             continue
         run = _runnable(row, diagnostics)

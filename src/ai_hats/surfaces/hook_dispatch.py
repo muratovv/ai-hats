@@ -251,7 +251,12 @@ def _document(path: Path) -> dict:
     return data
 
 
-def _row(entry: object, skills_root: Path) -> HookRow:
+def inside_session_mirror(command: Path, skills_root: Path, hooks_root: Path | None) -> bool:
+    roots = (skills_root,) if hooks_root is None else (skills_root, hooks_root)
+    return any(command.is_relative_to(root) for root in roots)
+
+
+def _row(entry: object, skills_root: Path, hooks_root: Path | None) -> HookRow:
     """One manifest entry as a row, or a refusal naming what is wrong with it.
 
     A row that cannot be read RAISES rather than being skipped: dropping it is
@@ -265,7 +270,7 @@ def _row(entry: object, skills_root: Path) -> HookRow:
     )
     resolved = Path(str(command)).expanduser().resolve()
     _require(
-        resolved.is_relative_to(skills_root),
+        inside_session_mirror(resolved, skills_root, hooks_root),
         f"hook command escapes the session skills mirror: {resolved}",
     )
     _require(
@@ -285,6 +290,7 @@ def manifest_rows(
     event: HookEvent,
     session_id: str,
     skills_root: Path,
+    hooks_root: Path | None = None,
 ) -> list[HookRow]:
     """The composed rows a session manifest holds for ``event``.
 
@@ -304,7 +310,9 @@ def manifest_rows(
     hooks = data.get("hooks")
     _require(isinstance(hooks, dict), f"hook manifest at {path} carries no hooks mapping")
     raw = hooks.get(event.value, [])  # type: ignore[union-attr]
-    return [_row(entry, skills_root) for entry in (raw if isinstance(raw, list) else [])]
+    return [
+        _row(entry, skills_root, hooks_root) for entry in (raw if isinstance(raw, list) else [])
+    ]
 
 
 __all__ = [
@@ -313,5 +321,6 @@ __all__ = [
     "ManifestUnresolved",
     "SurfaceChannel",
     "dispatch",
+    "inside_session_mirror",
     "manifest_rows",
 ]

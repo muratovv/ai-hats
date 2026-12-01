@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_LIB = REPO_ROOT / "tests" / "fixtures" / "wt_hook_lib"
 TASKS_SUB = Path(".agent/ai-hats/tracker/backlog/tasks")
 
-HOOK_ROLE = "e2e-wthook-role"  # composes the fixture skill with a wt_in hook
+HOOK_ROLE = "e2e-wthook-role"  # composes the standalone bundle with a wt_in hook
 PLAIN_ROLE = "e2e-wthook-plain-role"  # composes nothing
 
 PLAN_SECTIONS = (

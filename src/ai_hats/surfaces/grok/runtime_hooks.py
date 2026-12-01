@@ -33,7 +33,7 @@ from ai_hats.materialization import (
 )
 
 from ..hook_channel import BINDABLE_EVENTS, surface_timeout
-from ..mirror import manifest_rows
+from ..mirror import hook_entries, manifest_rows
 from ..plan import CompositionPlan, Host
 from .home import GROK_HOME_ENV, grok_home
 from .session_config import _emit_toml, session_config
@@ -221,7 +221,7 @@ def plan_session_home(
     Hooks join when the composition carries runtime rows and the session policy
     enables them. Returns entries, env, home.
     """
-    rows = manifest_rows(composition, skills_dir) if hooks_enabled else {}
+    rows = manifest_rows(composition, skills_dir, root / "hooks") if hooks_enabled else {}
     hooks = {event: rows[event] for event in BINDABLE_EVENTS if event in rows}
     session_home = root / SESSION_HOME_SUBPATH
     hooks_dir = root / "hooks"
@@ -232,6 +232,8 @@ def plan_session_home(
         describe_mkdir(session_home / "rules"),
         describe_symlink(skills_dir, session_home / "skills"),
     ]
+    if hooks_enabled:
+        entries += hook_entries(composition, hooks_dir)
     auth = global_home / "auth.json"
     if auth.is_file():
         entries.append(describe_symlink(auth, session_home / "auth.json"))

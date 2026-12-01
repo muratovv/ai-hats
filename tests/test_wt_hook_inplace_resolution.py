@@ -138,3 +138,30 @@ def test_schema5_project_library_paths_resolve_hook_script(tmp_path):
     resolved, why = resolve_hook_script(project, {"skill": "drainer", "script": "hooks/drain.sh"})
 
     assert resolved == script_file.resolve(), why
+
+
+def test_standalone_worktree_hook_survives_carry_and_resolves_in_its_bundle(tmp_path):
+    from dataclasses import replace
+
+    from ai_hats.surfaces.plan import Executable, ExternalHook, Hooks
+    from ai_hats.wt_carry import carry_from_plan
+    from tests._plan_helpers import composition_with
+
+    ProjectConfig(provider="agy").save(tmp_path / PROJECT_CONFIG)
+    bundle = tmp_path / "libraries" / "hooks" / "provisioner"
+    script = bundle / "hooks" / "provision.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/usr/bin/env bash\nexit 0\n")
+    run = Executable(
+        script.resolve(), "g", declaration_dir=bundle.resolve(), declaration_digest="d"
+    )
+    composition = replace(
+        composition_with("standalone"),
+        hooks=Hooks((), (ExternalHook("wt", None, "create", run, None, "role"),)),
+    )
+
+    carry = carry_from_plan(composition)
+
+    assert carry == {"wt_in": [{"skill": "provisioner", "script": "hooks/provision.sh"}]}
+    resolved, why = resolve_hook_script(tmp_path, carry["wt_in"][0])
+    assert resolved == script.resolve(), why

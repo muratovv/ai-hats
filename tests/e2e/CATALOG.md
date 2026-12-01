@@ -3297,7 +3297,7 @@ as a claim to check, not as evidence.
   ai-hats -re dry-run "hypothesis-intake + worker" --full
   ai-hats -re dry-run "hypothesis-intake + worker" --json
   ai-hats -re show-prompt "hypothesis-intake + worker"
-  ai-hats -re dry-run "safety-guard + worker" --json
+  ai-hats -re dry-run "worktree-isolation + worker" --json
   ```
 
 - **expect** — show-prompt prints the prompt body dry-run --full dumps; the text and json renderings carry one record; a processing warning lands in the notes of dry-run and on the stderr of show-prompt
