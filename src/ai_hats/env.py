@@ -91,6 +91,10 @@ ENV_GIT_GATE_BROKEN_ACK = "AI_HATS_GIT_GATE_BROKEN_ACK"
 
 #: The event a hook was called for, handed to the child.
 ENV_HOOK_EVENT = "AI_HATS_HOOK_EVENT"
+#: Directory holding the executing hook script, handed to every hook child.
+ENV_HOOK_HOME = "AI_HATS_HOOK_HOME"
+#: Directory holding shared hook helpers (frozen in-session, live outside).
+ENV_HOOK_LIB = "AI_HATS_HOOK_LIB"
 #: Path to the shell bypass-journal helper, handed to every hook child so
 #: project-local hooks stay decoupled from where the helper package lives.
 ENV_BYPASS_JOURNAL = "AI_HATS_BYPASS_JOURNAL"
@@ -455,7 +459,10 @@ __all__ = [
     "ENV_GATE_BROKEN_ACK",
     "ENV_GIT_HOOK_TIMEOUT_S",
     "ENV_GIT_GATE_BROKEN_ACK",
+    "ENV_BYPASS_JOURNAL",
     "ENV_HOOK_EVENT",
+    "ENV_HOOK_HOME",
+    "ENV_HOOK_LIB",
     "ENV_HOOK_SURFACE_TIMEOUT_MS",
     "ENV_RETIRED_AGY_HOOK_TIMEOUT_S",
     "ENV_APPROACHING_LIMIT_PERCENT",

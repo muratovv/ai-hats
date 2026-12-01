@@ -10,6 +10,7 @@ from ai_hats_core.layout import ProjectLayout
 from typing import TYPE_CHECKING
 
 from ai_hats.materialization import describe_merge_json, describe_mkdir
+from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 
@@ -164,7 +165,13 @@ class OpenCodeSurface(Surface):
                 skills_root=skills_root,
                 permission_rules=self._permission_rules(layout),
             )
-            entries += [*hook_entries(composition, root / "hooks"), manifest, plugin]
+            entries += [
+                *hook_entries(
+                    composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+                ),
+                manifest,
+                plugin,
+            ]
             env.update(hook_env)
             # v2 loads a directory, and the key is `plugins`. A file:// .mjs does not run.
             document["plugins"] = [str(plugin.target.parent)]

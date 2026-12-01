@@ -45,10 +45,14 @@ def _expected_alternation() -> str:
     return "|".join(n.replace(".", r"\.").replace(" ", "[[:space:]]+") for n in names)
 
 
-def test_every_consumer_links_the_same_file():
+def test_consumers_read_shared_runners_via_hook_lib_without_symlinks():
+    assert SHARED.is_file() and not SHARED.is_symlink()
     for link in LINKS:
-        assert link.is_symlink(), f"{link} must be a symlink, not a copy"
-        assert link.resolve() == SHARED.resolve(), f"{link} -> {link.resolve()}"
+        assert not link.exists() and not link.is_symlink(), (
+            f"{link} must not exist; consumers resolve test_runners.json via AI_HATS_HOOK_LIB"
+        )
+    assert "AI_HATS_HOOK_LIB" in WT_HOOK.read_text()
+    assert "AI_HATS_HOOK_LIB" in HYGIENE_HOOK.read_text()
 
 
 def test_groups_are_non_empty_lists_of_strings():

@@ -31,6 +31,7 @@ from ai_hats.materialization import (
     describe_write_text,
     render_json,
 )
+from ai_hats.paths import builtin_library_hooks
 
 from ..hook_channel import BINDABLE_EVENTS, surface_timeout
 from ..mirror import hook_entries, manifest_rows
@@ -233,7 +234,7 @@ def plan_session_home(
         describe_symlink(skills_dir, session_home / "skills"),
     ]
     if hooks_enabled:
-        entries += hook_entries(composition, hooks_dir)
+        entries += hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root))
     auth = global_home / "auth.json"
     if auth.is_file():
         entries.append(describe_symlink(auth, session_home / "auth.json"))

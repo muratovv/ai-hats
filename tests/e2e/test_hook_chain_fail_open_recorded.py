@@ -20,6 +20,7 @@ import pytest
 
 from _helpers.hook_chain import (  # noqa: E402
     build_session_settings,
+    hook_runtime_env,
     pretooluse_hooks,
     run_chain,
 )
@@ -53,15 +54,9 @@ def hooked_project(shared_launcher, tmp_path_factory):
     return project, env, build_session_settings(project, "dev-python")
 
 
-def _run_with_stdin(command: str, project: Path, env: dict, payload: str):
-    """One hook, one payload — the chain helper's runner without its JSON framing.
-
-    ``CLAUDE_PROJECT_DIR`` is what the settings.json command interpolates to
-    reach the hook file; without it bash resolves a bare ``/.agent/...`` and
-    every hook "fails" with exit 127 instead of running.
-    """
-    run_env = dict(env)
-    run_env.setdefault("CLAUDE_PROJECT_DIR", str(project))
+def _run_with_stdin(command: str, project: Path, env: dict, payload: str, *, settings: Path):
+    """One hook, one payload — the chain helper's runner without its JSON framing."""
+    run_env = hook_runtime_env(command, project, env, settings=settings)
     return subprocess.run(  # noqa: S603 - command comes from our own settings.json
         ["bash", "-c", command],  # noqa: S607 - bash from PATH, as the harness runs it
         input=payload,
@@ -87,7 +82,7 @@ def test_an_unparsable_payload_fails_open_across_the_whole_chain(hooked_project)
     project, env, settings = hooked_project
 
     for command in pretooluse_hooks(settings, "Bash"):
-        proc = _run_with_stdin(command, project, env, GARBAGE_PAYLOAD)
+        proc = _run_with_stdin(command, project, env, GARBAGE_PAYLOAD, settings=settings)
 
         assert proc.returncode == 0, (
             f"{command.rsplit('/', 1)[-1]} blocked the call on an unparsable "
@@ -154,7 +149,7 @@ def test_every_guarded_hook_records_its_fail_open(hooked_project, tool, hook_nam
 
     for command in matching:
         before = journal.read_text() if journal.exists() else ""
-        proc = _run_with_stdin(command, project, env, GARBAGE_PAYLOAD)
+        proc = _run_with_stdin(command, project, env, GARBAGE_PAYLOAD, settings=settings)
         appended = (journal.read_text() if journal.exists() else "")[len(before) :]
 
         assert "fail-open" in proc.stderr or "fail-open" in appended, (
@@ -197,7 +192,7 @@ def test_a_valid_payload_is_still_parsed(hooked_project):
     )
 
     for command in pretooluse_hooks(settings, "Bash"):
-        proc = _run_with_stdin(command, project, env, payload)
+        proc = _run_with_stdin(command, project, env, payload, settings=settings)
 
         assert proc.returncode == 0, f"{command} rejected a valid payload:\n{proc.stderr}"
         assert "fail-open" not in proc.stderr, (

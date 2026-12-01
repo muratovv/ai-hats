@@ -64,6 +64,8 @@ HOOK_POINT_KEYS = {
     # The call envelope (HATS-1724): per-CALL facts beside the scalars, the
     # same envelope-and-projections shape the session identity settled on.
     "ENV_HOOK_CALL": "AI_HATS_HOOK_CALL",
+    "ENV_HOOK_HOME": "AI_HATS_HOOK_HOME",
+    "ENV_HOOK_LIB": "AI_HATS_HOOK_LIB",
 }
 CONTRACT_KEYS = {**IDENTITY_KEYS, **HOOK_POINT_KEYS}
 

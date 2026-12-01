@@ -29,6 +29,7 @@ from ai_hats.materialization import (
     describe_write_executable,
     describe_write_text,
 )
+from ai_hats.paths import builtin_library_hooks
 
 from ..hook_channel import BINDABLE_EVENTS, surface_timeout
 from ..mirror import hook_entries, manifest_rows
@@ -162,7 +163,7 @@ def plan_session_home(
 
     entries: list[MaterializationEntry] = [describe_mkdir(session_home)]
     if hooks_enabled:
-        entries += hook_entries(composition, hooks_dir)
+        entries += hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root))
     credentials = global_home / "credentials"
     if credentials.is_dir():
         entries.append(describe_symlink(credentials, session_home / "credentials"))

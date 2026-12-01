@@ -22,8 +22,8 @@
 set -uo pipefail
 
 # HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# shellcheck source=../../../hooks/bypass_journal.sh
-if ! . "$(dirname "$0")/bypass_journal.sh" 2>/dev/null; then
+# shellcheck source=../../../../hooks/bypass_journal.sh
+if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }
@@ -118,7 +118,14 @@ fi
 # runner added once is known to both guards (HATS-1856). `python_interpreters` is
 # deliberately NOT read here: a bare `python foo.py` returns a status nobody
 # claimed was a check, and nudging it would cry wolf on every script.
-runners_json="$(dirname "$0")/test_runners.json"
+runners_json="${AI_HATS_HOOK_LIB:+${AI_HATS_HOOK_LIB}/test_runners.json}"
+if [[ -z "$runners_json" ]]; then
+    if [[ -f "$(dirname "$0")/test_runners.json" ]]; then
+        runners_json="$(dirname "$0")/test_runners.json"
+    else
+        runners_json="$(dirname "$0")/../../../../hooks/test_runners.json"
+    fi
+fi
 
 # Embedded mirror of that file's alternation — the last resort when it is
 # unreadable. Kept in sync by tests/test_shared_test_runners.py.

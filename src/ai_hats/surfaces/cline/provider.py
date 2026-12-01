@@ -15,6 +15,7 @@ from ai_hats_core.layout import ProjectLayout
 from typing import TYPE_CHECKING
 
 from ai_hats.materialization import describe_mkdir
+from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
 from ai_hats.session_artifacts import RunMode, SessionPolicy
 
@@ -134,7 +135,9 @@ class ClineSurface(Surface):
         if dirs := path_dirs(composition, skills_dir):
             env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
         if policy.hooks:
-            entries += hook_entries(composition, root / "hooks")
+            entries += hook_entries(
+                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+            )
         if policy.hooks and (
             hooked := plan_hooks(composition, root, host, layout=layout, skills_dir=skills_dir)
         ):

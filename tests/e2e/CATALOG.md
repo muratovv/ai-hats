@@ -4880,7 +4880,7 @@ as a claim to check, not as evidence.
   hooks/merge-gate.sh --stages
   ```
 
-- **expect** — the stage is green on this tree; with the library's sdist `force-include` removed it names the six `hooks/consent_gate` files that no published wheel ever carried; and `merge-gate` names the stage
+- **expect** — the stage is green on this tree; when the library's sdist excludes `hooks/consent_gate`, it names the six `hooks/consent_gate` files that no published wheel would carry; and `merge-gate` names the stage
 - **why** — `uv build <pkg>` builds the sdist and then the wheel FROM it, which is what every release workflow here does. `uv build --wheel` builds from the tree instead and carries those six files ONLY under the symlink that reaches them — on a healthy tree as much as a broken one. So the chain is not an optimisation to undo: a `--wheel` build makes the check red on a tree that is fine, which the green case below pins
 
 ## `test_wheel_excludes_area_tests.py`

@@ -27,6 +27,10 @@ LIBRARIES_DIRNAME = "libraries"
 # Builtin hooks subdir under the library root.
 HOOKS_DIRNAME = "hooks"
 
+# Per-session mirror subdir for standalone hook bundles and frozen shared helpers.
+HOOKS_MIRROR_DIRNAME = "hooks"
+HOOKS_LIB_DIRNAME = "_lib"
+
 # Builtin core-pipeline YAML location under the library root.
 PIPELINES_SUBPATH = ("core", "pipelines")
 
@@ -56,6 +60,8 @@ __all__ = [
     "REQUIRED_LIBRARY_LAYERS",
     "LIBRARIES_DIRNAME",
     "HOOKS_DIRNAME",
+    "HOOKS_MIRROR_DIRNAME",
+    "HOOKS_LIB_DIRNAME",
     "PIPELINES_SUBPATH",
     "PROJECT_CONFIG",
     "ENV_LIBRARY_ROOT",

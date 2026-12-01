@@ -284,16 +284,59 @@ def pretooluse_hooks(settings: Path, tool: str = "Bash") -> list[str]:
     ]
 
 
+def hook_runtime_env(
+    command: str,
+    project: Path,
+    env: dict[str, str],
+    *,
+    settings: Path | None = None,
+) -> dict[str, str]:
+    """Mirror ``hook_exec._hook_env`` helper injection for direct command execution."""
+    run_env = dict(env)
+    run_env.setdefault("CLAUDE_PROJECT_DIR", str(project))
+    script = Path(command.split()[0])
+    if script.is_absolute():
+        run_env.setdefault("AI_HATS_HOOK_HOME", str(script.parent))
+    hook_lib: Path | None = None
+    if settings is not None:
+        candidate = settings.parent / "hooks" / "_lib"
+        if candidate.is_dir():
+            hook_lib = candidate
+    if hook_lib is None and script.is_absolute():
+        for parent in script.parents:
+            candidate = parent / "hooks" / "_lib"
+            if candidate.is_dir():
+                hook_lib = candidate
+                break
+    if hook_lib is not None:
+        run_env.setdefault("AI_HATS_HOOK_LIB", str(hook_lib))
+        existing_py = run_env.get("PYTHONPATH", "")
+        parts = [p for p in existing_py.split(os.pathsep) if p]
+        if str(hook_lib) not in parts:
+            run_env["PYTHONPATH"] = os.pathsep.join([str(hook_lib), *parts])
+        journal = hook_lib / "bypass_journal.sh"
+        if journal.is_file():
+            run_env.setdefault("AI_HATS_BYPASS_JOURNAL", str(journal))
+    return run_env
+
+
 def _run_one(
-    command: str, payload: str, project: Path, env: dict, cwd: Path | None = None
+    command: str,
+    payload: str,
+    project: Path,
+    env: dict,
+    cwd: Path | None = None,
+    *,
+    settings: Path | None = None,
 ) -> Verdict:
     # `bash -c <path>` execs the file so its shebang picks the interpreter —
     # running `bash <path>` would make bash parse a .py hook as shell.
+    run_env = hook_runtime_env(command, project, env, settings=settings)
     proc = subprocess.run(  # noqa: S603 - command comes from our own settings.json
         ["bash", "-c", command],  # noqa: S607 - bash from PATH, as the harness runs it
         input=payload,
         cwd=str(cwd or project),
-        env=env,
+        env=run_env,
         capture_output=True,
         text=True,
         timeout=20,
@@ -387,7 +430,7 @@ def run_tool_chain(
     rewritten: dict | None = None
     allowed_by = ""
     for command_str in hooks:
-        verdict = _run_one(command_str, payload, project, base_env, cwd)
+        verdict = _run_one(command_str, payload, project, base_env, cwd, settings=settings)
         if verdict.context:
             contexts.append(verdict.context)
         if verdict.updated_input is not None:

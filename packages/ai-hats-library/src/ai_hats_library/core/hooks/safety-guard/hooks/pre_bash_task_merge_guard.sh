@@ -37,8 +37,8 @@ set -uo pipefail
 HOOK_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CLASSIFIER="${HOOK_DIR}/task_merge_classifier.sh"
 
-# shellcheck source=bypass_journal.sh
-if ! . "${HOOK_DIR}/bypass_journal.sh" 2>/dev/null; then
+# shellcheck source=../../../../hooks/bypass_journal.sh
+if ! . "${AI_HATS_BYPASS_JOURNAL:-$(dirname "$0")/../../../../hooks/bypass_journal.sh}" 2>/dev/null; then
     ai_hats_journal_bypass() {
         echo "[bypass-journal] NOT RECORDED ($1: $2) — bypass_journal.sh missing" >&2
     }

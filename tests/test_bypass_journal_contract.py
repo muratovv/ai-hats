@@ -33,83 +33,43 @@ def _python_fields() -> tuple[str, ...]:
 LIBRARY = HOOKS.parent
 
 
-def _skill_hook_scripts() -> list[Path]:
-    """Every script under a skill's `hooks/` dir, both library layers."""
+def _layer_hook_scripts() -> list[Path]:
+    """Every hook script under `core/` and `usage/` (skill-homed and standalone)."""
     return sorted(
         p
         for layer in ("core", "usage")
-        for p in (LIBRARY / layer / "skills").glob("*/hooks/*")
-        if p.suffix in (".py", ".sh") and not p.name.startswith("bypass_journal")
+        for glob in ("skills/*/hooks/*", "hooks/*/hooks/*")
+        for p in (LIBRARY / layer).glob(glob)
+        if p.is_file() and p.suffix in (".py", ".sh") and not p.name.startswith("bypass_journal")
     )
 
 
-def _required_helper(script: Path) -> Path | None:
-    """The journal twin a script needs beside it, or None if it journals nothing.
-
-    Any sibling spelling counts — `$(dirname "$0")/` and `${HOOK_DIR}/` are both
-    in use. A git gate reaches one directory up (`../bypass_journal.sh`) and is
-    deliberately not a match.
-    """
-    body = script.read_text(errors="replace")
-    if script.suffix == ".py" and "from bypass_journal import" in body:
-        return script.parent / "bypass_journal.py"
-    if script.suffix == ".sh" and "bypass_journal.sh" in body.replace("../bypass_journal.sh", ""):
-        return script.parent / "bypass_journal.sh"
-    return None
-
-
-def test_every_journalling_skill_hook_has_the_helper_beside_it():
-    """HATS-1268 — the helper is a sibling, so it must ship as one.
-
-    The flat `library/hooks/` copy used to manufacture that sibling; hooks now
-    execute from the session skill mirror, which copies skill dirs verbatim.
-    A consumer added without its copy degrades to the NOT RECORDED stub, which
-    returns cleanly — invisible to every other test. Scoped to `hooks/`:
-    `git_hooks/` scripts reach the helper via the `.githooks/` layout until
-    HATS-1337 moves them in place.
-    """
-    missing = [
-        str(script.relative_to(REPO_ROOT))
-        for script in _skill_hook_scripts()
-        if (helper := _required_helper(script)) is not None and not helper.is_file()
-    ]
-    assert not missing, f"hook scripts journalling without a sibling helper: {missing}"
-
-
-def test_every_shipped_helper_copy_is_byte_identical_to_the_canon():
-    """Package data stays the canon.
-
-    In the source tree the siblings are relative symlinks to it, so divergence
-    is impossible rather than merely tested — this guards the day someone
-    replaces a link with a real file. Both the wheel build (measured: hatchling
-    dereferences) and the session mirror (``shutil.copytree`` with the default
-    ``symlinks=False``) turn them into real files downstream.
-    """
-    canon = {"bypass_journal.py": PY.read_bytes(), "bypass_journal.sh": SH.read_bytes()}
-    drifted = [
-        str(copy.relative_to(REPO_ROOT))
+def test_no_layer_carries_duplicate_bypass_journal_files_or_symlinks():
+    """Shared hook helpers live once in ``ai_hats_library/hooks/`` and reach hooks
+    via ``AI_HATS_HOOK_LIB`` / ``AI_HATS_BYPASS_JOURNAL`` — never sibling symlinks."""
+    strays = [
+        str(p.relative_to(REPO_ROOT))
         for layer in ("core", "usage")
-        for copy in (REPO_ROOT / HOOKS.parent / layer / "skills").glob("*/hooks/bypass_journal.*")
-        if copy.read_bytes() != canon[copy.name]
+        for p in (LIBRARY / layer).rglob("bypass_journal.*")
     ]
-    assert not drifted, f"copies drifted from package data: {drifted}"
+    assert not strays, f"duplicate/symlinked bypass_journal files found: {strays}"
 
 
-def test_every_dir_with_bypass_journal_sh_has_bypass_journal_py():
-    """HATS-1486 — shell wrapper delegates to python twin, so every directory
-    housing `bypass_journal.sh` must also contain `bypass_journal.py`.
-    """
-    missing_py = [
-        str(sh_path.parent.relative_to(REPO_ROOT))
-        for layer in ("core", "usage")
-        for sh_path in (REPO_ROOT / HOOKS.parent / layer / "skills").glob(
-            "*/hooks/bypass_journal.sh"
-        )
-        if not (sh_path.parent / "bypass_journal.py").exists()
-    ]
-    assert not missing_py, (
-        f"directories with bypass_journal.sh but missing bypass_journal.py: {missing_py}"
-    )
+def test_every_journalling_hook_resolves_shared_hook_lib():
+    """Every hook script that journals reads ``AI_HATS_HOOK_LIB`` (Python) or
+    ``AI_HATS_BYPASS_JOURNAL`` (Bash) rather than assuming a sibling copy."""
+    scripts = _layer_hook_scripts()
+    assert scripts, "positive control: layer hook scripts must be discovered"
+    bad: list[str] = []
+    for script in scripts:
+        body = script.read_text(errors="replace")
+        if script.suffix == ".py" and "from bypass_journal import" in body:
+            if "AI_HATS_HOOK_LIB" not in body:
+                bad.append(str(script.relative_to(REPO_ROOT)))
+        elif script.suffix == ".sh" and "bypass_journal.sh" in body:
+            if "AI_HATS_BYPASS_JOURNAL" not in body:
+                bad.append(str(script.relative_to(REPO_ROOT)))
+    assert not bad, f"journalling hooks missing AI_HATS_HOOK_LIB/AI_HATS_BYPASS_JOURNAL: {bad}"
 
 
 @pytest.mark.integration

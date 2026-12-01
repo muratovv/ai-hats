@@ -53,6 +53,7 @@ from ai_hats.paths import (
     AI_HATS_PROJECT_DIR_ENV,
     CLAUDE_STATUS_LINE_KEY,
     ENV_AI_HATS_DIR,
+    builtin_library_hooks,
     claude_plugin_skills_dir,
     claude_settings_chain,
     claude_settings_json,
@@ -297,7 +298,9 @@ class ClaudeSurface(Surface):
                 [{"type": "local", "path": str(plugin_dir)}] if composition.skills else []
             )
         if policy.hooks:
-            entries += hook_entries(composition, root / "hooks")
+            entries += hook_entries(
+                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+            )
             manifest, rows, hook_env = plan_hooks(composition, root, host)
             settings = root / "settings.json"
             entries.append(manifest)

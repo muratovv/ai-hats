@@ -359,7 +359,10 @@ reaches the agent without touching the project tree).
 **Runtime hook entities.** Beyond the built-in guard, any `type: hook` file
 with `kind: runtime` (`at: PreToolUse | PostToolUse`, `matcher:`, `run:`) enters
 the composition plan when named by a composite or override and rides the same
-session wiring. See [how-to-extend.md](how-to-extend.md).
+session wiring. Standalone hook bundles mirror under `<cache>/hooks/<bundle>/`
+alongside frozen shared helpers in `<cache>/hooks/_lib/`, and `hook_exec.py`
+injects `AI_HATS_HOOK_HOME`, `AI_HATS_HOOK_LIB`, `PYTHONPATH`, and
+`AI_HATS_BYPASS_JOURNAL` into every hook child. See [how-to-extend.md](how-to-extend.md).
 
 ### Worktree lifecycle hooks
 

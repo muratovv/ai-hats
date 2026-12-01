@@ -85,7 +85,11 @@ def test_hook_only_runtime_chain_materializes_and_denies_without_skill(hooked_pr
 
     assert guard == settings.parent / "hooks" / "safety-guard" / "hooks" / "safety_gate.py"
     assert guard.is_file()
-    assert (guard.parent / "shell_walk.py").is_file(), "sibling payload was not mirrored"
+    assert (guard.parent / "consent_spellings.py").is_file(), "sibling payload was not mirrored"
+    assert not (guard.parent / "shell_walk.py").exists(), "legacy helper symlink should be gone"
+    hook_lib = settings.parent / "hooks" / "_lib"
+    assert (hook_lib / "shell_walk.py").is_file(), "shared hook _lib was not mirrored"
+    assert (hook_lib / "bypass_journal.sh").is_file(), "shared hook _lib missing bypass_journal.sh"
     assert not (settings.parent / "plugin" / "skills" / "safety-guard").exists()
     assert (settings.parent / "plugin" / "skills" / "hatrack" / "SKILL.md").is_file()
 
