@@ -28,6 +28,7 @@ from ai_hats_observe.canonical.signals import (
 from ai_hats_observe.canonical.types import now
 
 from ai_hats.materialization import describe_mkdir
+from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
 from ai_hats.surfaces.mcp import StdioMCPServer
 from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
@@ -329,7 +330,9 @@ class CodexSurface(Surface):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
             env.update(session_home_env(home, session_home))
         if policy.hooks:
-            entries += hook_entries(composition, root / "hooks")
+            entries += hook_entries(
+                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+            )
         if policy.hooks and composition.hooks.runtime:
             manifest, hook_env = plan_hooks(
                 composition, root, host, layout=layout, skills_root=skills_root

@@ -9,12 +9,14 @@ import dataclasses
 from pathlib import Path, PurePath
 
 from ai_hats.env import ENV_LIBRARY_DIR
+from ai_hats.fs_digest import dir_digest
 from ai_hats.materialization import (
     MaterializationEntry,
     WriteKind,
     describe_mkdir,
     describe_write_text,
 )
+from ai_hats.paths.constants import HOOKS_LIB_DIRNAME
 
 from .plan import CompositionPlan, Executable, MaterializationPlan, home_of, mirror_name
 
@@ -108,8 +110,10 @@ def _standalone_home(run: Executable, composition: CompositionPlan) -> tuple[Pat
     return root, PurePath(run.path.relative_to(root))
 
 
-def hook_entries(composition: CompositionPlan, hooks_root: Path) -> list[MaterializationEntry]:
-    """Standalone hook bundles, copied whole so sibling payloads keep resolving."""
+def hook_entries(
+    composition: CompositionPlan, hooks_root: Path, *, hook_lib: Path | None = None
+) -> list[MaterializationEntry]:
+    """Standalone hook bundles plus the shared ``_lib`` helper tree."""
     entries: list[MaterializationEntry] = []
     seen: dict[Path, Path] = {}
     executables = [(hook.run, True) for hook in composition.hooks.runtime]
@@ -124,6 +128,10 @@ def hook_entries(composition: CompositionPlan, hooks_root: Path) -> list[Materia
             if required:
                 _standalone_home(run, composition)
             continue
+        if source.name == HOOKS_LIB_DIRNAME:
+            raise ValueError(
+                f"hook bundle {source} uses reserved mirror name {HOOKS_LIB_DIRNAME!r}"
+            )
         target = hooks_root / source.name
         previous = seen.get(target)
         if previous == source:
@@ -137,6 +145,15 @@ def hook_entries(composition: CompositionPlan, hooks_root: Path) -> list[Materia
                 target=target,
                 source=source,
                 tree_digest=run.declaration_digest,
+            )
+        )
+    if hook_lib is not None and hook_lib.is_dir() and executables:
+        entries.append(
+            MaterializationEntry(
+                kind=WriteKind.COPY_TREE,
+                target=hooks_root / HOOKS_LIB_DIRNAME,
+                source=hook_lib,
+                tree_digest=dir_digest(hook_lib),
             )
         )
     return entries

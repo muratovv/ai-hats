@@ -29,13 +29,18 @@ from .env import (
     ENV_BYPASS_JOURNAL,
     ENV_FORCE,
     ENV_HOOK_CALL,
+    ENV_HOOK_HOME,
+    ENV_HOOK_LIB,
     ENV_HOOK_POINT,
     ENV_IN_HOOK,
+    ENV_SESSION_CACHE_DIR,
     ENV_TASK_ID,
     ENV_TASKS_DIR,
     ENV_WORKTREE_PATH,
 )
-from .paths.library import builtin_bypass_journal
+from .paths.constants import HOOKS_LIB_DIRNAME, HOOKS_MIRROR_DIRNAME
+from .paths.library import builtin_bypass_journal, builtin_library_hooks
+from .session_identity import ENV_SESSION_IDENTITY
 
 _AUTO_JOURNAL = object()
 
@@ -227,6 +232,7 @@ def run_hook(
     cmd = [str(script), *argv]
     run_in = str(project_dir if cwd is None else cwd)
     env = _hook_env(
+        script,
         point,
         project_dir,
         force,
@@ -448,7 +454,35 @@ def _mirror(chunk: bytes, mirror, sink) -> None:
         sink.write(f"\n(ai-hats: live output stopped: {exc})\n".encode())
 
 
+def _resolve_hook_lib(env: Mapping[str, str], project_dir: Path) -> Path | None:
+    """Frozen ``<session_cache>/hooks/_lib`` in-session, else live library hooks."""
+    cache_dir = env.get(ENV_SESSION_CACHE_DIR, "")
+    if not cache_dir:
+        raw_identity = env.get(ENV_SESSION_IDENTITY, "")
+        if raw_identity:
+            try:
+                parsed = json.loads(raw_identity)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict) and isinstance(parsed.get("session_cache_dir"), str):
+                cache_dir = parsed["session_cache_dir"]
+    if cache_dir:
+        frozen = Path(cache_dir) / HOOKS_MIRROR_DIRNAME / HOOKS_LIB_DIRNAME
+        if frozen.is_dir():
+            return frozen
+    return builtin_library_hooks(project_dir)
+
+
+def _prepend_pythonpath(env: dict[str, str], entry: str) -> None:
+    existing = env.get("PYTHONPATH", "")
+    parts = [p for p in existing.split(os.pathsep) if p]
+    if parts and parts[0] == entry:
+        return
+    env["PYTHONPATH"] = os.pathsep.join([entry, *[p for p in parts if p != entry]])
+
+
 def _hook_env(
+    script: Path,
     point: str,
     project_dir: Path,
     force: bool,
@@ -477,6 +511,7 @@ def _hook_env(
         env.pop(forcing, None)
     env["NO_COLOR"] = "1"
     env[ENV_HOOK_POINT] = point
+    env[ENV_HOOK_HOME] = str(script.parent)
     env[AI_HATS_PROJECT_DIR_ENV] = str(project_dir)
     # A check must not re-enter the per-task lock from a subprocess (D5).
     env[ENV_IN_HOOK] = "1"
@@ -492,9 +527,18 @@ def _hook_env(
     env[ENV_HOOK_CALL] = _call_envelope(
         point, project_dir, force, task_id, worktree_path, tasks_dir, actor, selector
     )
+    hook_lib = _resolve_hook_lib(env, project_dir)
+    if hook_lib is not None:
+        env[ENV_HOOK_LIB] = str(hook_lib)
+        _prepend_pythonpath(env, str(hook_lib))
     if bypass_journal is _AUTO_JOURNAL:
         if ENV_BYPASS_JOURNAL not in env and (extra is None or ENV_BYPASS_JOURNAL not in extra):
-            resolved_journal = builtin_bypass_journal(project_dir)
+            lib_journal = hook_lib / "bypass_journal.sh" if hook_lib is not None else None
+            resolved_journal = (
+                lib_journal
+                if lib_journal is not None and lib_journal.is_file()
+                else builtin_bypass_journal(project_dir)
+            )
             if resolved_journal is not None:
                 env[ENV_BYPASS_JOURNAL] = str(resolved_journal)
     elif isinstance(bypass_journal, Path):

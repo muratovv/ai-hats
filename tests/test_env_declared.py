@@ -99,6 +99,8 @@ UNDECLARED: dict[str, frozenset[str]] = {
             "AI_HATS_GATE_TREE",
             "AI_HATS_HOOK_CALL",
             "AI_HATS_HOOK_EVENT",
+            "AI_HATS_HOOK_HOME",
+            "AI_HATS_HOOK_LIB",
             "AI_HATS_HOOK_POINT",
             "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT",
             "AI_HATS_HOOK_SOCK",

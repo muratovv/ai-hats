@@ -35,6 +35,7 @@ from ai_hats.paths import (
     AI_HATS_PROJECT_DIR_ENV,
     ENV_AI_HATS_DIR,
     GEMINI_MD_FILENAME,
+    builtin_library_hooks,
     gemini_md,
 )
 from ai_hats.surfaces import Surface
@@ -185,7 +186,9 @@ class AgySurface(Surface):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
         if policy.hooks:
             env[ENV_SESSION_CACHE_DIR] = str(root)
-            entries += hook_entries(composition, root / "hooks")
+            entries += hook_entries(
+                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+            )
             entries.append(
                 describe_write_text(
                     root / "hooks.json",
