@@ -112,9 +112,9 @@ def test_the_guard_is_on_the_composed_bash_chain(chain):
     # a failure that stays invisible precisely because the mirror still works.
     materialized = Path(mine[0].replace(CLAUDE_PROJECT_DIR_VAR, f"{project}/").strip())
     assert materialized.is_file(), f"hook path does not resolve: {materialized}"
-    sibling = materialized.parent / "test_runners.json"
-    assert sibling.is_file() and not sibling.is_symlink(), (
-        f"the shared runner list did not survive materialization: {sibling}"
+    shared_runners = settings.parent / "hooks" / "_lib" / "test_runners.json"
+    assert shared_runners.is_file() and not shared_runners.is_symlink(), (
+        f"the shared runner list did not survive materialization: {shared_runners}"
     )
 
 

@@ -78,9 +78,9 @@ def test_the_gate_is_on_the_composed_bash_chain(chain):
 
     materialized = Path(mine[0].replace(CLAUDE_PROJECT_DIR_VAR, f"{project}/").strip())
     assert materialized.is_file(), f"hook path does not resolve: {materialized}"
-    sibling = materialized.parent / "shell_walk.py"
-    assert sibling.is_file() and not sibling.is_symlink(), (
-        f"the shared walk did not survive materialization: {sibling}"
+    shared_walk = settings.parent / "hooks" / "_lib" / "shell_walk.py"
+    assert shared_walk.is_file() and not shared_walk.is_symlink(), (
+        f"the shared walk did not survive materialization: {shared_walk}"
     )
 
 
