@@ -3,5 +3,5 @@ type: hook
 kind: workflow
 app: wt
 at: pre-merge
-run: hooks/merge_order_check.sh
+run: hooks/merge_order_check.py
 on_error: refuse
