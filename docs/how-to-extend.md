@@ -379,10 +379,15 @@ the `rack` CLI, but lives in the library content layer — it is *not*
 bundled inside the `ai-hats-rack` engine package.
 
 On session creation, the assembler mirrors skill-owned scripts under the
-surface's skill tree and standalone hook bundles under
-`<cache>/sessions/<sid>/hooks/<bundle>/`. A hook-only bundle keeps its payload
-beside its declaration and needs no `SKILL.md`. `ClaudeSurface` wires managed
-entries into the session's `settings.json` pointing directly to either copy.
+surface's skill tree, standalone hook bundles under
+`<cache>/sessions/<sid>/hooks/<bundle>/`, and shared hook helpers under
+`<cache>/sessions/<sid>/hooks/_lib/`. A hook-only bundle keeps its payload
+beside its declaration and needs no `SKILL.md`. `hook_exec.py` injects
+`AI_HATS_HOOK_HOME`, `AI_HATS_HOOK_LIB` (pointing at the frozen `_lib` copy in
+session, or the live library helpers outside a session), `PYTHONPATH`, and
+`AI_HATS_BYPASS_JOURNAL` into every hook child so hooks share helpers without
+relative symlinks. `ClaudeSurface` wires managed entries into the session's
+`settings.json` pointing directly to either copy.
 
 Two behaviours worth knowing:
 
