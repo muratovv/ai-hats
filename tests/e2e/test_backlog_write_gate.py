@@ -33,6 +33,7 @@ import pytest
 from _helpers.git import git, init_repo
 from _helpers.hook_chain import (
     build_session_settings,
+    hook_runtime_env,
     pretooluse_hooks,
     run_chain,
     run_tool_chain,
@@ -327,11 +328,10 @@ def hostile_checkout(tmp_path_factory):
     return root
 
 
-def _run_hook(command: str, project, env, payload: str):
+def _run_hook(command: str, project, env, payload: str, *, settings):
     """One hook of the composed chain, run as the harness runs it — so the exit
     code and stderr are visible. `run_chain` reads a crash as `allow`."""
-    run_env = dict(env)
-    run_env.setdefault("CLAUDE_PROJECT_DIR", str(project))
+    run_env = hook_runtime_env(command, project, env, settings=settings)
     return subprocess.run(  # noqa: S603 - command comes from our own settings.json
         ["bash", "-c", command],  # noqa: S607 - bash from PATH, as the harness runs it
         input=payload,
@@ -357,7 +357,7 @@ def test_no_hook_dies_on_a_hostile_config(hooked_project, hostile_checkout, tool
     )
 
     for command in pretooluse_hooks(settings, tool):
-        proc = _run_hook(command, project, env, payload)
+        proc = _run_hook(command, project, env, payload, settings=settings)
         name = command.rsplit("/", 1)[-1]
         assert proc.returncode == 0, f"{name} exited {proc.returncode}:\n{proc.stderr}"
         assert "Traceback" not in proc.stderr, f"{name} crashed:\n{proc.stderr}"

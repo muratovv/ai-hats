@@ -20,9 +20,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-# HATS-1407 — a bypass printed only to stderr leaves no trace an hour later.
-# The hooks are stdlib-only, so the journal arrives as a flattened sibling.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+_HOOK_LIB = os.environ.get("AI_HATS_HOOK_LIB")
+if _HOOK_LIB:
+    sys.path.insert(0, _HOOK_LIB)
+else:
+    for _p in _HERE.parents:
+        for _cand in (_p / "hooks" / "_lib", _p / "hooks"):
+            if (_cand / "bypass_journal.py").is_file():
+                sys.path.insert(0, str(_cand))
+                break
+        else:
+            continue
+        break
 try:
     from shell_walk import walk
 except ImportError:  # the walk is this guard's eyes — it must not guess without them
@@ -68,14 +79,30 @@ _DELEGATE_PROXY = "pytest"
 _TEST_TARGET_RE = re.compile(r"test|check|\bci\b|e2e|integration|coverage")
 
 
+def _runners_path() -> Path:
+    if lib := os.environ.get("AI_HATS_HOOK_LIB"):
+        return Path(lib) / _RUNNERS_FILENAME
+    local = Path(__file__).resolve().parent / _RUNNERS_FILENAME
+    if local.is_file():
+        return local
+    for parent in Path(__file__).resolve().parents:
+        for candidate in (
+            parent / "hooks" / "_lib" / _RUNNERS_FILENAME,
+            parent / "hooks" / _RUNNERS_FILENAME,
+        ):
+            if candidate.is_file():
+                return candidate
+    return local
+
+
 def _load_runners() -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """``(interpreters, delegates)`` from the shared list beside this script.
+    """``(interpreters, delegates)`` from the shared list in hook lib.
 
     Only the first word of each entry matters here: this guard classifies the
     head of a command, so ``python -m pytest`` and ``python`` are one name to it.
     Falling back to the embedded mirror is a degraded verdict, so it is recorded
     (HATS-1829)."""
-    path = Path(__file__).resolve().parent / _RUNNERS_FILENAME
+    path = _runners_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:

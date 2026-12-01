@@ -17,7 +17,20 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+_HOOK_LIB = os.environ.get("AI_HATS_HOOK_LIB")
+if _HOOK_LIB:
+    sys.path.insert(0, _HOOK_LIB)
+else:
+    for _p in _HERE.parents:
+        for _cand in (_p / "hooks" / "_lib", _p / "hooks"):
+            if (_cand / "bypass_journal.py").is_file():
+                sys.path.insert(0, str(_cand))
+                break
+        else:
+            continue
+        break
 try:
     from bypass_journal import journal_catch
 except ImportError:

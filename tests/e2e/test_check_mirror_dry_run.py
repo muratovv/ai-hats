@@ -133,10 +133,12 @@ def test_binding_a_check_adds_nothing_to_the_plan(project_with_library):
     unbound_targets = _plan_targets(unbound)
     extra = [row for row in bound_targets if row not in unbound_targets]
     missing = [row for row in unbound_targets if row not in bound_targets]
-    # The hook file is a catalog leaf. The skill mirror is written for the skill.
+    # The hook file is a catalog leaf, plus the shared hook helper library tree
+    # mirrored once per hooked session (`hooks/_lib`). No second skill copy.
     assert missing == []
-    assert len(extra) == 1, extra
-    kind, target = extra[0]
+    non_lib = [row for row in extra if not row[1].endswith("/hooks/_lib")]
+    assert len(non_lib) == 1, extra
+    kind, target = non_lib[0]
     assert kind == "copy_file"
     assert target.endswith("/library/hooks/gate.yaml")
     assert [t for _kind, t in bound_targets if "/checks/" in t] == []

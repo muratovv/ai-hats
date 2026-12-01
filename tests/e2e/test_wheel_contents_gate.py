@@ -4,9 +4,9 @@ flow:   a maintainer publishes a package whose sdist silently dropped a file
 cmds:
     bash scripts/gates.sh wheel-contents
     hooks/merge-gate.sh --stages
-expect: the stage is green on this tree; with the library's sdist
-        `force-include` removed it names the six `hooks/consent_gate` files
-        that no published wheel ever carried; and `merge-gate` names the stage
+expect: the stage is green on this tree; when the library's sdist excludes
+        `hooks/consent_gate`, it names the six `hooks/consent_gate` files
+        that no published wheel would carry; and `merge-gate` names the stage
 why:    `uv build <pkg>` builds the sdist and then the wheel FROM it, which is
         what every release workflow here does. `uv build --wheel` builds from
         the tree instead and carries those six files ONLY under the symlink
@@ -33,9 +33,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 STAGE_TIMEOUT_S = 600
 
-#: The one line whose removal reproduces the v0.15.0 release blocker.
-FORCE_INCLUDE = """[tool.hatch.build.targets.sdist.force-include]
-"src/ai_hats_library/hooks/consent_gate" = "src/ai_hats_library/hooks/consent_gate"
+#: An sdist exclusion reproducing the v0.15.0 dropped-files release blocker.
+SDIST_EXCLUDE = """
+[tool.hatch.build.targets.sdist]
+exclude = ["src/ai_hats_library/hooks/consent_gate/**"]
 """
 
 #: What the sdist dropped, and what `ai_hats.consent_wrapper` imports.
@@ -83,9 +84,7 @@ def test_the_release_blocker_is_named_when_the_fix_is_reverted():
     shutil.copy2(REPO_ROOT / "scripts" / "check_wheel_contents.py", checker)
     pyproject = clone / "packages" / "ai-hats-library" / "pyproject.toml"
     original = pyproject.read_text(encoding="utf-8")
-    if FORCE_INCLUDE not in original:
-        pytest.skip("the clone predates the sdist force-include")
-    pyproject.write_text(original.replace(FORCE_INCLUDE, "", 1), encoding="utf-8")
+    pyproject.write_text(original + SDIST_EXCLUDE, encoding="utf-8")
     try:
         run = subprocess.run(
             [

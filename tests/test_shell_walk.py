@@ -14,11 +14,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MODULE = (
-    REPO_ROOT
-    / "packages/ai-hats-library/src/ai_hats_library/core/skills/worktree-isolation"
-    / "hooks/shell_walk.py"
-)
+MODULE = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/hooks/shell_walk.py"
 
 
 @pytest.fixture(scope="module")

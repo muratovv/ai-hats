@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -119,12 +120,14 @@ def test_a_missing_table_costs_the_guard_its_sight_and_says_so(tmp_path):
     payload = json.dumps(
         {"tool_name": "Bash", "tool_input": {"command": "uv run rack transition HATS-1 execute"}}
     )
+    hook_lib = REPO_ROOT / "packages/ai-hats-library/src/ai_hats_library/hooks"
     result = subprocess.run(  # noqa: S603 - interpreter and script path are ours
         [sys.executable, str(hooks / "safety_gate.py")],
         input=payload,
         capture_output=True,
         text=True,
         cwd=str(tmp_path),
+        env={**os.environ, "AI_HATS_HOOK_LIB": str(hook_lib)},
         timeout=60,
     )
 

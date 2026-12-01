@@ -15,9 +15,22 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
-# Hooks are stdlib-only and run in place; helpers are siblings in this directory.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+_HOOK_LIB = os.environ.get("AI_HATS_HOOK_LIB")
+if _HOOK_LIB:
+    sys.path.insert(0, _HOOK_LIB)
+else:
+    for _p in _HERE.parents:
+        for _cand in (_p / "hooks" / "_lib", _p / "hooks"):
+            if (_cand / "bypass_journal.py").is_file():
+                sys.path.insert(0, str(_cand))
+                break
+        else:
+            continue
+        break
 try:
     from shell_walk import _tokens, leading_assignments, segments
 except ImportError:  # the parser is this guard's eyes — it must not guess without them
