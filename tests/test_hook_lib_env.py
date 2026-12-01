@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_hats.env import ENV_BYPASS_JOURNAL, ENV_HOOK_HOME, ENV_HOOK_LIB, ENV_SESSION_CACHE_DIR
+from ai_hats.env import ENV_SESSION_CACHE_DIR
 from ai_hats.fs_digest import dir_digest
 from ai_hats.hook_exec import HookVerdict, run_hook
 from ai_hats.materialization import WriteKind
