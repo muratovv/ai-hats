@@ -24,23 +24,27 @@ _SKILLS = "skills::"
 @dataclass(frozen=True)
 class CompositionNames:
     """Each kind as ``(name, brought_by)`` pairs, the ``rules::`` / ``skills::``
-    prefix stripped from the name."""
+    prefix stripped from the name; ``removed`` holds ``(name, brought_by,
+    removed_by)`` for trace terms stripped by a later negation or override."""
 
     traits: tuple[tuple[str, str], ...]
     rules: tuple[tuple[str, str], ...]
     skills: tuple[tuple[str, str], ...]
+    removed: tuple[tuple[str, str, str], ...] = ()
+
+
+def _bare_name(full_name: str) -> str:
+    return full_name.split("::", 1)[1] if full_name.startswith((_RULES, _SKILLS)) else full_name
 
 
 def composition_names(record: Mapping) -> CompositionNames:
     """Traits are the trace's remaining terms; rules the prompt members named
     ``rules::``; skills the record's skills — each tagged by what brought it."""
-    brought = {
-        t["term"]: t["brought_by"] for t in record.get("trace", ()) if t.get("removed_by") is None
-    }
+    trace = record.get("trace", ())
+    brought = {t["term"]: t["brought_by"] for t in trace if t.get("removed_by") is None}
 
     def attributed(full_name: str) -> tuple[str, str]:
-        bare = full_name.split("::", 1)[1] if full_name.startswith((_RULES, _SKILLS)) else full_name
-        return bare, brought.get(full_name, EXPRESSION)
+        return _bare_name(full_name), brought.get(full_name, EXPRESSION)
 
     traits = tuple(attributed(term) for term in brought if not term.startswith((_RULES, _SKILLS)))
     rules = tuple(
@@ -50,7 +54,12 @@ def composition_names(record: Mapping) -> CompositionNames:
         if str(m.get("name", "")).startswith(_RULES)
     )
     skills = tuple(attributed(str(s["name"])) for s in record.get("skills", ()))
-    return CompositionNames(traits=traits, rules=rules, skills=skills)
+    removed = tuple(
+        (_bare_name(str(t["term"])), str(t["brought_by"]), str(t["removed_by"]))
+        for t in trace
+        if t.get("removed_by") is not None
+    )
+    return CompositionNames(traits=traits, rules=rules, skills=skills, removed=removed)
 
 
 def snapshot_names(snapshot: Mapping) -> CompositionNames:

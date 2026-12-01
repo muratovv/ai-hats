@@ -497,6 +497,26 @@ def test_composition_section_omits_empty_buckets(tmp_path):
     assert "- **Traits**:" in body
     assert "- **Rules**:" not in body
     assert "- **Skills**:" not in body
+    assert "- **Removed**:" not in body
+
+
+def test_init_audit_renders_removed_terms_with_provenance(tmp_path):
+    session = make_test_session(tmp_path)
+    composition = _sample_composition()
+    composition["trace"] = [
+        *composition["trace"],
+        {
+            "term": "skills::quality-gate",
+            "brought_by": "ai-hats-dev",
+            "removed_by": "overrides::project",
+        },
+    ]
+    session.init_audit(role="maintainer", provider="claude", composition=composition)
+    body = session.audit_path.read_text()
+    assert (
+        "- **Removed**: quality-gate (brought by ai-hats-dev, removed by overrides::project)"
+        in body
+    )
 
 
 def test_composition_member_outside_the_trace_came_with_the_expression(tmp_path):

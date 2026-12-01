@@ -377,7 +377,7 @@ class Session:
 
     @staticmethod
     def _render_composition_md(names: CompositionNames) -> str:
-        """Traits, rules and skills, each name attributed to what brought it."""
+        """Traits, rules, skills, and any removed terms, each attributed."""
         lines = ["## Composition\n"]
         for label, kind in (
             ("Traits", names.traits),
@@ -386,6 +386,13 @@ class Session:
         ):
             if kind:
                 lines.append(f"- **{label}**: " + ", ".join(f"{n} ({by})" for n, by in kind))
+        if names.removed:
+            lines.append(
+                "- **Removed**: "
+                + ", ".join(
+                    f"{n} (brought by {by}, removed by {rem})" for n, by, rem in names.removed
+                )
+            )
         return "\n".join(lines) + "\n"
 
     def append_audit(self, event: str) -> None:

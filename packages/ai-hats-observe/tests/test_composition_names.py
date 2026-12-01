@@ -39,6 +39,24 @@ def test_lists_traits_rules_and_skills_each_with_what_brought_it():
     assert names.traits == (("trait-base", "maintainer"),)
     assert names.rules == (("rule_a", "trait-base"), ("rule_b", "expression"))
     assert names.skills == (("hatrack", "overrides::project"),)
+    assert names.removed == (("dev::shell", "maintainer", "expr"),)
+
+
+def test_removed_strips_rules_and_skills_prefixes():
+    rec = _record()
+    rec["trace"] = [
+        {
+            "term": "skills::quality-gate",
+            "brought_by": "ai-hats-dev",
+            "removed_by": "overrides::project",
+        },
+        {"term": "rules::rule_a", "brought_by": "trait-base", "removed_by": "expr"},
+    ]
+    names = composition_names(rec)
+    assert names.removed == (
+        ("quality-gate", "ai-hats-dev", "overrides::project"),
+        ("rule_a", "trait-base", "expr"),
+    )
 
 
 def _snapshot() -> dict:
