@@ -583,3 +583,46 @@ def test_behaviorist_names_the_chain_in_order() -> None:
         )
     ]
     assert order == sorted(order), order
+
+
+def test_project_quality_gate_arms_every_agent_role_and_only_them(tmp_path: Path) -> None:
+    """The project override on trait-agent arms every agent role with
+    ai-hats-quality-gate without bloating non-agent roles or duplicating hooks."""
+    from collections import Counter
+
+    from ai_hats.processing import Root, compose
+    from ai_hats.processing.catalog import list_roles
+    from ai_hats_core.layout import ProjectLayout
+    from ai_hats.provenance import ComponentLayer
+
+    roots = [
+        Root(LIBRARY / "core", ComponentLayer.BUILT_IN),
+        Root(LIBRARY / "usage", ComponentLayer.BUILT_IN),
+        Root(REPO_ROOT / "libraries", ComponentLayer.PROJECT),
+    ]
+    roles = sorted(list_roles(roots))
+    assert roles
+    layout = ProjectLayout.at(tmp_path)
+
+    armed, unarmed = [], []
+    for role in roles:
+        diags: list = []
+        plan = compose(role, roots, layout=layout, diagnostics=diags)
+        active_terms = {t.term for t in plan.trace if t.removed_by is None}
+        has_agent = "trait-agent" in active_terms
+        qg_hooks = [h for h in plan.hooks.external if h.declared_by == "ai-hats-quality-gate"]
+        hook_sigs = [
+            (h.app, h.object, h.at, str(h.run.path) if h.run else None) for h in plan.hooks.external
+        ]
+        assert not [k for k, n in Counter(hook_sigs).items() if n > 1], f"{role}: duplicate hooks"
+        if has_agent:
+            armed.append(role)
+            assert "ai-hats-quality-gate" in active_terms, f"{role} missing ai-hats-quality-gate"
+            assert {h.at for h in qg_hooks if h.app == "rack"} >= {"->review", "->done"}, role
+        else:
+            unarmed.append(role)
+            assert "ai-hats-quality-gate" not in active_terms, f"{role} unexpectedly armed"
+            assert not qg_hooks, role
+
+    assert "dev-python" in armed and "maintainer" in armed and "behaviorist" in armed
+    assert "judge" in unarmed and "session-reviewer" in unarmed
