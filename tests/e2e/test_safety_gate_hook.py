@@ -610,3 +610,54 @@ def test_env_with_an_unrelated_variable_still_reaches_the_wrapper(tmp_path):
     verdict = _decide("env KEEP=yes rack transition HATS-1 done", cwd=tmp_path)
 
     assert verdict["permissionDecision"] == "ask"
+
+
+def test_multiline_wt_merge_after_cd_asks_with_ticket(tmp_path):
+    subprocess.run(  # noqa: S603,S607 - literal argv, git from PATH
+        ["git", "init", "-q"], cwd=str(tmp_path), check=True, timeout=30
+    )
+    _plant_session(tmp_path, "execute", "done", wt=True)
+
+    out = _decide(f"cd {tmp_path}\nai-hats wt merge task/hats-1", cwd=tmp_path)
+
+    assert out.get("permissionDecision") == "ask", out
+    rewritten = out["updatedInput"]["command"]
+    assert rewritten.startswith(f"cd {tmp_path}\nAI_HATS_CONSENT_TICKET="), rewritten
+    assert rewritten.endswith(" ai-hats wt merge task/hats-1"), rewritten
+
+
+def test_multiline_rack_done_after_cd_asks_with_ticket(tmp_path):
+    subprocess.run(  # noqa: S603,S607 - literal argv, git from PATH
+        ["git", "init", "-q"], cwd=str(tmp_path), check=True, timeout=30
+    )
+    _plant_session(tmp_path, "execute", "done", wt=True)
+
+    out = _decide(f"cd {tmp_path}\nrack transition HATS-1 done", cwd=tmp_path)
+
+    assert out.get("permissionDecision") == "ask", out
+    rewritten = out["updatedInput"]["command"]
+    assert rewritten.startswith(f"cd {tmp_path}\nAI_HATS_CONSENT_TICKET="), rewritten
+    assert rewritten.endswith(" rack transition HATS-1 done"), rewritten
+
+
+def test_multiline_destructive_rm_and_shell_heredoc_are_denied(tmp_path):
+    assert _decide("echo hi\nrm -rf volumes/", cwd=tmp_path).get("permissionDecision") == "deny"
+    assert (
+        _decide("bash <<'EOF'\nrm -rf volumes/\nEOF", cwd=tmp_path).get("permissionDecision")
+        == "deny"
+    )
+
+
+def test_non_shell_heredoc_mentioning_gated_commands_is_allowed(tmp_path):
+    subprocess.run(  # noqa: S603,S607 - literal argv, git from PATH
+        ["git", "init", "-q"], cwd=str(tmp_path), check=True, timeout=30
+    )
+    _plant_session(tmp_path, "execute", "done", wt=True)
+
+    cmd = (
+        "cat <<'EOF' > /tmp/note.md\n"
+        "don't run ai-hats wt merge or rm -rf volumes/\n"
+        "rack transition HATS-1 done\n"
+        "EOF"
+    )
+    assert _decide(cmd, cwd=tmp_path) == {}

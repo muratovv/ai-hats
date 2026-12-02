@@ -115,3 +115,48 @@ def test_a_module_spelling_inside_the_payload_is_seen(guard):
     assert guard._python_module_calls(
         "bash -c 'python3 -m ai_hats_rack transition HATS-1 execute'", "rack"
     ) == [["transition", "HATS-1", "execute"]]
+
+
+def test_multiline_command_anchors_on_the_second_line(guard):
+    cmd = "cd /proj\nai-hats wt merge task/x"
+    [(anchor, ordinal, total, argv)] = guard.anchored_calls(cmd, "ai-hats")
+
+    assert (anchor, ordinal, total, argv) == ("ai-hats", 0, 1, ["ai-hats", "wt", "merge", "task/x"])
+    assert (
+        guard.prefixed_command(cmd, anchor, ordinal, total, "TICKET=1")
+        == "cd /proj\nTICKET=1 ai-hats wt merge task/x"
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "name", "anchor", "argv"),
+    [
+        (
+            "bash <<'EOF'\nai-hats wt merge task/x\nEOF",
+            "ai-hats",
+            "bash",
+            ["ai-hats", "wt", "merge", "task/x"],
+        ),
+        (
+            "timeout 600 sh <<EOF\nrack transition HATS-1 execute\nEOF",
+            "rack",
+            "timeout",
+            ["rack", "transition", "HATS-1", "execute"],
+        ),
+    ],
+)
+def test_shell_heredoc_payload_is_read(guard, command, name, anchor, argv):
+    found = guard.anchored_calls(command, name)
+    assert [(a, o, t, list(v)) for a, o, t, v in found] == [(anchor, 0, 1, argv)]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat <<'EOF'\nai-hats wt merge task/x\nrack transition HATS-1 done\nEOF",
+        "python3 - <<'PY'\n# ai-hats wt merge task/x\nprint('rack transition HATS-1 done')\nPY",
+    ],
+)
+def test_non_shell_heredoc_body_raises_no_call(guard, command):
+    assert guard.anchored_calls(command, "ai-hats") == []
+    assert guard.anchored_calls(command, "rack") == []

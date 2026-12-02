@@ -34,27 +34,28 @@ classify_task_merge() {
     # prose ABOUT a merge, e.g. a doc or this guard's own routing message —
     # must not match. The cost is missing `xargs git merge …`-style indirection,
     # which is the accepted obfuscation residual from the plan.
-    local lead='(^[[:space:]]*|[;&|(`${][[:space:]]*)'
+    local nl=$'\n'
+    # shellcheck disable=SC2016  # literal `$` and backtick inside the regex bracket class
+    local lead='(^[[:space:]]*|[;&|(`${'"$nl"'][[:blank:]]*)'
     # Options a binary accepts BEFORE its verb — git's globals (`-C <path>`,
     # `-c k=v`, `--git-dir=…`, `-P`) — each optionally taking one value token.
-    local opts='([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*'
-    local sp='[[:space:]]+'
+    local opts='([[:blank:]]+-[^[:space:]]+([[:blank:]]+[^-[:space:]][^[:space:]]*)?)*'
+    local sp='[[:blank:]]+'
     # A task-branch ref: task/<prefix>-<number> (task/hats-2062, task/PROX-619).
     # The prefix is the project's ticket prefix, lower- or uppercase. The
     # boundary after the number rejects lookalikes (`task/prox-619ish`) and
     # accepts a chain operator right after the ref (`merge task/x; …`).
     local task_ref='task/[A-Za-z]+-[0-9]+([^A-Za-z0-9/_-]|$)'
 
-    # `git merge` whose segment (up to the next chain operator) mentions a
-    # task-branch ref. Options between the verb and the ref are covered by the
-    # `[^;&|]*` middle; a task ref in a LATER segment (`git merge master; echo
-    # task/x`) does not match.
-    local git_merge_task="${lead}git${opts}${sp}merge${sp}[^;&|\`]*${task_ref}"
+    # `git merge` whose segment (up to the next chain operator or newline) mentions a
+    # task-branch ref. A task ref in a LATER segment (`git merge master; echo
+    # task/x` or on a later line) does not match.
+    local git_merge_task="${lead}git${opts}${sp}merge${sp}[^;&|\`${nl}]*${task_ref}"
     # A switch to a base branch anywhere in the string: checkout or switch,
     # flag tokens allowed before the branch name (`checkout -f master`). An
     # over-match here (`checkout -b master x`) costs a refuse the agent can
     # route around via `ai-hats wt merge`, never a silent pass.
-    local switch_to_base="${lead}git${opts}${sp}(checkout|switch)([[:space:]]+-[^[:space:]]+)*[[:space:]]+(master|main)([[:space:]]|$)"
+    local switch_to_base="${lead}git${opts}${sp}(checkout|switch)([[:blank:]]+-[^[:space:]]+)*[[:blank:]]+(master|main)([[:space:]]|[;&|)]|$)"
 
     if [[ "$cmd" =~ $git_merge_task ]]; then
         if [[ "$cmd" =~ $switch_to_base ]]; then

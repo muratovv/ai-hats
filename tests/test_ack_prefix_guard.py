@@ -67,6 +67,9 @@ def _denied(command: str) -> bool:
         ("after a separator", "make lint && AI_HATS_FUTURE_GATE_ACK=1 make done-gate"),
         ("with the space deleted", "cd /x;AI_HATS_YOLO=1 make done-gate"),
         ("an off-convention name", "AI_HATS_SKIP_SELF_LOCATION_GUARD=1 ai-hats self init"),
+        ("after a newline", "echo ok\nAI_HATS_FUTURE_GATE_ACK=1 make done-gate"),
+        ("export after cd and newline", "cd /x\nexport AI_HATS_SMOKE_SKIP=1"),
+        ("inside multiline if", "if true; then\n  AI_HATS_FUTURE_GATE_ACK=1 make x\nfi"),
     ],
 )
 def test_a_line_that_grants_itself_an_approval_is_refused(label: str, command: str) -> None:
@@ -95,6 +98,10 @@ def test_the_refusal_says_where_the_flag_must_come_from_instead() -> None:
         ("an unrelated inline assignment", "PATH=/x:$PATH pytest"),
         ("a non-ai-hats name that ends in the suffix", "SOME_OTHER_ACK=1 make done-gate"),
         ("an ai-hats var that approves nothing", "AI_HATS_DEBUG=1 ai-hats config show"),
+        (
+            "a flag mentioned inside a heredoc body",
+            "cat <<'EOF'\nAI_HATS_FUTURE_GATE_ACK=1 make done-gate\nEOF",
+        ),
     ],
 )
 def test_a_line_that_grants_nothing_is_untouched(label: str, command: str) -> None:
