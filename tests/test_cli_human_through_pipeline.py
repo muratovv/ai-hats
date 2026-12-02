@@ -19,7 +19,7 @@ def test_launch_session_invokes_human_pipeline(tmp_path: Path, monkeypatch):
     from ai_hats.cli import _launch_session
 
     # A real onboarded fixture instead of a patched resolver (HATS-1606).
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
 
     captured: dict[str, object] = {}

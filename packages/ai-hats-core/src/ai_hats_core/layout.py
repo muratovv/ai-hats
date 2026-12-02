@@ -24,9 +24,9 @@ CONFIG_NAME = "ai-hats.yaml"
 
 
 def is_onboarded(candidate: Path) -> bool:
-    """The ONE marker table. The four historical resolvers each kept their own —
-    the integrator's never accepted ai-hats.yaml, rack's did: same cd, two roots."""
-    return (candidate / ".agent").is_dir() or (candidate / CONFIG_NAME).is_file()
+    """The ONE marker table. Checks `.agent/ai-hats/` (not bare `.agent/`, which
+    other tools create in $HOME) or `ai-hats.yaml`."""
+    return (candidate / ".agent" / "ai-hats").is_dir() or (candidate / CONFIG_NAME).is_file()
 
 
 def pin_is_foreign(pin: str | None, root: Path) -> bool:
@@ -54,7 +54,7 @@ class ProjectNotFoundError(Exception):
     def __init__(self, start: Path) -> None:
         self.start = start
         super().__init__(
-            f"no ai-hats project above {start}: no ancestor holds .agent/ or {CONFIG_NAME}"
+            f"no ai-hats project above {start}: no ancestor holds .agent/ai-hats/ or {CONFIG_NAME}"
         )
 
 
@@ -85,7 +85,7 @@ def resolve_root(
     if hop is not None and is_onboarded(hop):
         root = hop
     else:
-        root = next((c for c in (resolved, *resolved.parents) if is_onboarded(c)), None)
+        root = _walk_up_onboarded(resolved)
         if root is None:
             raise ProjectNotFoundError(start)
 
@@ -101,6 +101,16 @@ def resolve_root(
             stacklevel=2,
         )
     return root
+
+
+def _walk_up_onboarded(start: Path) -> Path | None:
+    """Walk up from ``start`` to the nearest onboarded dir, stopping at a ``.git`` dir."""
+    for candidate in (start, *start.parents):
+        if is_onboarded(candidate):
+            return candidate
+        if (candidate / ".git").is_dir():
+            return None
+    return None
 
 
 def _main_worktree_root(start: Path) -> Path | None:

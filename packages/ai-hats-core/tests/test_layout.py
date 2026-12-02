@@ -24,7 +24,7 @@ WARN = ForeignPinPolicy.WARN_AND_IGNORE
 
 
 def test_agent_dir_marks_a_root(tmp_path: Path) -> None:
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     sub = tmp_path / "a" / "b"
     sub.mkdir(parents=True)
     assert resolve_root(sub, {}, on_foreign_pin=WARN) == tmp_path
@@ -40,8 +40,8 @@ def test_yaml_alone_marks_a_root(tmp_path: Path) -> None:
 
 
 def test_nearest_marker_wins_over_stray_ancestor(tmp_path: Path) -> None:
-    """A forgotten .agent above the project must not capture it."""
-    (tmp_path / ".agent").mkdir()  # the stray
+    """A forgotten .agent/ai-hats above the project must not capture it."""
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)  # the stray
     proj = tmp_path / "proj"
     (proj / "sub").mkdir(parents=True)
     (proj / "ai-hats.yaml").write_text("")
@@ -57,6 +57,36 @@ def test_no_markers_raises_instead_of_cwd_fallback(tmp_path: Path) -> None:
         resolve_root(sub, {}, on_foreign_pin=WARN)
 
 
+def test_bare_dot_agent_without_ai_hats_is_not_onboarded(tmp_path: Path) -> None:
+    """A foreign ~/.agent dir from another tool must not capture child projects."""
+    (tmp_path / ".agent").mkdir()
+    child = tmp_path / "dev" / "app"
+    child.mkdir(parents=True)
+    with pytest.raises(ProjectNotFoundError):
+        resolve_root(child, {}, on_foreign_pin=WARN)
+
+
+def test_walk_up_stops_at_git_dir_boundary(tmp_path: Path) -> None:
+    """An un-onboarded git repo must not walk past its own .git/ into an onboarded parent."""
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
+    repo = tmp_path / "dev" / "fresh-repo"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "src"
+    sub.mkdir()
+    with pytest.raises(ProjectNotFoundError):
+        resolve_root(sub, {}, on_foreign_pin=WARN)
+
+
+def test_walk_up_finds_onboarded_repo_root_carrying_git_dir(tmp_path: Path) -> None:
+    """Stopping at .git/ happens AFTER checking the repo root itself."""
+    repo = tmp_path / "proj"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "ai-hats.yaml").write_text("")
+    sub = repo / "src" / "pkg"
+    sub.mkdir(parents=True)
+    assert resolve_root(sub, {}, on_foreign_pin=WARN) == repo
+
+
 # -- the worktree hop -------------------------------------------------------
 
 
@@ -70,7 +100,7 @@ def _linked_worktree(tmp_path: Path, *, onboarded_main: bool) -> tuple[Path, Pat
     wt.mkdir()
     (wt / ".git").write_text(f"gitdir: {wt_git}\n")
     if onboarded_main:
-        (main / ".agent").mkdir()
+        (main / ".agent" / "ai-hats").mkdir(parents=True)
     return main.resolve(), wt
 
 
@@ -103,7 +133,7 @@ def test_pin_is_checked_after_the_hop(tmp_path: Path) -> None:
 
 
 def _project(tmp_path: Path) -> Path:
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     return tmp_path
 
 
