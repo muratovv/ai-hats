@@ -3,6 +3,12 @@
 All notable changes to this package are documented here. Semantic versioning on
 the `rack` CLI surface and the backlog-kernel format.
 
+## 0.4.1
+
+- Require `.agent/ai-hats` or `ai-hats.yaml` (never bare `.agent/`) in
+  `_is_onboarded()`, and stop project-root walk-up at a `.git/` directory
+  boundary.
+
 ## 0.2.0
 
 - **The rack owns its own point names** (HATS-1541, ADR-0019 D11). New public
