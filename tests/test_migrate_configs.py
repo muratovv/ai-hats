@@ -13,13 +13,13 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.processing import Root, compose
 
-REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "scripts" / "migrate_experimental.py"
-
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=60
+        [sys.executable, "-m", "ai_hats.migrate", *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
 
 
@@ -374,7 +374,7 @@ def test_home_cutover_rewrites_the_project_config_to_schema_5(tmp_path: Path) ->
     stale.write_text(
         "schema_version: 5\nai_hats_dir: .agent/ai-hats\nprovider: grok\ndefault_role: assistant\n"
     )
-    with pytest.raises(ProjectConfigError, match="migrate_experimental.py"):
+    with pytest.raises(ProjectConfigError, match="ai-hats migrate"):
         ProjectConfig.from_yaml(stale)
 
 

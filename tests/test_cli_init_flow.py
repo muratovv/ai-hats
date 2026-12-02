@@ -260,14 +260,13 @@ def _capture_launch(monkeypatch):
 
     calls: list[dict] = []
 
-    def _record(provider=None, role=None, extra_args=None, tags=None, experimental=False):
+    def _record(provider=None, role=None, extra_args=None, tags=None):
         calls.append(
             {
                 "provider": provider,
                 "role": role,
                 "extra_args": list(extra_args or []),
                 "tags": tags,
-                "experimental": experimental,
             }
         )
 
@@ -313,7 +312,6 @@ def test_passthrough_no_args_still_launches_session(cli_project, monkeypatch):
 
     assert len(calls) == 1
     assert calls[0]["extra_args"] == []
-    assert calls[0]["experimental"] is True
 
 
 def test_explicit_role_launches_the_flat_plan(cli_project, monkeypatch):

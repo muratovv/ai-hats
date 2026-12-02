@@ -17,7 +17,6 @@ from ..provenance import ComponentLayer
 from .errors import ProcessingError
 from .parse import Entity, Hook, PromptEntity, parse_md, parse_skill, parse_yaml, place_payload
 
-EXPERIMENTAL_DIRNAME = "experimental"
 _SKIPPED = frozenset({"__pycache__"})
 # Typeless until the move. A stray file outside these dirs still warns.
 _SILENT_PAYLOAD_DIRS = frozenset({"pipelines", "initial_injections"})
@@ -78,39 +77,27 @@ def _layer_dirs(path: Path) -> list[Path] | None:
     return [path / name for name in LIBRARY_LAYERS if (path / name).is_dir()]
 
 
-def _with_shadow(layer: Path, experimental: Path) -> Path:
-    shadow = experimental / layer.name
-    return shadow if shadow.is_dir() else layer
-
-
 def candidate_roots(
     library_paths: Sequence[Path],
     *,
     builtin_root: Path | None,
     owner_of: Callable[[Path], ComponentLayer] | None = None,
 ) -> list[Root]:
-    """The chain in flat form (ADR-0034 D6). An ``experimental/`` copy wins
-    while it exists; a shipped layer or any other root with no copy is read
-    as itself. A directory that holds the layers is those layers, not one
-    root above them — the same file would otherwise have two names. A path
-    that is not a directory is not a root. A shipped layer is ``built-in``;
-    ``owner_of`` classifies the rest."""
+    """The chain in flat form (ADR-0034 D6). A directory that holds the layers
+    is those layers, not one root above them — the same file would otherwise
+    have two names. A path that is not a directory is not a root. A shipped
+    layer is ``built-in``; ``owner_of`` classifies the rest."""
     roots: list[Root] = []
     for path in library_paths:
         builtin = (
             builtin_root is not None and path.parent == builtin_root and path.name in LIBRARY_LAYERS
         )
         if builtin:
-            chosen = [_with_shadow(path, builtin_root / EXPERIMENTAL_DIRNAME)]
+            chosen = [path]
             owner = ComponentLayer.BUILT_IN
         else:
             layers = _layer_dirs(path)
-            if layers is not None:
-                experimental = path / EXPERIMENTAL_DIRNAME
-                chosen = [_with_shadow(layer, experimental) for layer in layers]
-            else:
-                shadow = path / EXPERIMENTAL_DIRNAME
-                chosen = [shadow if shadow.is_dir() else path]
+            chosen = layers if layers is not None else [path]
             owner = owner_of(path) if owner_of is not None else ComponentLayer.BUILT_IN
         for candidate in chosen:
             if candidate.is_dir():

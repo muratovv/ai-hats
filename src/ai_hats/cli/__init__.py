@@ -180,8 +180,8 @@ def _removed_re(ctx: click.Context, _param: click.Parameter, value: bool) -> boo
 @session_options
 @click.option(
     "-re",
-    "experimental",
     is_flag=True,
+    expose_value=False,
     callback=_removed_re,
     help="Removed. Pass the expression with -r.",
 )
@@ -223,7 +223,6 @@ def main(
     ctx,
     provider: str | None,
     role: str | None,
-    experimental: bool,
     model: str | None,
     tags_raw: tuple[str, ...],
     dry_run: bool,
@@ -246,8 +245,6 @@ def main(
     if ctx.invoked_subcommand is None:
         from ..tags import TagValidationError, parse_tags
 
-        experimental = True
-
         if "+" in ctx.args:
             raise click.UsageError(
                 "bare '+' in provider arguments — an expression with spaces must be quoted:\n"
@@ -267,7 +264,6 @@ def main(
                 as_json=dry_run_json,
                 full=dry_run_full,
                 materialize=materialize,
-                experimental=experimental,
             )
             return
 
@@ -280,7 +276,6 @@ def main(
             role=role,
             extra_args=ctx.args,
             tags=tags or None,
-            experimental=experimental,
         )
 
 
@@ -292,7 +287,6 @@ def _dry_run_plan(
     as_json: bool,
     full: bool,
     materialize: bool = False,
-    experimental: bool = False,
 ) -> None:
     """Print the record of the plan a launch would apply — the plan's own
     projection (ADR-0036 D5); spawn nothing, write nothing unless materialize is set."""
@@ -311,7 +305,6 @@ def _dry_run_plan(
         run_mode=RunMode.HITL,
         extra_args=list(extra_args or []),
         materialize=materialize,
-        experimental=experimental,
     )
     if as_json:
         click.echo(_json.dumps(shown.record, indent=2))
@@ -324,7 +317,6 @@ def _launch_session(
     role: str | None = None,
     extra_args: list[str] | None = None,
     tags: dict[str, str] | None = None,
-    experimental: bool = False,
 ):
     """Launch a wrapped provider CLI session via the ``human`` pipeline."""
     from ai_hats_observe import SidecarTracer
@@ -359,7 +351,6 @@ def _launch_session(
                     role_override=role,
                     provider_name=provider,
                     interactive=True,
-                    experimental=experimental,
                 ),
             ),
             # The CLI (integrator) injects the observe writer
@@ -390,6 +381,7 @@ from . import (  # noqa: E402
     headless as headless_mod,
     list_cmd,
     maintenance,
+    migrate as migrate_mod,
     reflect as reflect_mod,
     session,
     wait as wait_mod,
@@ -455,6 +447,9 @@ main.add_command(session.session)
 
 # Wait — block-in-session until an event happens
 main.add_command(wait_mod.wait_cmd)
+
+# Migrate — flat library and schema-5 config migration
+main.add_command(migrate_mod.migrate_cmd)
 
 # The legacy `ai-hats task` groups (task/hyp/proposal/attach) are
 # unmounted — rack is the only backlog surface; the tracker package is being removed entirely.

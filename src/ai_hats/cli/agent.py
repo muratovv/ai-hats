@@ -82,7 +82,6 @@ def run_subagent(
     from ._batch_launch import run_batch
     from ._entry import resolve_project
 
-    experimental = True  # -re is refused at the root; agent always reads the flat library
     if dry_run or materialize:
         import json as _json
 
@@ -100,7 +99,6 @@ def run_subagent(
             brief=assemble_brief(layout, task=task or "", ticket_id=ticket or ""),
             model=model or None,
             materialize=materialize,
-            experimental=experimental,
         )
         click.echo(
             _json.dumps(shown.record, indent=2)
@@ -120,7 +118,6 @@ def run_subagent(
         role=role,
         task=task,
         provider=provider,
-        experimental=experimental,
         model=model or "",
         isolation=isolation,
         ticket=ticket or "",

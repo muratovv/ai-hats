@@ -394,16 +394,12 @@ def preview(
     model: str | None = None,
     policy: SessionPolicy | None = None,
     materialize: bool = False,
-    experimental: bool = False,
 ) -> Preview:
     """Plan for a stub root and launch with placeholder flags; write nothing
-    unless ``materialize``, which applies the plan to the fixed dry-run root.
-    ``experimental`` selects candidate processing rather than the reference composer."""
+    unless ``materialize``, which applies the plan to the fixed dry-run root."""
     from .composition_seam import build_preview_payload
 
-    payload = build_preview_payload(
-        layout.root, role=role, provider=provider, experimental=experimental
-    )
+    payload = build_preview_payload(layout.root, role=role, provider=provider)
     surface = payload.provider
     if payload.plan is None:
         raise RuntimeError("the seam adapted no composition")

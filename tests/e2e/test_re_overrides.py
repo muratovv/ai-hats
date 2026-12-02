@@ -34,7 +34,7 @@ def _write(root: Path, rel: str, text: str) -> None:
 
 
 def test_a_project_override_is_visible_in_both_projections(tmp_project):
-    lib = tmp_project.path / "libraries" / "experimental"
+    lib = tmp_project.path / "libraries"
     _write(
         lib,
         "note.md",

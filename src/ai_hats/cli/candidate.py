@@ -37,7 +37,6 @@ def dry_run(ctx: click.Context, expr: str, as_json: bool, full: bool) -> None:
         role=expr,
         provider=ctx.find_root().params.get("provider"),
         run_mode=RunMode.HITL,
-        experimental=True,
     )
     if as_json:
         click.echo(_json.dumps(shown.record, indent=2))
@@ -68,7 +67,6 @@ def show_prompt(ctx: click.Context, expr: str) -> None:
             resolve_project().layout.root,
             role=expr,
             provider=ctx.find_root().params.get("provider"),
-            experimental=True,
         )
         emit_to_stderr(payload.diagnostics)
         pipeline.run(composition=payload)

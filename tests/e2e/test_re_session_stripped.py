@@ -48,7 +48,7 @@ def test_the_session_projections_agree(tmp_project) -> None:
     shown = tmp_project.run("show-prompt", EXPR).expect_ok().stdout
     assert shown.rstrip("\n") in _prompt_body(full)
 
-    plan = build_preview_payload(tmp_project.path, role=EXPR, experimental=True).plan
+    plan = build_preview_payload(tmp_project.path, role=EXPR).plan
     total = f"{analyze_plan(plan, exact=False).total_tokens:,}"
     priced = tmp_project.run("list", "tokens", EXPR, "--approx").expect_ok()
     assert total in priced.stdout

@@ -2546,11 +2546,11 @@ as a claim to check, not as evidence.
 - **cmds**
 
   ```console
-  python scripts/migrate_experimental.py --root <copy> --cutover
-  python scripts/migrate_experimental.py --root <standalone> --cutover
-  python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
-  ai-hats -r maintainer --dry-run-json
-  python scripts/migrate_experimental.py --root <synthetic> --only oddball
+  ai-hats migrate --root <copy> --cutover
+  ai-hats migrate --root <standalone> --cutover
+  ai-hats migrate --home ~/.ai-hats --out ~/.ai-hats/library
+  ai-hats -r dev-python --dry-run-json
+  ai-hats migrate --root <synthetic> --only oddball
   ```
 
 - **expect** — an already-flat library is left byte-identical and grows no experimental/; the second run changes nothing; migrated standalone library.paths and ~/.ai-hats/library roots compose cleanly through the real CLI; a config.yaml key outside the ADR-0034 D6 table refuses naming the file

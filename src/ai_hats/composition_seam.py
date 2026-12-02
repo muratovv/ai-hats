@@ -260,14 +260,11 @@ def _refuse_unmigrated(project_dir: Path, roots) -> None:
         if old_file is None:
             continue
         if root.path.name in LIBRARY_LAYERS:
-            cmd = f"python scripts/migrate_experimental.py --root {root.path.parent} --cutover"
+            cmd = f"ai-hats migrate --root {root.path.parent} --cutover"
         elif root.path.name == ".ai-hats":
-            cmd = (
-                f"python scripts/migrate_experimental.py --home {root.path} "
-                f"--out {root.path / 'library'}"
-            )
+            cmd = f"ai-hats migrate --home {root.path} --out {root.path / 'library'}"
         else:
-            cmd = f"python scripts/migrate_experimental.py --root {root.path} --cutover"
+            cmd = f"ai-hats migrate --root {root.path} --cutover"
         raise ProcessingError(f"{old_file}: old library catalog — run {cmd}")
 
 
@@ -312,8 +309,7 @@ def _candidate_plan(
     _refuse_unmigrated(project_dir, roots)
     if not roots:
         raise ProcessingError(
-            f"{project_dir}: no library root to read — "
-            "python scripts/migrate_experimental.py --root <library> --cutover"
+            f"{project_dir}: no library root to read — ai-hats migrate --root <library> --cutover"
         )
     plan = compose(
         expression or None,
@@ -398,12 +394,11 @@ def build_composition_payload(
     provider_name: str | None = None,
     interactive: bool = False,
     strict: bool = True,
-    experimental: bool = False,
 ) -> CompositionPayload:
     """Launch payload from the flat library. An unmigrated catalog is a refusal."""
     from .processing.errors import ProcessingError
 
-    del experimental, interactive  # flat launch does not persist the role
+    del interactive  # flat launch does not persist the role
     try:
         return _candidate_launch(project_dir, role_override, provider_name)
     except ProcessingError as exc:
@@ -415,13 +410,11 @@ def build_preview_payload(
     *,
     role: str | None = None,
     provider: str | None = None,
-    experimental: bool = False,
     cwd: Path | None = None,
 ) -> CompositionPayload:
     """Read-only payload for preview surfaces (``show-prompt``, ``dry-run``, ``list tokens``)."""
     from .processing.errors import ProcessingError
 
-    del experimental
     try:
         return _candidate_preview(project_dir, role, provider, cwd=cwd)
     except ProcessingError as exc:

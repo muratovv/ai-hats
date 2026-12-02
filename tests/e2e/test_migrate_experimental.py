@@ -6,11 +6,11 @@ flow:   a maintainer runs cutover on a copy of the shipped library, migrates a
         standalone library.paths root and user home (~/.ai-hats) and launches
         through the real CLI, and feeds the script a root it must refuse
 cmds:
-    python scripts/migrate_experimental.py --root <copy> --cutover
-    python scripts/migrate_experimental.py --root <standalone> --cutover
-    python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
-    ai-hats -r maintainer --dry-run-json
-    python scripts/migrate_experimental.py --root <synthetic> --only oddball
+    ai-hats migrate --root <copy> --cutover
+    ai-hats migrate --root <standalone> --cutover
+    ai-hats migrate --home ~/.ai-hats --out ~/.ai-hats/library
+    ai-hats -r dev-python --dry-run-json
+    ai-hats migrate --root <synthetic> --only oddball
 expect: an already-flat library is left byte-identical and grows no experimental/;
         the second run changes nothing; migrated standalone library.paths and
         ~/.ai-hats/library roots compose cleanly through the real CLI; a
@@ -37,7 +37,10 @@ IGNORE = shutil.ignore_patterns("__pycache__", ".ruff_cache", "*.pyc")
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=120
+        [sys.executable, "-m", "ai_hats", "migrate", *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
 
 
@@ -208,3 +211,13 @@ def test_migrated_user_home_and_standalone_library_path_launch_with_real_cli(
     assert "ext-trait::prompt" in ext_members
     assert "rules::ext-rule" in ext_members
     assert ext_record["notes"] == []
+
+
+def test_module_and_script_shims_run_cutover(library_copy: Path) -> None:
+    """Both ``python -m ai_hats.migrate`` and the repo script shim delegate to the same migrator."""
+    for cmd in (
+        [sys.executable, "-m", "ai_hats.migrate", "--root", str(library_copy), "--cutover"],
+        [sys.executable, str(SCRIPT), "--root", str(library_copy), "--cutover"],
+    ):
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        assert proc.returncode == 0, proc.stderr

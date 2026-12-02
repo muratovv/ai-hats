@@ -245,7 +245,7 @@ def test_preview_runs_build_hooks_only_when_materializing(tmp_path: Path) -> Non
     proj = tmp_path / "proj"
     proj.mkdir()
     ProjectConfig(provider="grok", library_paths=[]).save(proj / PROJECT_CONFIG)
-    exp = proj / "libraries" / "experimental"
+    exp = proj / "libraries"
     skill_dir = exp / "skills" / "probe"
     script = skill_dir / "hooks" / "mark.sh"
     script.parent.mkdir(parents=True)
@@ -273,7 +273,6 @@ def test_preview_runs_build_hooks_only_when_materializing(tmp_path: Path) -> Non
         provider="grok",
         run_mode=RunMode.HITL,
         materialize=False,
-        experimental=True,
     )
     assert not marker_file.exists()
     assert not layout.cache.session(DRY_RUN_SESSION_ID).exists()
@@ -284,7 +283,6 @@ def test_preview_runs_build_hooks_only_when_materializing(tmp_path: Path) -> Non
         provider="grok",
         run_mode=RunMode.HITL,
         materialize=True,
-        experimental=True,
     )
     assert marker_file.read_text().strip() == "ran"
     assert (

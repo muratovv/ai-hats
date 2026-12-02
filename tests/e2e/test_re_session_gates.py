@@ -71,7 +71,6 @@ def _env(project: Path, checkout_bin: Path, library: Path) -> dict[str, str]:
             role_override="maintainer",
             provider_name="claude",
             interactive=True,
-            experimental=True,
         )
     finally:
         if previous_root is None:

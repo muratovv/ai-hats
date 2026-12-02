@@ -23,16 +23,16 @@ from tests._flat_library import write_root
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A project whose local ``libraries/experimental/`` is the sample root."""
+    """A project whose local ``libraries/`` is the sample flat root."""
     proj = tmp_path / "proj"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    write_root(proj / "libraries" / "experimental")
+    write_root(proj / "libraries")
     return proj
 
 
 def test_the_candidate_payload_carries_the_plan_and_no_composer_value(project: Path):
-    payload = build_preview_payload(project, role="alpha + bare", experimental=True)
+    payload = build_preview_payload(project, role="alpha + bare")
     assert payload.result is None
     assert payload.plan is not None
     assert payload.plan.identity == "alpha + bare"
@@ -58,7 +58,6 @@ def test_the_launch_payload_is_the_candidate_plan_and_leaves_the_config(project:
         role_override="  alpha   +   bare ",
         provider_name="claude",
         interactive=True,
-        experimental=True,
     )
 
     assert payload.result is None
@@ -90,7 +89,7 @@ def test_an_empty_candidate_says_so_and_one_hook_does_not():
 
 def test_a_git_hook_in_the_plan_arms_the_gate_and_the_tripwire_stays(project: Path):
     """One external git row becomes one gate. Asking for a CompositionResult still refuses."""
-    root = project / "libraries" / "experimental"
+    root = project / "libraries"
     script = root / "skills" / "tool" / "scripts" / "run.sh"
     script.chmod(0o755)
     (root / "gate.yaml").write_text(
@@ -110,7 +109,7 @@ def test_a_git_hook_in_the_plan_arms_the_gate_and_the_tripwire_stays(project: Pa
 
 def test_a_git_hook_inside_a_linked_worktree_is_refused(project: Path):
     """The candidate plan's git rows answer to the same root rule as workflow checks."""
-    root = project / "libraries" / "experimental"
+    root = project / "libraries"
     script = root / "skills" / "tool" / "scripts" / "run.sh"
     script.chmod(0o755)
     (root / "gate.yaml").write_text(
@@ -148,7 +147,7 @@ def test_armed_gates_resolve_to_main_when_cwd_is_a_linked_worktree(tmp_path, mon
 
     assert resolution.refusals == ()
     assert [gate.path for gate in resolution.gates] == [main_script]
-    preview = build_preview_payload(main, role="gated", experimental=True, cwd=wt)
+    preview = build_preview_payload(main, role="gated", cwd=wt)
     assert preview.plan is not None
     assert [hook.run.path.resolve() for hook in preview.plan.hooks.external if hook.run] == [
         wt_script
@@ -160,7 +159,7 @@ def _monorepo_gate(repo: Path) -> Path:
     for layer in ("core", "usage"):
         (lib / layer).mkdir(parents=True)
     (lib / "core" / "pipelines").mkdir()
-    root = lib / "experimental" / "core"
+    root = lib / "core"
     script = root / "skills" / "tool" / "scripts" / "run.sh"
     script.parent.mkdir(parents=True)
     script.write_text("#!/usr/bin/env bash\nexit 0\n")
@@ -179,7 +178,7 @@ def test_a_candidate_gate_does_not_need_a_configured_provider(project: Path):
     bare = project.parent / "no-provider"
     bare.mkdir()
     ProjectConfig(provider="", library_paths=[]).save(bare / PROJECT_CONFIG)
-    write_root(bare / "libraries" / "experimental")
+    write_root(bare / "libraries")
 
     assert armed_plan(bare, "alpha + bare") is None
 
@@ -197,7 +196,7 @@ def test_a_candidate_session_is_priced_from_its_plan(project: Path):
     from ai_hats.costs import analyze_plan
 
     payload = build_composition_payload(
-        project, role_override="alpha + bare", provider_name="claude", experimental=True
+        project, role_override="alpha + bare", provider_name="claude"
     )
     priced = payload.static_cost_analyzer("alpha + bare")
     assert priced["total_tokens"] == analyze_plan(payload.plan, exact=False).total_tokens
@@ -206,7 +205,7 @@ def test_a_candidate_session_is_priced_from_its_plan(project: Path):
 
 def test_the_candidate_needs_an_expression(project: Path):
     with pytest.raises(ProcessingError, match="needs an expression"):
-        build_preview_payload(project, role=None, experimental=True)
+        build_preview_payload(project, role=None)
 
 
 def test_machine_active_comes_from_the_project_layout(project: Path, monkeypatch):
@@ -217,7 +216,7 @@ def test_machine_active_comes_from_the_project_layout(project: Path, monkeypatch
     monkeypatch.delenv("AI_HATS_PROJECT_DIR", raising=False)
     monkeypatch.setenv("AI_HATS_DIR", str(base))
 
-    payload = build_preview_payload(project, role=None, experimental=True)
+    payload = build_preview_payload(project, role=None)
 
     assert payload.plan.identity == "bare"
 
@@ -229,7 +228,7 @@ def test_a_silent_candidate_uses_the_project_role(project: Path):
     cfg.active_role = "bare"
     cfg.save(project / PROJECT_CONFIG)
 
-    payload = build_preview_payload(project, role=None, experimental=True)
+    payload = build_preview_payload(project, role=None)
 
     assert payload.plan.identity == "bare"
 
@@ -249,13 +248,13 @@ def test_a_shipped_layer_without_experimental_still_composes(tmp_path: Path, mon
     )
     (builtin / "usage").mkdir()
     monkeypatch.setenv("AI_HATS_LIBRARY_ROOT", str(builtin))
-    payload = build_preview_payload(proj, role="alpha", experimental=True)
+    payload = build_preview_payload(proj, role="alpha")
     assert payload.plan is not None and payload.plan.identity == "alpha"
 
 
 def test_a_processing_refusal_surfaces_as_is(project: Path):
     with pytest.raises(ProcessingError, match="unknown name 'nope'"):
-        build_preview_payload(project, role="alpha + nope", experimental=True)
+        build_preview_payload(project, role="alpha + nope")
 
 
 def test_the_preview_projects_the_candidate_plan(project: Path):
@@ -266,7 +265,6 @@ def test_the_preview_projects_the_candidate_plan(project: Path):
         role="alpha + bare",
         provider="claude",
         run_mode=RunMode.HITL,
-        experimental=True,
     )
     assert shown.record["role"] == "alpha + bare"
     assert shown.record["composition"]["identity"] == "alpha + bare"
@@ -279,7 +277,7 @@ def test_the_preview_projects_the_candidate_plan(project: Path):
 def test_compose_role_reads_the_plan_when_there_is_no_composer_value(project: Path):
     from ai_hats.pipeline.steps.compose import ComposeRole
 
-    payload = build_composition_payload(project, role_override="alpha", experimental=True)
+    payload = build_composition_payload(project, role_override="alpha")
     out = ComposeRole().run(composition=payload)
     assert out["system_prompt"].startswith("ALPHA\n")
 
@@ -287,7 +285,7 @@ def test_compose_role_reads_the_plan_when_there_is_no_composer_value(project: Pa
 def test_the_prompt_step_prices_a_payload_without_a_composer_value(project: Path):
     from ai_hats.pipeline.steps.materialize import MaterializeSystemPrompt
 
-    payload = build_preview_payload(project, role="alpha", experimental=True)
+    payload = build_preview_payload(project, role="alpha")
     out = MaterializeSystemPrompt().run(composition=payload)
     assert out["system_prompt_text"].startswith("ALPHA\n")
     stats = out["composition_stats"]
@@ -309,7 +307,7 @@ def test_a_project_library_keeps_a_skill_a_user_root_also_defines(tmp_path: Path
     monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
     user_lib = tmp_path / "user-lib"
     write_root(
-        user_lib / "experimental",
+        user_lib,
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("USER SKILL"),
@@ -321,14 +319,14 @@ def test_a_project_library_keeps_a_skill_a_user_root_also_defines(tmp_path: Path
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
     write_root(
-        proj / "libraries" / "experimental",
+        proj / "libraries",
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("PROJECT SKILL"),
         },
     )
 
-    payload = build_preview_payload(proj, role="role", experimental=True)
+    payload = build_preview_payload(proj, role="role")
     document = payload.plan.skills[0].document
     assert "PROJECT SKILL" in document
     assert "USER SKILL" not in document
@@ -338,7 +336,7 @@ def test_project_library_paths_do_not_replace_the_project_library(tmp_path: Path
     """A root named in project ``library.paths`` ranks below ``<project>/libraries``."""
     configured = tmp_path / "configured"
     write_root(
-        configured / "experimental",
+        configured,
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("CONFIGURED SKILL"),
@@ -353,14 +351,14 @@ def test_project_library_paths_do_not_replace_the_project_library(tmp_path: Path
         f"  paths:\n    - {configured}\n"
     )
     write_root(
-        proj / "libraries" / "experimental",
+        proj / "libraries",
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("PROJECT SKILL"),
         },
     )
 
-    payload = build_preview_payload(proj, role="role", experimental=True)
+    payload = build_preview_payload(proj, role="role")
     document = payload.plan.skills[0].document
     assert "PROJECT SKILL" in document
     assert "CONFIGURED SKILL" not in document
@@ -378,19 +376,17 @@ def test_a_repointed_library_is_not_added_again_as_its_main_checkout(tmp_path: P
     _git(lib, "config", "user.email", "t@t.co")
     _git(lib, "config", "user.name", "t")
     write_root(
-        lib / "experimental",
+        lib,
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("MAIN SKILL"),
         },
     )
-    _git(lib, "add", "experimental")
+    _git(lib, "add", ".")
     _git(lib, "commit", "-m", "init", "--no-verify")
     wt = tmp_path / "custom-wt"
     _git(lib, "worktree", "add", str(wt))
-    (wt / "experimental" / "skills" / "order-marker" / "SKILL.md").write_text(
-        _marker_skill("WORKTREE SKILL")
-    )
+    (wt / "skills" / "order-marker" / "SKILL.md").write_text(_marker_skill("WORKTREE SKILL"))
     proj = tmp_path / "proj"
     proj.mkdir()
     (proj / "ai-hats.yaml").write_text(
@@ -401,7 +397,7 @@ def test_a_repointed_library_is_not_added_again_as_its_main_checkout(tmp_path: P
         "  paths:\n"
         f"    - {lib}\n"
     )
-    payload = build_preview_payload(proj, role="role", experimental=True, cwd=wt)
+    payload = build_preview_payload(proj, role="role", cwd=wt)
     document = payload.plan.skills[0].document
     assert "WORKTREE SKILL" in document
     assert "MAIN SKILL" not in document
@@ -415,19 +411,17 @@ def test_a_user_library_path_searches_the_worktree_it_was_repointed_to(tmp_path:
     _git(lib, "config", "user.email", "t@t.co")
     _git(lib, "config", "user.name", "t")
     write_root(
-        lib / "experimental",
+        lib,
         {
             "role.yaml": "schema_version: 1\ntype: composite\nexpr: order-marker\n",
             "skills/order-marker/SKILL.md": _marker_skill("MAIN SKILL"),
         },
     )
-    _git(lib, "add", "experimental")
+    _git(lib, "add", ".")
     _git(lib, "commit", "-m", "init", "--no-verify")
     wt = tmp_path / "custom-wt"
     _git(lib, "worktree", "add", str(wt))
-    (wt / "experimental" / "skills" / "order-marker" / "SKILL.md").write_text(
-        _marker_skill("WORKTREE SKILL")
-    )
+    (wt / "skills" / "order-marker" / "SKILL.md").write_text(_marker_skill("WORKTREE SKILL"))
     home = tmp_path / "home"
     monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
     (home / ".ai-hats").mkdir(parents=True)
@@ -435,29 +429,28 @@ def test_a_user_library_path_searches_the_worktree_it_was_repointed_to(tmp_path:
     proj = tmp_path / "proj"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    payload = build_preview_payload(proj, role="role", experimental=True, cwd=wt)
+    payload = build_preview_payload(proj, role="role", cwd=wt)
     document = payload.plan.skills[0].document
     assert "WORKTREE SKILL" in document
     assert "MAIN SKILL" not in document
 
 
-def test_a_named_checkout_reads_its_own_shipped_experimental(tmp_path: Path, monkeypatch):
+def test_a_named_checkout_reads_its_own_shipped_library(tmp_path: Path, monkeypatch):
     """Builtin layers follow the named checkout, not the process cwd."""
     monkeypatch.delenv("AI_HATS_LIBRARY_ROOT", raising=False)
     checkout = tmp_path / "checkout"
     lib = checkout / "packages" / "ai-hats-library" / "src" / "ai_hats_library"
     (lib / "core" / "pipelines").mkdir(parents=True)
     (lib / "usage").mkdir()
-    experimental = lib / "experimental" / "core"
-    experimental.mkdir(parents=True)
-    (experimental / "role.yaml").write_text("schema_version: 1\ntype: composite\nexpr: marker\n")
-    (experimental / "marker.md").write_text(
+    core = lib / "core"
+    (core / "role.yaml").write_text("schema_version: 1\ntype: composite\nexpr: marker\n")
+    (core / "marker.md").write_text(
         "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nWORKTREE MARKER\n"
     )
     proj = tmp_path / "proj"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    payload = build_preview_payload(proj, role="role", experimental=True, cwd=checkout)
+    payload = build_preview_payload(proj, role="role", cwd=checkout)
     assert payload.plan is not None
     assert "WORKTREE MARKER" in payload.plan.prompt.text
 
@@ -479,11 +472,11 @@ def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
     monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
     monkeypatch.setenv("HOME", str(home))
 
-    script = Path(__file__).resolve().parent.parent / "scripts" / "migrate_experimental.py"
     subprocess.run(
         [
             sys.executable,
-            str(script),
+            "-m",
+            "ai_hats.migrate",
             "--home",
             str(user_root),
             "--out",
@@ -510,7 +503,15 @@ def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
     dropin.chmod(0o755)
 
     subprocess.run(
-        [sys.executable, str(script), "--home", str(proj), "--out", str(proj / "libraries")],
+        [
+            sys.executable,
+            "-m",
+            "ai_hats.migrate",
+            "--home",
+            str(proj),
+            "--out",
+            str(proj / "libraries"),
+        ],
         check=True,
         capture_output=True,
         text=True,

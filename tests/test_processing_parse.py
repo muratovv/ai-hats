@@ -194,32 +194,29 @@ def test_a_library_root_is_its_layers(tmp_path: Path):
     builtin = tmp_path / "lib"
     for layer in ("core", "usage"):
         (builtin / layer).mkdir(parents=True)
-    (builtin / "experimental" / "core").mkdir(parents=True)
     roots = candidate_roots([builtin, builtin / "core"], builtin_root=builtin)
     assert [root.path for root in roots] == [
-        builtin / "experimental" / "core",
+        builtin / "core",
         builtin / "usage",
-        builtin / "experimental" / "core",
+        builtin / "core",
     ]
 
 
-def test_candidate_roots_map_the_chain_onto_experimental(tmp_path: Path):
+def test_candidate_roots_read_flat_directories_directly(tmp_path: Path):
     builtin = tmp_path / "lib"
     for layer in ("core", "usage"):
         (builtin / layer).mkdir(parents=True)
-    (builtin / "experimental" / "core").mkdir(parents=True)
-    (builtin / "experimental" / "usage").mkdir(parents=True)
     user = tmp_path / "user"
-    (user / "experimental").mkdir(parents=True)
+    user.mkdir(parents=True)
     project = tmp_path / "proj" / "libraries"
-    project.mkdir(parents=True)  # already flat: the directory itself is the root
+    project.mkdir(parents=True)
 
     chain = [builtin / "core", builtin / "usage", user, project]
     roots = candidate_roots(chain, builtin_root=builtin)
     assert [r.path for r in roots] == [
-        builtin / "experimental" / "core",
-        builtin / "experimental" / "usage",
-        user / "experimental",
+        builtin / "core",
+        builtin / "usage",
+        user,
         project,
     ]
 

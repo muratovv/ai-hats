@@ -265,8 +265,9 @@ def test_user_global_library_paths_prefers_library_subdir(tmp_path, monkeypatch)
     assert user_global_library_paths() == [flat_lib]
 
 
-def test_user_global_library_paths_loaded(tmp_path, monkeypatch):
-    """HATS-1508: ~/.ai-hats/library_paths.yaml specifies extra user-global library paths."""
+def test_user_global_library_paths_loaded(tmp_path, monkeypatch, caplog):
+    """HATS-1508 / HATS-2208: legacy ~/.ai-hats/library_paths.yaml still loads with deprecation warning."""
+    import logging
     from ai_hats.library_paths import build_library_paths
 
     user_home_dir = tmp_path / "user_home"
@@ -280,12 +281,16 @@ def test_user_global_library_paths_loaded(tmp_path, monkeypatch):
 
     monkeypatch.setenv("AI_HATS_USER_HOME", str(user_home_dir))
 
-    paths = build_library_paths(tmp_path / "project")
+    with caplog.at_level(logging.WARNING):
+        paths = build_library_paths(tmp_path / "project")
     assert ext_lib in paths
+    assert "deprecated" in caplog.text
+    assert "ai-hats migrate" in caplog.text
 
 
-def test_user_global_library_paths_loads_schema5_config_yaml(tmp_path, monkeypatch):
-    """Schema-5 ~/.ai-hats/config.yaml (library.paths) must reach user_global_library_paths and build_library_paths."""
+def test_user_global_library_paths_loads_schema5_config_yaml(tmp_path, monkeypatch, caplog):
+    """Schema-5 ~/.ai-hats/config.yaml (library.paths) loads cleanly with no deprecation warning."""
+    import logging
     from ai_hats.library_paths import build_library_paths, user_global_library_paths
 
     user_home_dir = tmp_path / "user_home"
@@ -299,8 +304,10 @@ def test_user_global_library_paths_loads_schema5_config_yaml(tmp_path, monkeypat
 
     monkeypatch.setenv("AI_HATS_USER_HOME", str(user_home_dir))
 
-    assert user_global_library_paths() == [flat_lib, ext_lib]
-    assert ext_lib in build_library_paths(tmp_path / "project")
+    with caplog.at_level(logging.WARNING):
+        assert user_global_library_paths() == [flat_lib, ext_lib]
+        assert ext_lib in build_library_paths(tmp_path / "project")
+    assert "deprecated" not in caplog.text
 
 
 def test_user_global_library_paths_nonexistent_directory_warns(tmp_path, monkeypatch, caplog):

@@ -31,7 +31,6 @@ RESERVED: Mapping[str, str] = {
     "bump": "It was removed — `ai-hats self update` runs the bump internally.",
     "rollback": "It was removed — recover with `git checkout`.",
     "sync-hooks": "It was removed — hook drift heals at session start.",
-    "migrate": "It was removed — migration runs inline in `ai-hats self update`.",
     "migrate-v07": "It was removed — migration runs inline in `ai-hats self update`.",
 }
 
