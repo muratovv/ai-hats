@@ -394,12 +394,11 @@ def build_composition_payload(
     provider_name: str | None = None,
     interactive: bool = False,
     strict: bool = True,
-    experimental: bool = False,
 ) -> CompositionPayload:
     """Launch payload from the flat library. An unmigrated catalog is a refusal."""
     from .processing.errors import ProcessingError
 
-    del experimental, interactive  # flat launch does not persist the role
+    del interactive  # flat launch does not persist the role
     try:
         return _candidate_launch(project_dir, role_override, provider_name)
     except ProcessingError as exc:
@@ -411,13 +410,11 @@ def build_preview_payload(
     *,
     role: str | None = None,
     provider: str | None = None,
-    experimental: bool = False,
     cwd: Path | None = None,
 ) -> CompositionPayload:
     """Read-only payload for preview surfaces (``show-prompt``, ``dry-run``, ``list tokens``)."""
     from .processing.errors import ProcessingError
 
-    del experimental
     try:
         return _candidate_preview(project_dir, role, provider, cwd=cwd)
     except ProcessingError as exc:

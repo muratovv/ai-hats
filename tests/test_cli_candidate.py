@@ -21,7 +21,7 @@ def project(tmp_path: Path, monkeypatch) -> Path:
     proj = tmp_path / "proj"
     proj.mkdir()
     ProjectConfig(provider="claude", library_paths=[]).save(proj / PROJECT_CONFIG)
-    write_root(proj / "libraries" / "experimental")
+    write_root(proj / "libraries")
     monkeypatch.chdir(proj)
     monkeypatch.setenv("AI_HATS_NO_UPDATE_CHECK", "1")
     return proj
@@ -266,7 +266,7 @@ def test_list_tokens_prices_the_candidate_plan(project: Path):
     from ai_hats.composition_seam import build_preview_payload
     from ai_hats.costs import analyze_plan
 
-    plan = build_preview_payload(project, role="alpha", experimental=True).plan
+    plan = build_preview_payload(project, role="alpha").plan
     total = f"{analyze_plan(plan, exact=False).total_tokens:,}"
     result = CliRunner().invoke(main, ["list", "tokens", "alpha", "--approx"])
     assert result.exit_code == 0, result.output

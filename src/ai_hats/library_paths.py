@@ -72,6 +72,13 @@ def _user_global_library_paths() -> list[Path]:
     for config_file, nested in sources:
         if not config_file.is_file():
             continue
+        if not nested:
+            logging.getLogger(__name__).warning(
+                "legacy %s is deprecated — migrate to %s via "
+                "'ai-hats migrate --home ~/.ai-hats --out ~/.ai-hats/library'",
+                config_file,
+                global_dir / USER_CONFIG,
+            )
         try:
             data = yaml.safe_load(config_file.read_text(encoding="utf-8"))
         except Exception as exc:  # noqa: BLE001
@@ -188,7 +195,7 @@ def build_library_paths(
     Order, lowest priority first — resolution is LAST-wins throughout
     (:func:`find_component_dir`), so a later root overrides an earlier one:
     1. Built-in skill source packages (e.g. ``ai-hats-library``)
-    2. User global library (``~/.ai-hats`` + ``library_paths.yaml``)
+    2. User global library (``~/.ai-hats/library`` + ``config.yaml`` / deprecated ``library_paths.yaml``)
     3. Project configured library paths (from ``ai-hats.yaml``)
     4. Project local libraries (``./libraries`` or explicit)
     5. Extra runtime overrides

@@ -23,7 +23,7 @@ _LOCAL_KEYS = frozenset({"active", "venv"})
 class Slots:
     default: str | None
     active: str | None
-    #: Library roots from ``~/.ai-hats/config.yaml``, not yet ``experimental/``.
+    #: Library roots from ``~/.ai-hats/config.yaml``.
     user_paths: tuple[Path, ...]
     #: Library roots from the project's ``library.paths``, same shape.
     project_paths: tuple[Path, ...]

@@ -177,7 +177,7 @@ def test_a_worktree_library_is_project_for_the_chain(tmp_path: Path, monkeypatch
     wt = tmp_path / "linked"
     _git(proj, "worktree", "add", str(wt))
     write_root(
-        wt / "libraries" / "experimental",
+        wt / "libraries",
         {
             "holder.yaml": "schema_version: 1\ntype: composite\nexpr: proj-secret\n",
             "proj-secret.md": "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nSECRET\n",
@@ -186,12 +186,12 @@ def test_a_worktree_library_is_project_for_the_chain(tmp_path: Path, monkeypatch
     home = tmp_path / "home"
     monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
     write_root(
-        home / ".ai-hats" / "experimental",
+        home / ".ai-hats" / "library",
         {"user-mine.yaml": "schema_version: 1\ntype: composite\nexpr: proj-secret\n"},
     )
     with pytest.raises(ProcessingError, match="owned by project"):
-        build_preview_payload(proj, role="user-mine", experimental=True, cwd=wt)
-    held = build_preview_payload(proj, role="holder", experimental=True, cwd=wt)
+        build_preview_payload(proj, role="user-mine", cwd=wt)
+    held = build_preview_payload(proj, role="holder", cwd=wt)
     assert "SECRET" in held.plan.prompt.text
 
 
@@ -204,7 +204,7 @@ def test_a_worktree_library_may_name_its_project_library_path(tmp_path: Path):
     _git(proj, "config", "user.name", "t")
     external = tmp_path / "external"
     write_root(
-        external / "experimental",
+        external,
         {"ext-secret.md": "---\nschema_version: 1\ntype: prompt\nblock: body\n---\nEXTERNAL\n"},
     )
     (proj / "ai-hats.yaml").write_text(
@@ -216,10 +216,10 @@ def test_a_worktree_library_may_name_its_project_library_path(tmp_path: Path):
     wt = tmp_path / "linked"
     _git(proj, "worktree", "add", str(wt))
     write_root(
-        wt / "libraries" / "experimental",
+        wt / "libraries",
         {"holder.yaml": "schema_version: 1\ntype: composite\nexpr: ext-secret\n"},
     )
-    held = build_preview_payload(proj, role="holder", experimental=True, cwd=wt)
+    held = build_preview_payload(proj, role="holder", cwd=wt)
     assert "EXTERNAL" in held.plan.prompt.text
 
 

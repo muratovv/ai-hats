@@ -36,7 +36,7 @@ def _write_skill(exp: Path, name: str, scripts: dict[str, str]) -> None:
 
 
 def test_e2e_build_hooks_order_and_plain_dry_run_noop(tmp_project):
-    exp = tmp_project.path / "libraries" / "experimental"
+    exp = tmp_project.path / "libraries"
     sentinel = tmp_project.path / "build-ran.txt"
     _write_skill(
         exp,
@@ -92,7 +92,7 @@ def test_e2e_build_hooks_order_and_plain_dry_run_noop(tmp_project):
 
 
 def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
-    exp = tmp_project.path / "libraries" / "experimental"
+    exp = tmp_project.path / "libraries"
     _write_skill(
         exp,
         "clear-session",
@@ -137,7 +137,7 @@ def test_e2e_clear_session_build_removes_materialized_library(tmp_project):
 
 
 def test_e2e_failing_build_hook_refuses_materialize(tmp_project):
-    exp = tmp_project.path / "libraries" / "experimental"
+    exp = tmp_project.path / "libraries"
     _write_skill(
         exp,
         "broken",

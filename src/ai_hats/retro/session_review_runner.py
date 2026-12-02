@@ -276,8 +276,8 @@ class SessionReviewRunner:
                 "",
                 "The tag after each name is what brought it: a role or trait name = "
                 "the composite whose expansion carried it (a framework default); "
-                "`(overrides::global)` = the user's `~/.ai-hats/customizations.yaml`; "
-                "`(overrides::project)` = this project's `ai-hats.yaml::customizations`; "
+                "`(overrides::global)` = user overrides under `~/.ai-hats/library/overrides/`; "
+                "`(overrides::project)` = project overrides under `<project>/libraries/overrides/`; "
                 "`(expression)` = added by the launched role expression itself. A "
                 "session before 2026-09-16 carries the older tags instead: "
                 "`(built-in)` = a framework default, `(global)` = the user's overlay, "

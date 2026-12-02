@@ -45,7 +45,6 @@ def _candidate(project: Path):
         role_override=EXPR,
         provider_name="claude",
         interactive=True,
-        experimental=True,
     )
     plan = payload.plan
     assert plan is not None and plan.dsl == "re"
