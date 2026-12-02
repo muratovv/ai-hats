@@ -26,7 +26,7 @@ def _active(*branches: str) -> list[mock.Mock]:
 @pytest.fixture(autouse=True)
 def _project_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
 
 
 def test_wt_exec_strips_git_plumbing_from_subprocess_env(monkeypatch, tmp_path):

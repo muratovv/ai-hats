@@ -23,7 +23,7 @@ def _snapshot(root: Path) -> list[str]:
 
 
 def test_walk_up_finds_agent_dir_from_nested_subdir(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     nested = tmp_path / "a" / "b" / "c"
     nested.mkdir(parents=True)
     assert find_project_root(nested) == tmp_path
@@ -37,15 +37,40 @@ def test_walk_up_finds_ai_hats_yaml_marker(tmp_path):
 
 
 def test_nearest_marker_wins(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     inner = tmp_path / "vendored"
-    (inner / ".agent").mkdir(parents=True)
+    (inner / ".agent" / "ai-hats").mkdir(parents=True)
     assert find_project_root(inner / ".agent") == inner
     assert find_project_root(inner) == inner
 
 
 def test_no_marker_returns_none(tmp_path):
     assert find_project_root(tmp_path / "nowhere") is None
+
+
+def test_bare_dot_agent_without_ai_hats_is_not_a_marker(tmp_path):
+    (tmp_path / ".agent").mkdir()
+    child = tmp_path / "dev" / "app"
+    child.mkdir(parents=True)
+    assert find_project_root(child) is None
+
+
+def test_walk_up_stops_at_git_dir_boundary(tmp_path):
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
+    repo = tmp_path / "dev" / "fresh-repo"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "src"
+    sub.mkdir()
+    assert find_project_root(sub) is None
+
+
+def test_walk_up_finds_onboarded_repo_root_carrying_git_dir(tmp_path):
+    repo = tmp_path / "proj"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "ai-hats.yaml").write_text("task_prefix: PRJ\n")
+    sub = repo / "src"
+    sub.mkdir()
+    assert find_project_root(sub) == repo
 
 
 def test_load_root_reads_config(tmp_path):
@@ -82,7 +107,7 @@ def _make_linked_worktree(tmp_path):
     checkout with ``.agent/`` and a linked worktree whose ``.git`` is a gitlink
     file pointing at ``main/.git/worktrees/<name>`` (with a ``commondir``)."""
     main = tmp_path / "main"
-    (main / ".agent").mkdir(parents=True)
+    (main / ".agent" / "ai-hats").mkdir(parents=True)
     wt_meta = main / ".git" / "worktrees" / "wt1"
     wt_meta.mkdir(parents=True)
     (wt_meta / "commondir").write_text("../..\n")  # → main/.git
@@ -111,7 +136,7 @@ def test_gitlink_hop_beats_stray_marker_in_worktree(tmp_path):
 def test_main_checkout_is_not_hopped(tmp_path):
     # A ``.git`` directory (not a gitlink file) means the main repo — no hop.
     main = tmp_path / "main"
-    (main / ".agent").mkdir(parents=True)
+    (main / ".agent" / "ai-hats").mkdir(parents=True)
     (main / ".git").mkdir()
     assert find_project_root(main) == main
 
@@ -273,7 +298,7 @@ def test_foreign_root_is_typed_error_and_never_mkdirs(tmp_path):
 
 
 def test_resolution_of_valid_root_is_pure_too(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     before = _snapshot(tmp_path)
     resolve_root(tmp_path / ".agent")
     assert _snapshot(tmp_path) == before
@@ -294,7 +319,7 @@ def test_resolver_and_docstore_never_read_cwd():
 
 
 def test_env_moves_tasks_dir(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     sbx = tmp_path / "sbx"
     env = {"AI_HATS_DIR": str(sbx)}
     root = resolve_root(tmp_path, environ=env)
@@ -303,7 +328,7 @@ def test_env_moves_tasks_dir(tmp_path):
 
 
 def test_explicit_override_beats_env(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     sbx = tmp_path / "sbx"
     override = tmp_path / "custom" / "tasks"
     env = {"AI_HATS_DIR": str(sbx)}
@@ -312,13 +337,13 @@ def test_explicit_override_beats_env(tmp_path):
 
 
 def test_env_not_consulted_when_environ_omitted(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     root = resolve_root(tmp_path)
     assert root.tasks_dir == tmp_path / ".agent" / "ai-hats" / "tracker" / "backlog" / "tasks"
 
 
 def test_matching_pin_honored(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     sbx = tmp_path / "sbx"
     env = {
         "AI_HATS_DIR": str(sbx),
@@ -331,7 +356,7 @@ def test_matching_pin_honored(tmp_path):
 def test_foreign_pin_raises_and_creates_nothing(tmp_path):
     main = tmp_path / "main"
     main.mkdir()
-    (main / ".agent").mkdir()
+    (main / ".agent" / "ai-hats").mkdir(parents=True)
     other = tmp_path / "other"
     other.mkdir()
     sbx = tmp_path / "sbx"
@@ -350,7 +375,7 @@ def test_foreign_pin_raises_and_creates_nothing(tmp_path):
 
 
 def test_empty_env_value_is_unset(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     env = {"AI_HATS_DIR": ""}
     root = resolve_root(tmp_path, environ=env)
     assert root.tasks_dir == tmp_path / ".agent" / "ai-hats" / "tracker" / "backlog" / "tasks"
@@ -367,21 +392,21 @@ def test_env_consulted_when_cwd_has_no_project_marker(tmp_path):
 
 
 def test_pin_alone_is_noop(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     env = {"AI_HATS_PROJECT_DIR": "/some/foreign/path"}
     root = resolve_root(tmp_path, environ=env)
     assert root.tasks_dir == tmp_path / ".agent" / "ai-hats" / "tracker" / "backlog" / "tasks"
 
 
 def test_env_expands_user(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     env = {"AI_HATS_DIR": "~/sbx"}
     root = resolve_root(tmp_path, environ=env)
     assert root.tasks_dir == Path("~/sbx").expanduser() / "tracker" / "backlog" / "tasks"
 
 
 def test_env_resolution_creates_nothing(tmp_path):
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     sbx = tmp_path / "sbx"
     env = {"AI_HATS_DIR": str(sbx)}
     before = _snapshot(tmp_path)

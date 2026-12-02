@@ -13,7 +13,7 @@ from ai_hats_rack.workspace import Workspace
 
 def test_a_scratch_backlog_does_not_swallow_the_projects_own(tmp_path):
     project = tmp_path / "proj"
-    (project / ".agent").mkdir(parents=True)
+    (project / ".agent" / "ai-hats").mkdir(parents=True)
     scratch = tmp_path / "scratch" / "tasks"
     scratch.mkdir(parents=True)
 
@@ -29,7 +29,7 @@ def test_a_scratch_backlog_does_not_swallow_the_projects_own(tmp_path):
 
 def test_the_same_backlog_named_twice_is_one_root(tmp_path):
     project = tmp_path / "proj"
-    (project / ".agent").mkdir(parents=True)
+    (project / ".agent" / "ai-hats").mkdir(parents=True)
 
     roots = resolve_roots(None, project, (str(project),))
 
@@ -43,7 +43,7 @@ def test_two_backlogs_of_one_anchor_answer_to_two_names(tmp_path):
     that named both roots and could resolve neither (HATS-1573).
     """
     project = tmp_path / "proj"
-    (project / ".agent").mkdir(parents=True)
+    (project / ".agent" / "ai-hats").mkdir(parents=True)
     scratch = tmp_path / "scratch" / "tasks"
     scratch.mkdir(parents=True)
 

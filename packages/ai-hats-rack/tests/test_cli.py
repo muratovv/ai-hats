@@ -186,7 +186,7 @@ def test_create_with_parent_reports_epicify_journal(runner, tmp_path):
 def test_foreign_project_pin_cli_refusal(monkeypatch, runner, tmp_path):
     main_dir = tmp_path / "main"
     main_dir.mkdir()
-    (main_dir / ".agent").mkdir()
+    (main_dir / ".agent" / "ai-hats").mkdir(parents=True)
     other_dir = tmp_path / "other"
     other_dir.mkdir()
     sbx_dir = tmp_path / "sbx"

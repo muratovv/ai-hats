@@ -68,8 +68,8 @@ from ..session_policy import (
 from ..retro.session_review_runner import SessionReviewError
 from ai_hats_core.layout import ProjectLayout
 
-from ._entry import resolve_project
-from ._helpers import console
+from ._entry import resolve_project_from_cwd
+from ._helpers import console, cwd_scoped
 
 if TYPE_CHECKING:
     from ..composition_payload import CompositionPayload
@@ -83,6 +83,7 @@ def reflect():
 # ---- reflect session ----
 
 
+@cwd_scoped
 @reflect.command("session")
 @click.option(
     "--session",
@@ -112,7 +113,7 @@ def reflect_session_cmd(session_id: str, background: bool, max_retries: int):
         _spawn_detached(session_id, max_retries)
         return
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     try:
         result = run_pipeline(
             REFLECT_SESSION,
@@ -138,7 +139,7 @@ def _spawn_detached(session_id: str, max_retries: int) -> None:
     """Re-invoke ourselves in a new process group, return immediately."""
     import subprocess
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     log_path = layout.sessions.runs / session_dirname(session_id) / RETRO_LOG
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -162,6 +163,7 @@ def _spawn_detached(session_id: str, max_retries: int) -> None:
 # ---- reflect all ----
 
 
+@cwd_scoped
 @reflect.command("all")
 @click.option(
     "--dry-run",
@@ -174,7 +176,7 @@ def reflect_all_cmd(dry_run: bool):
     from ai_hats_observe import SidecarTracer
     from ..composition_seam import build_composition_payload, make_session_manager
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     handoff_path = _build_handoff(layout)
     console.print(f"[green]✓[/green] Handoff written: {handoff_path}")
@@ -219,6 +221,7 @@ def reflect_all_cmd(dry_run: bool):
 # ---- reflect hypothesis (2-phase judge split) ----
 
 
+@cwd_scoped
 @reflect.command("hypothesis")
 @click.option(
     "--headless",
@@ -246,7 +249,7 @@ def reflect_hypothesis_cmd(headless: bool, dry_run: bool):
     from ai_hats_observe import SidecarTracer
     from ..composition_seam import build_composition_payload, make_session_manager
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     handoff_path = _build_handoff(layout)
     console.print(f"[green]✓[/green] Handoff written: {handoff_path}")
@@ -349,13 +352,15 @@ def reflect_hypothesis_cmd(headless: bool, dry_run: bool):
 # ---- reflect role / reflect roles ----
 
 
+@cwd_scoped
 @reflect.command("role")
 @click.argument("name")
 def reflect_role_cmd(name: str):
     """Audit a single role against the project context for coherence."""
-    sys.exit(_run_role_audit(resolve_project().layout, name).exit_code_or(1))
+    sys.exit(_run_role_audit(resolve_project_from_cwd().layout, name).exit_code_or(1))
 
 
+@cwd_scoped
 @reflect.command("roles")
 def reflect_roles_cmd():
     """Audit every role available to this project, one session per role."""
@@ -363,7 +368,7 @@ def reflect_roles_cmd():
     from ..composition_seam import _candidate_roots
     from ..processing.catalog import list_roles
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     asm = Assembler(project_dir)
     _, roots = _candidate_roots(asm, project_dir, [])
@@ -706,7 +711,7 @@ def _spawn_intake_detached(
     import subprocess
     from datetime import datetime, timezone
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     log_dir = layout.sessions.runs / REFLECT_ISSUE.name
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -740,6 +745,7 @@ def _spawn_intake_detached(
     return proc.pid, log_path
 
 
+@cwd_scoped
 @reflect.command("issue")
 @click.argument("text")
 @click.option(
@@ -796,7 +802,7 @@ def reflect_issue_cmd(
         console.print(f"[dim]reflect issue spawned (pid={pid}, bg) → {log_path}[/dim]")
         return
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     # reflect issue creates an HYP; mount its backlog on a project that never had one.
     ensure_backlog(layout, "hypotheses")
@@ -862,6 +868,7 @@ def reflect_issue_cmd(
 # ---- reflect commit ----
 
 
+@cwd_scoped
 @reflect.command("commit")
 @click.option(
     "--accept",
@@ -885,7 +892,7 @@ def reflect_issue_cmd(
 )
 def reflect_commit_cmd(accept, reject, defer, duplicate):
     """Bulk-update proposal statuses (called at end of interactive chat)."""
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
     ws = rack_workspace(layout)
     changes = 0

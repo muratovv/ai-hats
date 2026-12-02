@@ -36,7 +36,7 @@ class NoProjectRootError(RackError):
         self.start = start
         super().__init__(
             f"No project root found walking up from {start}: no ancestor holds "
-            f"'.agent/' or '{CONFIG_NAME}'. Run inside an ai-hats project, or "
+            f"'.agent/ai-hats/' or '{CONFIG_NAME}'. Run inside an ai-hats project, or "
             "pass --tasks-dir / RACK_TASKS_DIR explicitly."
         )
 
@@ -97,23 +97,27 @@ def _resolve_gitlink(git_file: Path) -> Path | None:
     return common.parent if common.name == ".git" else None
 
 
+def _is_onboarded(candidate: Path) -> bool:
+    """Mirrors ai_hats_core.layout.is_onboarded ('.agent/ai-hats/' or 'ai-hats.yaml')."""
+    return (candidate / ".agent" / "ai-hats").is_dir() or (candidate / CONFIG_NAME).is_file()
+
+
 def find_project_root(start: Path) -> Path | None:
-    """The project root for ``start``: nearest ``.agent/``/ai-hats.yaml ancestor,
-    but a linked-worktree checkout resolves to its MAIN checkout first — a task
-    worktree carries neither marker (or a stray copy of one), so it is never the
-    real root (HATS-1038 C2).
+    """The project root for ``start``: nearest ``.agent/ai-hats/``/ai-hats.yaml ancestor
+    within the enclosing git repository, with a linked-worktree checkout resolving
+    to its MAIN checkout first (HATS-1038 C2).
 
     Pure walk-up: reads the filesystem, mutates nothing (HATS-197: an eager
     mkdir on a mis-resolved root is how stray trackers were born).
     """
     hop = _main_worktree_root(start)
-    if hop is not None and ((hop / ".agent").is_dir() or (hop / CONFIG_NAME).is_file()):
+    if hop is not None and _is_onboarded(hop):
         return hop
     return find_marker_root(start)
 
 
 def find_marker_root(start: Path) -> Path | None:
-    """Nearest ancestor holding ``.agent/`` or ai-hats.yaml — markers only.
+    """Nearest ancestor holding ``.agent/ai-hats/`` or ai-hats.yaml — markers only.
 
     No gitlink hop, deliberately: the hop is cwd semantics (HATS-1038 C2), and a
     backlog path is not a cwd. Applied to a sandbox under a linked worktree it
@@ -125,10 +129,12 @@ def find_marker_root(start: Path) -> Path | None:
 
 
 def _marker_roots(start: Path):
-    """``start`` and every ancestor of it that carries a project marker."""
+    """``start`` and every ancestor of it that carries a project marker, stopping at ``.git/``."""
     for candidate in (start, *start.parents):
-        if (candidate / ".agent").is_dir() or (candidate / CONFIG_NAME).is_file():
+        if _is_onboarded(candidate):
             yield candidate
+        if (candidate / ".git").is_dir():
+            break
 
 
 def find_backlog_owner(tasks_dir: Path) -> Path | None:

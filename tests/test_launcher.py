@@ -789,10 +789,93 @@ def test_launcher_keeps_a_bare_directory_as_the_project(tmp_path):
     project (the `self init` premise), not an error."""
     bare = tmp_path / "bare"
     bare.mkdir()
-    _env_dumping_venv(bare / ".agent" / "ai-hats" / ".venv")  # a venv is not a marker; .agent is
+    _env_dumping_venv(bare / ".agent" / "ai-hats" / ".venv")
 
     res = _run_scrubbed(["status"], cwd=bare, env={})
 
     assert res.returncode == 0, res.stderr
     seen = dict(line.split("=", 1) for line in res.stdout.splitlines())
     assert seen["AI_HATS_PROJECT_DIR"] == str(bare), seen
+
+
+def test_launcher_ignores_bare_dot_agent_in_parent(tmp_path):
+    """HATS-2210: a foreign ~/.agent dir without ai-hats/ must not capture child projects."""
+    parent = tmp_path / "home"
+    (parent / ".agent").mkdir(parents=True)
+    bare_child = parent / "dev" / "fresh"
+    bare_child.mkdir(parents=True)
+
+    # Non-init command (`status`): walk-up runs, must ignore bare parent/.agent/.
+    res_status = _run_scrubbed(["status"], cwd=bare_child, env={})
+    assert res_status.returncode == 1
+    assert str(bare_child / ".agent" / "ai-hats" / ".venv") in res_status.stderr
+    assert str(parent / ".agent" / "ai-hats" / ".venv") not in res_status.stderr
+
+    # `self init` in bare_child must create venv in bare_child, not parent.
+    stub_dir = _fake_uv_with_venv_creator(tmp_path / "fake-bin")
+    env = {"PATH": f"{stub_dir}:{os.environ['PATH']}"}
+    res = _run_scrubbed(["self", "init", "-p", "claude"], cwd=bare_child, env=env)
+
+    assert res.returncode == 0, res.stderr
+    assert (bare_child / ".agent" / "ai-hats" / ".venv" / "bin" / "python").is_file()
+    assert not (parent / ".agent" / "ai-hats").exists()
+
+
+def test_launcher_walk_up_stops_at_git_dir_boundary(tmp_path):
+    """An un-onboarded git repo must not walk past its own .git/ into an onboarded parent."""
+    parent = tmp_path / "home"
+    (parent / ".agent" / "ai-hats").mkdir(parents=True)
+    (parent / "ai-hats.yaml").write_text("schema_version: 4\nai_hats_dir: .agent/ai-hats\n")
+    _env_dumping_venv(parent / ".agent" / "ai-hats" / ".venv")
+
+    repo = parent / "dev" / "fresh-repo"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "src"
+    sub.mkdir()
+
+    res = _run_scrubbed(["status"], cwd=sub, env={})
+
+    assert res.returncode == 1
+    assert str(sub) in res.stderr
+    assert str(parent / ".agent" / "ai-hats" / ".venv") not in res.stderr
+
+
+def test_self_init_never_walks_up_into_onboarded_parent(tmp_path):
+    """`self init` anchors strictly at cwd even beneath an onboarded parent with no .git."""
+    parent = tmp_path / "parent"
+    (parent / ".agent" / "ai-hats").mkdir(parents=True)
+    (parent / "ai-hats.yaml").write_text("schema_version: 4\nai_hats_dir: .agent/ai-hats\n")
+    _env_dumping_venv(parent / ".agent" / "ai-hats" / ".venv")
+
+    child = parent / "new-project"
+    child.mkdir()
+    stub_dir = _fake_uv_with_venv_creator(tmp_path / "fake-bin")
+    env = {"PATH": f"{stub_dir}:{os.environ['PATH']}"}
+
+    res = _run_scrubbed(["self", "init", "-p", "claude"], cwd=child, env=env)
+
+    assert res.returncode == 0, res.stderr
+    assert (child / ".agent" / "ai-hats" / ".venv" / "bin" / "python").is_file()
+    assert "venv-ai-hats: self init -p claude" in res.stdout
+
+
+def test_foreign_session_envelope_dropped_even_without_project_dir_pin(tmp_path):
+    """A stale AI_HATS_SESSION_IDENTITY pointing at another project is dropped even
+    when AI_HATS_PROJECT_DIR was unset."""
+    project_a = tmp_path / "a"
+    project_b = tmp_path / "b"
+    project_b.mkdir()
+    _env_dumping_venv(project_b / ".agent" / "ai-hats" / ".venv")
+
+    env = {
+        "AI_HATS_SESSION_IDENTITY": '{"id":"s1","project_dir":"%s","v":1}' % project_a,
+        "AI_HATS_SESSION_ID": "s1",
+        "AI_HATS_ROLE": "maintainer",
+    }
+    res = _run_scrubbed(["status"], cwd=project_b, env=env)
+
+    assert res.returncode == 0, res.stderr
+    assert "session envelope is pinned to project" in res.stderr
+    seen = dict(line.split("=", 1) for line in res.stdout.splitlines())
+    assert seen["AI_HATS_PROJECT_DIR"] == str(project_b)
+    assert not set(_ENVELOPE) & set(seen), f"envelope survived without pin: {seen}"

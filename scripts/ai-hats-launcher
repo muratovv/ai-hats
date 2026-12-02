@@ -19,40 +19,44 @@ set -euo pipefail
 
 # HATS-1617: resolution contract this launcher implements. Bump ONLY when the
 # resolution behaviour changes; a drift lock holds it equal to the package constant.
-LAUNCHER_CONTRACT=4
+LAUNCHER_CONTRACT=5
 
 PROJECT="$(pwd)"
 # The one marker table, mirrored from ai_hats_core.layout.is_onboarded.
-is_onboarded() { [[ -d "$1/.agent" || -f "$1/ai-hats.yaml" ]]; }
-# HATS-1306: linked git worktree resolution — hop to main checkout root when inside a linked worktree,
-# provided that main checkout is an onboarded ai-hats project (.agent/ or ai-hats.yaml).
-hopped=""
-if git_dirs="$(git rev-parse --git-dir --git-common-dir 2>/dev/null)" && [[ -n "$git_dirs" ]]; then
-    # No pipe: bash line-buffers stdout, so `echo | head -1` races into SIGPIPE.
-    git_dir="${git_dirs%%$'\n'*}"
-    common_dir="${git_dirs##*$'\n'}"
-    git_dir_abs="$(cd "$git_dir" 2>/dev/null && pwd -P || true)"
-    common_dir_abs="$(cd "$common_dir" 2>/dev/null && pwd -P || true)"
-    if [[ -n "$git_dir_abs" && -n "$common_dir_abs" && "$git_dir_abs" != "$common_dir_abs" ]]; then
-        main_root="$(cd "$common_dir_abs/.." 2>/dev/null && pwd -P || true)"
-        if [[ -n "$main_root" ]] && is_onboarded "$main_root"; then
-            PROJECT="$main_root"
-            hopped=1
+is_onboarded() { [[ -d "$1/.agent/ai-hats" || -f "$1/ai-hats.yaml" ]]; }
+# `self init` always anchors strictly at cwd (no worktree-hop, no parent walk-up).
+if [[ "${1:-}" != "self" || "${2:-}" != "init" ]]; then
+    # HATS-1306: linked git worktree resolution — hop to main checkout root when inside a linked worktree,
+    # provided that main checkout is an onboarded ai-hats project (.agent/ai-hats/ or ai-hats.yaml).
+    hopped=""
+    if git_dirs="$(git rev-parse --git-dir --git-common-dir 2>/dev/null)" && [[ -n "$git_dirs" ]]; then
+        # No pipe: bash line-buffers stdout, so `echo | head -1` races into SIGPIPE.
+        git_dir="${git_dirs%%$'\n'*}"
+        common_dir="${git_dirs##*$'\n'}"
+        git_dir_abs="$(cd "$git_dir" 2>/dev/null && pwd -P || true)"
+        common_dir_abs="$(cd "$common_dir" 2>/dev/null && pwd -P || true)"
+        if [[ -n "$git_dir_abs" && -n "$common_dir_abs" && "$git_dir_abs" != "$common_dir_abs" ]]; then
+            main_root="$(cd "$common_dir_abs/.." 2>/dev/null && pwd -P || true)"
+            if [[ -n "$main_root" ]] && is_onboarded "$main_root"; then
+                PROJECT="$main_root"
+                hopped=1
+            fi
         fi
     fi
-fi
-# Else the nearest onboarded dir above cwd, as resolve_root walks; a cwd with
-# none above it stays the project (a bare dir is a fresh `self init`).
-if [[ -z "$hopped" ]]; then
-    candidate="$PROJECT"
-    while :; do
-        if is_onboarded "$candidate"; then
-            PROJECT="$candidate"
-            break
-        fi
-        [[ "$candidate" == "/" ]] && break
-        candidate="$(dirname "$candidate")"
-    done
+    # Else the nearest onboarded dir above cwd within the enclosing git repo, as
+    # resolve_root walks; a cwd with none above it stays the project.
+    if [[ -z "$hopped" ]]; then
+        candidate="$PROJECT"
+        while :; do
+            if is_onboarded "$candidate"; then
+                PROJECT="$candidate"
+                break
+            fi
+            [[ -d "$candidate/.git" ]] && break
+            [[ "$candidate" == "/" ]] && break
+            candidate="$(dirname "$candidate")"
+        done
+    fi
 fi
 
 # HATS-766: anonymous git+https default (override still accepts ssh/local).
@@ -177,6 +181,21 @@ if [[ -n "${AI_HATS_PROJECT_DIR:-}" ]]; then
             unset AI_HATS_SESSION_IDENTITY AI_HATS_SESSION_ID AI_HATS_ROLE
         fi
     fi
+fi
+# Drop a foreign session envelope even when AI_HATS_PROJECT_DIR was unset or differed.
+if [[ -n "${AI_HATS_SESSION_IDENTITY:-}" ]]; then
+    _env_proj="$(printf '%s' "$AI_HATS_SESSION_IDENTITY" \
+        | sed -nE 's/.*"project_dir"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -1 || true)"
+    if [[ -n "$_env_proj" ]]; then
+        _env_proj_exp="${_env_proj/#\~/$HOME}"
+        _env_real="$(cd "$_env_proj_exp" 2>/dev/null && pwd -P || echo "$_env_proj_exp")"
+        proj_real="$(cd "$PROJECT" 2>/dev/null && pwd -P || echo "$PROJECT")"
+        if [[ "$_env_real" != "$proj_real" ]]; then
+            echo "ai-hats: the session envelope is pinned to project $_env_proj — foreign to $PROJECT; dropping it." >&2
+            unset AI_HATS_SESSION_IDENTITY AI_HATS_SESSION_ID AI_HATS_ROLE
+        fi
+    fi
+    unset _env_proj _env_proj_exp _env_real
 fi
 
 # --- Resolve venv (mirrors paths.venv_path precedence) ---

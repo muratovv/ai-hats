@@ -89,9 +89,33 @@ def test_worktree_hop_agrees(tmp_path: Path) -> None:
     (main / "README").write_text("x")
     git(main, "add", ".")
     git(main, "commit", "-m", "seed")
-    (main / ".agent").mkdir()
+    (main / ".agent" / "ai-hats").mkdir(parents=True)
     wt = tmp_path / "wt"
     git(main, "worktree", "add", str(wt))
-    (wt / ".agent").mkdir()  # the stray copy a task branch would carry
+    (wt / ".agent" / "ai-hats").mkdir(parents=True)  # the stray copy a task branch would carry
 
     assert _launcher_resolved_root(wt) == _python_resolved_root(wt) == str(main.resolve())
+
+
+def test_bare_dot_agent_and_git_boundary_agree(tmp_path: Path) -> None:
+    """HATS-2210: bare .agent/ is not onboarded, and walk-up stops at .git/."""
+    from ai_hats_core.layout import ForeignPinPolicy, ProjectNotFoundError, resolve_root
+
+    # Case 1: bare .agent/ in parent — neither resolver captures child.
+    home_like = tmp_path / "home"
+    (home_like / ".agent").mkdir(parents=True)
+    child = home_like / "dev" / "app"
+    child.mkdir(parents=True)
+    assert _launcher_resolved_root(child) == str(child.resolve())
+    with pytest.raises(ProjectNotFoundError):
+        resolve_root(child, {}, on_foreign_pin=ForeignPinPolicy.WARN_AND_IGNORE)
+
+    # Case 2: onboarded parent above a fresh git repo — walk-up stops at .git/.
+    (home_like / ".agent" / "ai-hats").mkdir(parents=True)
+    repo = home_like / "dev" / "fresh-repo"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "src"
+    sub.mkdir()
+    assert _launcher_resolved_root(sub) == str(sub.resolve())
+    with pytest.raises(ProjectNotFoundError):
+        resolve_root(sub, {}, on_foreign_pin=ForeignPinPolicy.WARN_AND_IGNORE)

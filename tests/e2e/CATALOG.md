@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**376 of 376 files catalogued — 386 flows.**
+**377 of 377 files catalogued — 387 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -3759,6 +3759,22 @@ as a claim to check, not as evidence.
 
 - **expect** — the heal re-points the dangling editable at the current repository path and the member imports again
 - **why** — without broken editable healing, a moved or torn-down checkout leaves every launch dying on a ModuleNotFoundError the CLI itself cannot repair
+
+## `test_self_init_and_cwd_writers.py`
+
+*pins HATS-2210*
+
+- **flow** — real host launcher + real `python -m ai_hats` subprocesses exercising: 1) `ai-hats self init` in a fresh child git repo beneath a parent carrying bare `.agent/` (the INL-087/$HOME bug) AND beneath an onboarded parent; 2) repo-mutating CLI commands (`config set`, `self update --check`) run from project B while `AI_HATS_SESSION_IDENTITY` / `AI_HATS_PROJECT_DIR` / `AI_HATS_DIR` point at project A.
+- **cmds**
+
+  ```console
+  <launcher> self init -p claude -r assistant --no-wizard
+  <python> -m ai_hats config set --task-prefix PROJB
+  <launcher> self update --check
+  ```
+
+- **expect** — `self init` initializes ONLY cwd and leaves parent untouched; cwd-scoped writers target project B and leave project A untouched.
+- **why** — verifies the real bash-launcher + Python CLI subprocess boundary where unit mocks cannot observe env-pin and walk-up interactions.
 
 ## `test_self_init_seeds_local_channel.py`
 

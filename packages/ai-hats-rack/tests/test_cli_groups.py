@@ -335,7 +335,7 @@ def test_groups_mounted_from_ai_hats_dir(monkeypatch, runner, tmp_path):
     monkeypatch.delenv("AI_HATS_PROJECT_DIR", raising=False)
     main_proj = tmp_path / "main"
     main_proj.mkdir()
-    (main_proj / ".agent").mkdir()
+    (main_proj / ".agent" / "ai-hats").mkdir(parents=True)
 
     sbx_proj = tmp_path / "sbx"
     sbx_agent = sbx_proj / ".agent" / "ai-hats"
@@ -366,7 +366,7 @@ def test_rack_hyp_with_foreign_pin_exits_1_foreign_project_pin(monkeypatch, runn
     )
 
     foreign_proj = tmp_path / "foreign"
-    (foreign_proj / ".agent").mkdir(parents=True)
+    (foreign_proj / ".agent" / "ai-hats").mkdir(parents=True)
     (foreign_proj / ".agent" / "ai-hats.yaml").write_text("")
 
     sbx_agent = tmp_path / "sbx" / ".agent" / "ai-hats"

@@ -27,8 +27,13 @@ from ..config.project import ProjectConfig
 from ..initialization import InitConfigUnreadableError, InitRefusedError
 from ..paths import PROJECT_CONFIG, ProjectConfigError
 from ..session_policy import InitOutcome, InitRunParams
-from ._entry import resolve_project, resolve_project_lenient
-from ._helpers import _assembler, console
+from ._entry import (
+    anchor_cwd,
+    resolve_project_from_cwd,
+    resolve_project_from_cwd_lenient,
+    resolve_project_lenient,
+)
+from ._helpers import _assembler, console, cwd_scoped
 
 if TYPE_CHECKING:
     from ..surfaces import Surface
@@ -268,6 +273,7 @@ def _build_init_pipeline_params(
     )
 
 
+@cwd_scoped(exact=True)
 @click.command()
 @click.option("--provider", "-p", default=None, help="Provider (see `ai-hats list providers`)")
 @click.option("--role", "-r", default=None, help="Role to apply after init")
@@ -352,12 +358,11 @@ def init(
     or non-TTY stdin) preserves the original non-interactive behavior
     for CI and scripted invocations.
     """
-    # init anchors HERE when nothing resolves: a bare directory has no markers,
-    # and the silent cwd fallback lives nowhere else any more.
+    # init always anchors strictly at cwd — never walks up to a parent project
+    # or reads AI_HATS_SESSION_IDENTITY. Still refuse a corrupt yaml in cwd.
+    project_dir = anchor_cwd()
     try:
-        project_dir = resolve_project(writes=True).layout.root
-    except ProjectNotFoundError:
-        project_dir = Path.cwd()
+        ProjectConfig.from_yaml(project_dir / PROJECT_CONFIG)
     except ProjectConfigError as exc:  # a re-init on an unreadable yaml refuses, never resets
         raise InitConfigUnreadableError(str(exc)) from exc
 
@@ -412,6 +417,7 @@ def init(
 # `self sync-hooks` removed — hook drift healing is session-start only.
 
 
+@cwd_scoped
 @click.command("set")
 @click.option("--provider", "-p", default=None, help="Provider (see `ai-hats list providers`)")
 @click.option("--role", "-r", default=None, help="Role to apply")
@@ -510,11 +516,11 @@ def set_role(
         )
         raise SystemExit(1)
 
-    # Auto-init anchors at cwd when nothing resolves — same form as init.
+    # Auto-init anchors at cwd when nothing resolves — always from cwd, never session envelope.
     try:
-        project_dir = resolve_project(writes=True).layout.root
+        project_dir = resolve_project_from_cwd().layout.root
     except ProjectNotFoundError:
-        project_dir = Path.cwd()
+        project_dir = anchor_cwd()
     asm = _assembler(project_dir)
 
     # Auto-init if project not yet initialized
@@ -867,7 +873,7 @@ def do_bump(*, migrate_force: bool, check_branches: bool) -> int:
     from ..migration_backup import BackupError, snapshot_pre_bump
     from ..processing.slots import machine_active, read_slots
 
-    asm = _assembler(resolve_project_lenient(writes=True).layout.root)
+    asm = _assembler(resolve_project_from_cwd_lenient().layout.root)
     backup_path = None
     try:
         try:

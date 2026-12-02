@@ -5,6 +5,12 @@ versions adhere to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `is_onboarded()` requires `.agent/ai-hats` or `ai-hats.yaml` (no bare `.agent/`
+  fallback) and `_walk_up_onboarded()` stops at a `.git/` directory boundary
+  (0.14.3).
+
 ### Added
 
 - `ProjectLayout.local_config` — the machine settings file, `base / local.yaml`.

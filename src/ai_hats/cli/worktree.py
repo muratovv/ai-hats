@@ -11,8 +11,8 @@ from pathlib import Path
 import click
 
 from ai_hats_core import scrubbed_git_env
-from ._entry import resolve_project
-from ._helpers import _guard_not_inside_linked_worktree, console
+from ._entry import resolve_project, resolve_project_from_cwd
+from ._helpers import _guard_not_inside_linked_worktree, console, cwd_scoped
 
 
 # Branch-name input filter for `wt create`. Permissive on
@@ -36,7 +36,7 @@ def _validate_branch_name(_ctx, _param, value: str) -> str:
     return value
 
 
-def _resolve_worktree(branch: str | None = None):
+def _resolve_worktree(branch: str | None = None, *, from_cwd: bool = False):
     """Resolve a WorktreeManager from branch arg, CWD, or sole active worktree.
 
     Returns None when nothing can be found.
@@ -53,7 +53,7 @@ def _resolve_worktree(branch: str | None = None):
     from ai_hats_wt import WorktreeManager
     from ..wt_lifecycle import HOOK_LIFECYCLE
 
-    layout = resolve_project().layout
+    layout = (resolve_project_from_cwd() if from_cwd else resolve_project()).layout
     project_dir = layout.root
 
     # ADR-0013 D3: every manager this resolver hands back may be torn down
@@ -181,6 +181,7 @@ def wt():
     pass
 
 
+@cwd_scoped
 @wt.command("create")
 @click.argument("branch", callback=_validate_branch_name)
 def wt_create(branch: str):
@@ -193,7 +194,7 @@ def wt_create(branch: str):
         assert_head_is_canonical_base,
     )
 
-    layout = resolve_project().layout
+    layout = resolve_project_from_cwd().layout
     project_dir = layout.root
 
     # Refuse to create from inside a linked worktree
@@ -275,6 +276,7 @@ def _print_blockers(blockers, *, note_unprobed_checks: bool = True) -> None:
         console.print("[dim]Not probed: wt:pre-merge checks — each runs its own command.[/]")
 
 
+@cwd_scoped
 @wt.command("merge")
 @click.argument("branch", required=False)
 @click.option("--squash", is_flag=True, default=False, help="Squash all commits into one")
@@ -325,7 +327,7 @@ def wt_merge(
     # Guard before resolving the project.
     _guard_not_inside_linked_worktree()
 
-    mgr = _resolve_worktree(branch)
+    mgr = _resolve_worktree(branch, from_cwd=True)
     if mgr is None:
         console.print("[yellow]No active worktree[/]")
         if branch is None:
@@ -389,7 +391,7 @@ def wt_merge(
         # (branch names can in principle contain Rich-markup characters).
         from rich.markup import escape as _escape
 
-        layout = resolve_project().layout
+        layout = resolve_project_from_cwd().layout
         project_dir = layout.root
         console.print(f"[red]Refused (base branch mismatch)[/]: {_escape(str(e))}")
         console.print("Resolve:")
@@ -408,7 +410,7 @@ def wt_merge(
         # the operator can clean up the main repo and re-run unchanged.
         from rich.markup import escape as _escape
 
-        layout = resolve_project().layout
+        layout = resolve_project_from_cwd().layout
         project_dir = layout.root
         console.print(f"[red]Refused (main repo mid-merge)[/]: {_escape(str(e))}")
         console.print("Resolve the in-progress merge first:")
@@ -441,7 +443,7 @@ def wt_merge(
 
         console.print(f"[red]Refused (merge left state behind)[/]: {_escape(str(e))}")
         console.print("Inspect and clean up the main checkout by hand before retrying:")
-        console.print(f"  [cyan]cd {resolve_project().layout.root}[/]", soft_wrap=True)
+        console.print(f"  [cyan]cd {resolve_project_from_cwd().layout.root}[/]", soft_wrap=True)
         console.print("  [cyan]git status[/]", soft_wrap=True)
         sys.exit(1)
     except WorktreeRebasedBranchError as e:
@@ -515,6 +517,7 @@ def wt_merge(
     console.print(f"[green]Merged[/]: {name}")
 
 
+@cwd_scoped
 @wt.command("discard")
 @click.argument("branch", required=False)
 @click.option("--force", is_flag=True, default=False, help="Discard even with uncommitted changes")
@@ -550,7 +553,7 @@ def wt_discard(branch: str | None, force: bool, force_remove: bool, skip_hooks: 
     # Guard before resolving the project.
     _guard_not_inside_linked_worktree()
 
-    mgr = _resolve_worktree(branch)
+    mgr = _resolve_worktree(branch, from_cwd=True)
     if mgr is None:
         console.print("[yellow]No active worktree[/]")
         if branch is None:

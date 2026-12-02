@@ -45,7 +45,7 @@ def master_project(tmp_path: Path) -> Path:
     project = tmp_path / "project"
     project.mkdir()
     # Onboarded: a bare .git is no longer a project marker (HATS-1606).
-    (project / ".agent").mkdir()
+    (project / ".agent" / "ai-hats").mkdir(parents=True)
     _git(project, "init", "-b", "master")
     _git(project, "config", "user.email", "test@test.com")
     _git(project, "config", "user.name", "Test")

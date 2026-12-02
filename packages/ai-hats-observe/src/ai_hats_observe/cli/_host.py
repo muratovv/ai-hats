@@ -13,7 +13,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
-from ai_hats_core.layout import ForeignPinPolicy, ProjectLayout, resolve_root
+from ai_hats_core.layout import (
+    ForeignPinPolicy,
+    ProjectLayout,
+    ProjectNotFoundError,
+    resolve_root,
+)
 from rich.console import Console
 
 ProviderAdapter = Callable[[str], tuple[object | None, object | None]]
@@ -24,10 +29,23 @@ def _default_layout(start: Path | None = None) -> ProjectLayout:
 
     An integrator's host brings its AI_HATS_DIR/yaml-aware layout (base
     ``.agent/ai-hats``); standalone keeps the deliberate flat tree —
-    ``.agent/sessions/runs`` — same rationale as the tracker's standalone dirs.
+    ``.agent/sessions/runs`` — so when no integrator marker is present, accept
+    ``.agent/sessions`` within the enclosing git repo.
     """
     where = start if start is not None else Path.cwd()
-    root = resolve_root(where, os.environ, on_foreign_pin=ForeignPinPolicy.WARN_AND_IGNORE)
+    try:
+        root = resolve_root(where, os.environ, on_foreign_pin=ForeignPinPolicy.WARN_AND_IGNORE)
+    except ProjectNotFoundError:
+        resolved = where.expanduser().resolve()
+        root = None
+        for candidate in (resolved, *resolved.parents):
+            if (candidate / ".agent" / "sessions").is_dir():
+                root = candidate
+                break
+            if (candidate / ".git").is_dir():
+                break
+        if root is None:
+            raise
     return ProjectLayout(root=root, base=root / ".agent")
 
 

@@ -67,7 +67,7 @@ def _setup_fork_repo(project: Path) -> None:
     _git(project, "config", "user.email", "test@test.com")
     _git(project, "config", "user.name", "Test")
     (project / "README.md").write_text("# Test\n")
-    (project / ".agent").mkdir(exist_ok=True)
+    (project / ".agent" / "ai-hats").mkdir(parents=True, exist_ok=True)
     (project / ".agent" / "STATE.md").write_text("")
     ProjectConfig(
         provider="claude",

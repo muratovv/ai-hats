@@ -81,14 +81,14 @@ def test_yaml_only_project_resolves_identically(tmp_path: Path) -> None:
 def test_agent_only_project_resolves_identically(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
     (proj / "sub").mkdir(parents=True)
-    (proj / ".agent").mkdir()
+    (proj / ".agent" / "ai-hats").mkdir(parents=True)
     ours, rack = _parity(proj / "sub")
     assert ours == rack == str(proj.resolve())
 
 
 def test_stray_ancestor_does_not_capture(tmp_path: Path) -> None:
-    """A forgotten .agent above the project must not swallow it (counter 1)."""
-    (tmp_path / ".agent").mkdir()  # the stray
+    """A forgotten .agent/ai-hats above the project must not swallow it (counter 1)."""
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)  # the stray
     proj = tmp_path / "proj"
     (proj / "sub").mkdir(parents=True)
     (proj / "ai-hats.yaml").write_text("schema_version: 4\nai_hats_dir: .agent/ai-hats\n")
@@ -128,7 +128,7 @@ def test_linked_worktree_with_onboarded_main_hops(tmp_path: Path) -> None:
     (main / "ai-hats.yaml").write_text("schema_version: 4\nai_hats_dir: .agent/ai-hats\n")
     git(main, "add", ".")
     git(main, "commit", "-m", "seed")
-    (main / ".agent").mkdir()
+    (main / ".agent" / "ai-hats").mkdir(parents=True)
     wt = tmp_path / "wt"
     git(main, "worktree", "add", str(wt))
 

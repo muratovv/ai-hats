@@ -4,6 +4,14 @@ All notable changes to `ai-hats-observe` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [0.25.1]
+
+Standalone observe sessions using a flat `.agent/sessions/` layout remain discoverable without `ai-hats.yaml`.
+
+### Fixed
+
+- `_default_layout` falls back to a `.git/`-bounded walk-up for `.agent/sessions/` when full ai-hats onboarding markers are absent.
+
 ## [0.25.0]
 
 Terms stripped by a later negation or override are visible in the audit, not only in raw `metrics.json`.
