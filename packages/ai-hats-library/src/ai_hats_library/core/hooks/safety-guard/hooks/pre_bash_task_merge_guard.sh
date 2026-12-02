@@ -85,46 +85,37 @@ fi
 
 # Directory the task-branch `git merge` actually runs in, or empty when the
 # line cannot be read (a lost `cd`, a bare `git -C`). Empty is a refuse.
-# Inlined rather than imported: a materialized hook does not sit next to shell_walk.
+# Delegates parsing to the shared `shell_walk` module via AI_HATS_HOOK_LIB.
 merge_checkout() {
     local cwd="$1" line
     line="$(
-        TASK_MERGE_CMD="$cmd" TASK_MERGE_CWD="$cwd" python3 - <<'PY' || true
+        TASK_MERGE_CMD="$cmd" TASK_MERGE_CWD="$cwd" TASK_MERGE_HOOK_DIR="$HOOK_DIR" python3 - <<'PY' || true
 import os
 import re
-import shlex
+import sys
 from pathlib import Path
 
-SEPARATORS = ("&&", "||", ";", "|", "&")
-TASK_REF = re.compile(r"^task/[A-Za-z]+-[0-9]+$")
-ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-
-
-def tokens(command):
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    return list(lexer)
-
-
-def segments(words):
-    out = [[]]
-    for word in words:
-        if word in SEPARATORS:
-            out.append([])
+hook_lib = os.environ.get("AI_HATS_HOOK_LIB")
+if hook_lib:
+    sys.path.insert(0, hook_lib)
+else:
+    here = Path(os.environ["TASK_MERGE_HOOK_DIR"]).resolve()
+    for parent in (here, *here.parents):
+        for cand in (parent / "hooks" / "_lib", parent / "hooks"):
+            if (cand / "shell_walk.py").is_file():
+                sys.path.insert(0, str(cand))
+                break
         else:
-            out[-1].append(word)
-    return [seg for seg in out if seg]
-
-
-def strip_prefix(segment):
-    i = 0
-    while i < len(segment):
-        word = segment[i]
-        if word == "env" or ENV_ASSIGN.match(word):
-            i += 1
             continue
         break
-    return segment[i:]
+
+try:
+    from shell_walk import walk
+except ImportError:
+    print("UNRESOLVED")
+    raise SystemExit(0)
+
+TASK_REF = re.compile(r"^task/[A-Za-z]+-[0-9]+$")
 
 
 def peel(args, cwd):
@@ -149,24 +140,12 @@ def peel(args, cwd):
     return cwd, args[i:]
 
 
-try:
-    words = tokens(os.environ["TASK_MERGE_CMD"])
-except ValueError:
+steps = walk(os.environ["TASK_MERGE_CMD"], Path(os.environ["TASK_MERGE_CWD"]))
+if steps is None:
     print("UNRESOLVED")
     raise SystemExit(0)
 
-effective = Path(os.environ["TASK_MERGE_CWD"])
-for raw in segments(words):
-    segment = strip_prefix(raw)
-    if not segment:
-        continue
-    if segment[0] == "cd" and len(segment) > 1:
-        try:
-            effective = (effective / segment[1]).resolve()
-        except (OSError, ValueError):
-            print("UNRESOLVED")
-            raise SystemExit(0)
-        continue
+for segment, effective, _path_override in steps:
     if Path(segment[0]).name != "git" or len(segment) < 2:
         continue
     peeled = peel(segment[1:], effective)

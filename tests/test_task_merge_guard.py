@@ -40,6 +40,8 @@ def _classify(command: str) -> str:
         "git -C /repo merge task/PROX-619",
         "git merge task/prox-619 && git push",
         "cd sub; git merge task/a-1",
+        "echo hi\ngit merge task/prox-619",
+        "cd /repo\ngit merge task/hats-2062",
     ],
 )
 def test_classifier_flags_task_merge(command: str) -> None:
@@ -53,6 +55,7 @@ def test_classifier_flags_task_merge(command: str) -> None:
         "git switch main && git merge --no-ff task/hats-2062",
         "git checkout -f master && git merge task/prox-619",
         "git merge task/prox-619; git checkout master",
+        "git checkout master\ngit merge task/prox-619",
     ],
 )
 def test_classifier_flags_merge_with_base_switch(command: str) -> None:
@@ -69,6 +72,7 @@ def test_classifier_flags_merge_with_base_switch(command: str) -> None:
         "git push origin master",
         "git checkout master",
         "echo git merge task/prox-619",  # prose, not a merge command
+        "git merge master\necho task/prox-619",  # task ref on a later line
     ],
 )
 def test_classifier_passes_non_task_merges(command: str) -> None:
@@ -150,6 +154,25 @@ def test_deny_cd_into_master_from_a_task_branch(repo_on_master: Path, tmp_path: 
     _git(repo_on_master, "worktree", "add", "-q", "-b", "task/hats-2062", str(wt))
     reason = _deny_reason(_run_guard(f"cd {repo_on_master} && git merge task/prox-619", cwd=wt))
     assert "ai-hats wt merge" in reason
+
+
+def test_deny_multiline_cd_into_master_from_a_task_branch(
+    repo_on_master: Path, tmp_path: Path
+) -> None:
+    wt = tmp_path / "wt"
+    _git(repo_on_master, "worktree", "add", "-q", "-b", "task/hats-2062", str(wt))
+    reason = _deny_reason(_run_guard(f"cd {repo_on_master}\ngit merge task/prox-619", cwd=wt))
+    assert "ai-hats wt merge" in reason
+
+
+def test_allow_multiline_cd_into_task_worktree_from_master(
+    repo_on_master: Path, tmp_path: Path
+) -> None:
+    wt = tmp_path / "wt"
+    _git(repo_on_master, "worktree", "add", "-q", "-b", "task/hats-2062", str(wt))
+    run = _run_guard(f"echo hi\ncd {wt} && git merge task/prox-619", cwd=repo_on_master)
+    assert run.returncode == 0
+    assert run.stdout == "", run.stderr
 
 
 def test_unreadable_merge_command_is_refused(repo_on_master: Path) -> None:

@@ -2629,6 +2629,33 @@ as a claim to check, not as evidence.
 - **expect** — the alias reaches the provider argv as `--model fable` and the report still spawns nothing; `execute --interactive --model` gets past the batch-only guard and dies later, on the unknown provider; `--isolation` is still refused by that same guard
 - **why** — `-m` used to reach the provider verbatim and die there ("unknown option '-m'"), and `execute --interactive --model` was refused with "the interactive runner cannot act on it" — a claim the pass-through argv had always disproved. The `--isolation` row is the positive control: without it, a guard that stopped refusing everything would read as a pass.
 
+## `test_multiline_hook_chain.py`
+
+*pins HATS-1952*
+
+- **flow** — an agent runs multiline Bash commands across the composed PreToolUse chain
+- **cmds**
+
+  ```console
+  cd <project> && ai-hats wt merge task/hats-1
+  cd <project>
+  ai-hats wt merge task/hats-1
+  cd <project>
+  rack transition HATS-1 done
+  echo hi
+  rm -rf volumes/
+  echo hi
+  AI_HATS_FUTURE_GATE_ACK=1 make done-gate
+  echo hi
+  git reset --hard HEAD~1
+  cat <<'EOF' > /tmp/note.md
+  ai-hats wt merge
+  EOF
+  ```
+
+- **expect** — multiline commands get the same ask/deny verdicts and consent tickets as their `&&` equivalents, `cd <worktree>` after a newline avoids false `wt_git_gate` denials, and non-shell heredoc data does not false-positive
+- **why** — three hook parsers split with shlex(whitespace_split=True), which treated newlines as spaces and left every Bash guard blind from line 2 onward
+
 ## `test_nested_consent_wrapper.py`
 
 *pins HATS-1806*

@@ -32,9 +32,9 @@ else:
             continue
         break
 try:
-    from shell_walk import _tokens, leading_assignments, segments
+    from shell_walk import leading_assignments, split_commands
 except ImportError:  # the parser is this guard's eyes — it must not guess without them
-    segments = None  # type: ignore[assignment]
+    split_commands = None  # type: ignore[assignment]
 
 try:
     from bypass_journal import journal_bypass, journal_catch
@@ -89,11 +89,11 @@ def granted_by(command: str) -> list[str] | None:
     Unreadable is not the same as clean, and the caller says so out loud: refusing on
     a guess and passing on one are both worse than a journalled fail-open."""
     try:
-        tokens = _tokens(command)
+        parsed = split_commands(command)
     except ValueError:
         return None
     found: list[str] = []
-    for segment in segments(tokens):
+    for segment in parsed:
         found.extend(n for n in leading_assignments(segment) if is_self_grantable(n))
     return found
 
@@ -116,7 +116,7 @@ def _reason(flags: list[str]) -> str:
 
 
 def main() -> int:
-    if segments is None:
+    if split_commands is None:
         journal_bypass("fail-open", "shell_walk.py missing", hook="ack_prefix_guard.py")
         return 0
 

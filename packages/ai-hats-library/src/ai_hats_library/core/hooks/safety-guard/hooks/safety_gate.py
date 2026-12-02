@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -60,6 +59,12 @@ except ImportError:  # helper absent -> say so; never skip quietly
 
 
 _backlog_off_journaled = False
+_shell_walk_off_journaled = False
+
+try:
+    from shell_walk import split_commands_with_heredocs as _split_commands_with_heredocs
+except ImportError:  # the parser is this guard's eyes — record blindness, never guess
+    _split_commands_with_heredocs = None
 
 # HATS-1642 — the ticket the ask hands to the rack process. Imported, never
 # re-spelled: one module owns the nonce and the directory.
@@ -174,8 +179,6 @@ PROTECTED_DIRS = ("volumes", "data", "storage", "runs")
 
 SQL_CLIENTS = ("psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "mongo", "clickhouse-client")
 
-OPERATORS = (";", "&&", "||", "|", "&")
-
 #: Binaries that run ANOTHER binary. The list is names only — how many operands
 #: each one eats before the real command is deliberately NOT modelled; see
 #: :func:`command_slices` for why.
@@ -185,37 +188,29 @@ WRAPPERS = (
     *_RUNNERS,
 )  # fmt: skip
 
-#: Every shape bash writes a file with. `shlex(punctuation_chars=True)` hands the
-#: operator over as ONE token, so `>|` (the noclobber escape) and `&>` are simply
-#: not reachable by looking for `>`.
+#: Every shape bash writes a file with. `shell_walk` hands the operator over as
+#: ONE token, so `>|` (the noclobber escape) and `&>` are simply not reachable
+#: by looking for `>`.
 REDIRECTS = (">", ">>", ">|", "&>", "&>>", ">&")
 
 
-def parse_commands(cmd_string: str):
-    """Split into logical commands as token lists, honouring quotes.
-
-    A regex split on the operators turns a quoted argument into a phantom
-    command — a ripgrep regex containing ``|git push`` synthesised a push that
-    was never issued (HATS-1253 R5).
-    """
+def _parse_commands_with_heredocs(cmd_string: str) -> list[tuple[list[str], list[str]]]:
+    """Split via ``shell_walk`` into ``(tokens, heredoc_bodies)`` per logical command."""
+    global _shell_walk_off_journaled
+    if _split_commands_with_heredocs is None:
+        if not _shell_walk_off_journaled:
+            _shell_walk_off_journaled = True
+            journal_bypass("fail-open", "shell_walk.py missing", hook="safety_gate.py")
+        return []
     try:
-        lexer = shlex.shlex(cmd_string, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
+        return _split_commands_with_heredocs(cmd_string)
     except ValueError:
         return []  # unbalanced quotes — nothing reliable to inspect
 
-    commands, current = [], []
-    for tok in tokens:
-        if tok in OPERATORS:
-            if current:
-                commands.append(current)
-                current = []
-        else:
-            current.append(tok)
-    if current:
-        commands.append(current)
-    return commands
+
+def parse_commands(cmd_string: str):
+    """Split into logical commands as token lists, honouring POSIX quoting and newlines."""
+    return [tokens for tokens, _heredocs in _parse_commands_with_heredocs(cmd_string)]
 
 
 def get_bin(tokens):
@@ -781,10 +776,10 @@ def logical_commands(cmd: str, depth: int = 0) -> list:
     Measured 2026-09-18: with this half unread, `bash -c 'ai-hats wt merge …'`
     raised no question and the engine refused with a verb only a human can type.
     """  # comment-length: allow — the placement rule and the R5 boundary
-    segments = parse_commands(cmd)
-    heads = [tokens[0] for tokens in segments]
+    parsed = _parse_commands_with_heredocs(cmd)
+    heads = [tokens[0] for tokens, _heredocs in parsed]
     found = []
-    for index, tokens in enumerate(segments):
+    for index, (tokens, heredocs) in enumerate(parsed):
         head = heads[index]
         ordinal = sum(1 for h in heads[:index] if h == head)
         total = sum(1 for h in heads if h == head)
@@ -792,7 +787,7 @@ def logical_commands(cmd: str, depth: int = 0) -> list:
         if depth >= MAX_WRAPPER_DEPTH:
             continue
         for args in command_slices(tokens):
-            for payload in shell_payloads(get_bin(args), args):
+            for payload in shell_payloads(get_bin(args), args, heredocs):
                 for inner in logical_commands(payload, depth + 1):
                     found.append(LogicalCommand(head, ordinal, total, inner.tokens, True))
     return found
@@ -1248,17 +1243,19 @@ SHELL_C_FLAG = re.compile(r"\A-[a-z]*c\Z")
 MAX_WRAPPER_DEPTH = 3
 
 
-def shell_payloads(cmd_bin: str, args) -> list:
-    """The command lines a `sh -c '…'` style call hands to a shell."""
+def shell_payloads(cmd_bin: str, args, heredocs=()) -> list:
+    """The command lines a `sh -c '…'` or `sh <<EOF` call hands to a shell."""
     if cmd_bin not in SHELLS:
         return []
-    return [
+    payloads = [
         args[i + 1] for i, tok in enumerate(args) if SHELL_C_FLAG.match(tok) and i + 1 < len(args)
     ]
+    payloads.extend(heredocs)
+    return payloads
 
 
 def check_command(cmd_string: str, depth: int = 0) -> str:
-    for tokens in parse_commands(cmd_string):
+    for tokens, heredocs in _parse_commands_with_heredocs(cmd_string):
         reason = check_self_grant(tokens)
         if reason:
             return reason
@@ -1271,7 +1268,7 @@ def check_command(cmd_string: str, depth: int = 0) -> str:
                 continue
 
             if depth < MAX_WRAPPER_DEPTH:
-                for payload in shell_payloads(cmd_bin, args):
+                for payload in shell_payloads(cmd_bin, args, heredocs):
                     reason = check_command(payload, depth + 1)
                     if reason:
                         return reason
