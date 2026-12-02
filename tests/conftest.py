@@ -523,6 +523,20 @@ def _isolate_git_env(monkeypatch):
     yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_ai_hats_user_home_session(tmp_path_factory):
+    """Pin ``AI_HATS_USER_HOME`` before module-scoped fixtures run.
+
+    Module-scoped e2e fixtures (such as ``hooked_project``) run before the
+    function-scoped ``_isolate_ai_hats_user_home`` below; without a session
+    floor they read the developer's ``~/.ai-hats`` locally while CI has none.
+    """
+    home = tmp_path_factory.mktemp("_ai_hats_user_home_session")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("AI_HATS_USER_HOME", str(home))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _isolate_ai_hats_user_home(monkeypatch, tmp_path):
     """Pin ``AI_HATS_USER_HOME`` to an empty per-test dir for EVERY test (HATS-814).
