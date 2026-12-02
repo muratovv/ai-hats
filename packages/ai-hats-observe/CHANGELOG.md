@@ -4,6 +4,15 @@ All notable changes to `ai-hats-observe` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [0.25.0]
+
+Terms stripped by a later negation or override are visible in the audit, not only in raw `metrics.json`.
+
+### Added
+
+- `CompositionNames.removed`: `(name, brought_by, removed_by)` tuples extracted from `trace` entries with `removed_by is not None` (`rules::` and `skills::` prefixes stripped to match the active buckets).
+- `Session._render_composition_md` (used by `init_audit` and `AuditWriter.build`): renders `- **Removed**: <name> (brought by <by>, removed by <rem>)` when `names.removed` is non-empty; omitted otherwise.
+
 ## [0.24.1]
 
 A session that learned its provider id after launch still resolves that transcript.

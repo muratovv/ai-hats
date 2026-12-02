@@ -1,0 +1,4 @@
+schema_version: 1
+type: override
+apply: "^trait-agent$"
+expr: "+ ai-hats-quality-gate"

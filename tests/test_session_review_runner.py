@@ -618,7 +618,9 @@ def test_render_composition_on_the_plan_record():
     assert f"Role: {facts.role}" in out
     assert "trait-base (maintainer)" in out
     assert "personal-workflow (overrides::global)" in out
-    assert "dev::shell" not in out  # removed by the expression
+    traits_line = next(line for line in out.splitlines() if line.startswith("Traits:"))
+    assert "dev::shell" not in traits_line  # removed by the expression
+    assert "Removed: dev::shell (brought by maintainer, removed by maintainer - dev::shell)" in out
     assert "global_rule_destructive_actions (trait-base)" in out
     assert "tracker-path-format (overrides::global)" in out
     assert "design-minimalism (trait-base)" in out
@@ -657,6 +659,7 @@ def test_render_composition_handles_empty_buckets():
     assert "Skills: (none)" in out
     assert "Rules:  (none)" in out
     assert "trait-base (bare)" in out
+    assert "Removed:" not in out
 
 
 def test_composition_names_reads_what_composition_record_writes(tmp_path: Path):

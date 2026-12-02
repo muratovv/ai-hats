@@ -75,7 +75,7 @@ With `--headless`: runs Phase 1 only (CI/cron-safe).
 
 The Phase 2 preamble carries two substitutions: `{draft_body}` and `{inbox_digest}` (`_build_inbox_digest`). The digest is a compact open-PROP inventory — counts, plus leaders by votes and by age — because Phase 2 otherwise sees only what Phase 1 chose to mention, which is how a judge session missed a 136-card inbox. An overridden injection that drops `{inbox_digest}` gets the digest appended and a warning, never silence.
 
-Both this command and `reflect all` also write a pre-flight handoff to `<ai_hats_dir>/sessions/retros/reflect-all/<ts>-handoff.md` (`_build_handoff`, `src/ai_hats/cli/reflect.py:900`) and share the `judge/<ts>-report.md` namespace.
+Both this command and `reflect all` also write a pre-flight handoff to `<ai_hats_dir>/sessions/retros/reflect-all/<ts>-handoff.md` (`_build_handoff`, `src/ai_hats/cli/reflect.py:911`) and share the `judge/<ts>-report.md` namespace.
 
 ### `ai-hats reflect role <target>` / `reflect roles`
 

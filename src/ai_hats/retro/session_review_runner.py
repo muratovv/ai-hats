@@ -263,20 +263,31 @@ class SessionReviewRunner:
             f"Traits: {_fmt(names.traits)}",
             f"Rules:  {_fmt(names.rules)}",
             f"Skills: {_fmt(names.skills)}",
-            "",
-            "The tag after each name is what brought it: a role or trait name = "
-            "the composite whose expansion carried it (a framework default); "
-            "`(overrides::global)` = the user's `~/.ai-hats/customizations.yaml`; "
-            "`(overrides::project)` = this project's `ai-hats.yaml::customizations`; "
-            "`(expression)` = added by the launched role expression itself. A "
-            "session before 2026-09-16 carries the older tags instead: "
-            "`(built-in)` = a framework default, `(global)` = the user's overlay, "
-            "`(project)` = this project's overlay. When "
-            "citing why a behaviour occurred (or didn't), the tag tells you "
-            "whether the issue belongs to framework defaults, the user's personal "
-            "overlay, or this project's overlay — useful for the proposal's "
-            "`target` field.",
         ]
+        if names.removed:
+            lines.append(
+                "Removed: "
+                + ", ".join(
+                    f"{n} (brought by {by}, removed by {rem})" for n, by, rem in names.removed
+                )
+            )
+        lines.extend(
+            [
+                "",
+                "The tag after each name is what brought it: a role or trait name = "
+                "the composite whose expansion carried it (a framework default); "
+                "`(overrides::global)` = the user's `~/.ai-hats/customizations.yaml`; "
+                "`(overrides::project)` = this project's `ai-hats.yaml::customizations`; "
+                "`(expression)` = added by the launched role expression itself. A "
+                "session before 2026-09-16 carries the older tags instead: "
+                "`(built-in)` = a framework default, `(global)` = the user's overlay, "
+                "`(project)` = this project's overlay. When "
+                "citing why a behaviour occurred (or didn't), the tag tells you "
+                "whether the issue belongs to framework defaults, the user's personal "
+                "overlay, or this project's overlay — useful for the proposal's "
+                "`target` field.",
+            ]
+        )
         return "\n".join(lines)
 
     def _render_open_proposals(self, session_id: str) -> str:
