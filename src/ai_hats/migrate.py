@@ -39,6 +39,8 @@ from pathlib import Path
 
 import yaml
 
+from .paths.constants import PROJECT_CONFIG
+
 LAYERS = ("core", "usage", "ai-hats-dev")
 EXPERIMENTAL = "experimental"
 SCHEMA_VERSION = 1
@@ -1345,7 +1347,7 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
         _write_customizations(
             _load_yaml(customs).get("customizations") or {}, out, notes, known, staged
         )
-    project_file = home / "ai-hats.yaml"
+    project_file = home / PROJECT_CONFIG
     project = _load_yaml(project_file) if project_file.is_file() else None
     if project is not None and "customizations" in project:
         _write_customizations(project.get("customizations") or {}, out, notes, known, staged)
@@ -1410,7 +1412,7 @@ def migrate_home(home: Path, out: Path, known: set[str] | None) -> list[str]:
                 staged.append((out / src.relative_to(generated), src))
         _flush(staged)
     if pending_config is not None:
-        config_path = home / "ai-hats.yaml"
+        config_path = home / PROJECT_CONFIG
         if not config_path.is_file() or config_path.read_text() != pending_config:
             config_path.write_text(pending_config)
     return notes
