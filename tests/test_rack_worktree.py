@@ -67,7 +67,7 @@ def project(tmp_path):
     p = tmp_path / "project"
     p.mkdir()
     _init_git(p)
-    (p / ".agent").mkdir()
+    (p / ".agent" / "ai-hats").mkdir(parents=True)
     return p
 
 
@@ -217,7 +217,7 @@ def test_review_to_execute_reworks_without_merge(project):
 
 def test_no_worktree_in_non_git_project(tmp_path):
     plain = tmp_path / "plain"
-    (plain / ".agent").mkdir(parents=True)
+    (plain / ".agent" / "ai-hats").mkdir(parents=True)
     kernel = _kernel(plain)
     _to_execute(kernel, plain)
     assert _active(plain, "T-1") is None

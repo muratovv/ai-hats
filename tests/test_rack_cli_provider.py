@@ -36,7 +36,7 @@ def test_drift_renders_rebase_first_recipe(capsys, tmp_path, monkeypatch):
     """HATS-1307: the recipe leads with the remedy `rack transition` can use."""
     from ai_hats_wt import WorktreeDriftError
 
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     wt_path = tmp_path / "wt-hats-1"
     exc = WorktreeDriftError(
@@ -63,7 +63,7 @@ def test_drift_recipe_without_refs_uses_placeholders(capsys, tmp_path, monkeypat
     """A drift error raised without ref attributes still renders a shaped recipe."""
     from ai_hats_wt import WorktreeDriftError
 
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     handled = CliKernelProvider().handle_error(
         WorktreeDriftError("moved"), as_json=False, task_id="HATS-1"
@@ -77,7 +77,7 @@ def test_drift_recipe_without_refs_uses_placeholders(capsys, tmp_path, monkeypat
 def test_base_branch_mismatch_renders_checkout_recipe(capsys, tmp_path, monkeypatch):
     from ai_hats_wt import WorktreeBaseBranchMismatchError
 
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     exc = WorktreeBaseBranchMismatchError("wandered-feature", "master")
     handled = CliKernelProvider().handle_error(exc, as_json=False, task_id="HATS-1")

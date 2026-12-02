@@ -69,7 +69,7 @@ def test_rack_hyp_create_honors_ai_hats_dir_sandbox_write(tmp_path):
 
     main_proj = tmp_path / "main"
     main_proj.mkdir()
-    (main_proj / ".agent").mkdir()
+    (main_proj / ".agent" / "ai-hats").mkdir(parents=True)
 
     sbx_dir = tmp_path / "sandbox"
     sbx_agent = sbx_dir / ".agent" / "ai-hats"
@@ -115,11 +115,11 @@ def test_rack_hyp_create_honors_ai_hats_dir_sandbox_write(tmp_path):
 def test_rack_foreign_pin_refuses_write_and_creates_nothing(tmp_path):
     main_proj = tmp_path / "main"
     main_proj.mkdir()
-    (main_proj / ".agent").mkdir()
+    (main_proj / ".agent" / "ai-hats").mkdir(parents=True)
 
     foreign_proj = tmp_path / "foreign"
     foreign_proj.mkdir()
-    (foreign_proj / ".agent").mkdir()
+    (foreign_proj / ".agent" / "ai-hats").mkdir(parents=True)
 
     sbx_dir = tmp_path / "sandbox"
     sbx_agent = sbx_dir / ".agent" / "ai-hats"

@@ -66,7 +66,7 @@ def project(tmp_path):
     (p / "README.md").write_text("# t")
     _git(p, "add", ".")
     _git(p, "-c", "commit.gpgsign=false", "commit", "-m", "init")
-    (p / ".agent").mkdir()
+    (p / ".agent" / "ai-hats").mkdir(parents=True)
     return p
 
 
@@ -166,7 +166,7 @@ def test_ownership_follows_the_backlog_while_worktrees_follow_the_anchor(tmp_pat
     different projects, and each side must stay where it belongs.
     """
     anchor = tmp_path / "anchor"
-    (anchor / ".agent").mkdir(parents=True)
+    (anchor / ".agent" / "ai-hats").mkdir(parents=True)
     backlog = tmp_path / "sbx"
     tasks_dir = backlog / ".agent" / "ai-hats" / "tracker" / "backlog" / "tasks"
     tasks_dir.mkdir(parents=True)

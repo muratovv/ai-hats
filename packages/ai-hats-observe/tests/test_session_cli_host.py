@@ -25,7 +25,7 @@ def test_layout_default_is_the_shared_core_resolver(tmp_path: Path) -> None:
     ``.agent/ai-hats``."""
     from ai_hats_observe.cli import _host
 
-    (tmp_path / ".agent").mkdir()
+    (tmp_path / ".agent" / "ai-hats").mkdir(parents=True)
     layout = _host._default_layout(tmp_path)
     assert layout.root == tmp_path.resolve()
     assert layout.sessions.runs == tmp_path.resolve() / ".agent" / "sessions" / "runs"

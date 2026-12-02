@@ -42,7 +42,7 @@ def git_project(tmp_path: Path) -> Path:
     _git(project, "config", "user.email", "test@test.com")
     _git(project, "config", "user.name", "Test")
     (project / "README.md").write_text("# Test")
-    (project / ".agent").mkdir()
+    (project / ".agent" / "ai-hats").mkdir(parents=True)
     _git(project, "add", ".")
     _git(project, "commit", "-m", "init")
     return project
