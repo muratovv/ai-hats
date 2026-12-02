@@ -10,31 +10,35 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-02
+
+### Added
+
+- **`ai-hats migrate` ships inside the distribution** (HATS-2208). The flat-library migrator is packaged as `ai-hats migrate` and `python -m ai_hats.migrate` inside the `ai-hats` wheel, and every unmigrated-catalog or schema-5 refusal names `ai-hats migrate`. `scripts/migrate_experimental.py` stays as a compatibility shim.
+- **Removed composition terms render in session audits and review prompts** (HATS-1977). `ai-hats-observe` 0.25.0 adds `CompositionNames.removed` and prints `- **Removed**: …` in `audit.md` and `SessionReviewRunner` when a negation or override drops a term. This package requires `ai-hats-observe>=0.25.0`.
+
 ### Removed
 
-- **`-re` and the old library catalogs** (HATS-2154). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). A launch with no flag and `ai-hats -r <expression>` both read the flat library. `-re` is an error and does not build a plan. The shipped library no longer has `roles/`, `traits/`, or `experimental/`. A layer that still has both old catalogs refuses and names the file and `scripts/migrate_experimental.py`. `migrate_experimental.py --root <dir> --cutover` migrates both layered and standalone `library.paths` roots in place; `--home ~/.ai-hats --out ~/.ai-hats/library` migrates user catalogs, customizations, and `library_paths.yaml` into `~/.ai-hats/library` and `~/.ai-hats/config.yaml`; `--home <dir> --out <dir>/libraries` rewrites that project's `ai-hats.yaml` to schema 5 and moves `active` and `venv` to `<ai_hats_dir>/local.yaml`. User-global library discovery reads `~/.ai-hats/library` when present. A schema 5 file that still has an old key is refused and names the migrator. Schema 4 still loads. Startup does not run the migrator.
+- **`-re` and the old library catalogs** (HATS-2154, HATS-2208). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). A launch with no flag and `ai-hats -r <expression>` both read the flat library. `-re` is an error and does not build a plan. The shipped library no longer has `roles/`, `traits/`, or `experimental/`, and `candidate_roots` no longer reads `experimental/` shadows. A layer that still has old catalogs refuses and names the file and `ai-hats migrate`. `ai-hats migrate --root <dir> --cutover` migrates both layered and standalone `library.paths` roots in place; `--home ~/.ai-hats --out ~/.ai-hats/library` migrates user catalogs, customizations, and `library_paths.yaml` into `~/.ai-hats/library` and `~/.ai-hats/config.yaml`; `--home <dir> --out <dir>/libraries` rewrites that project's `ai-hats.yaml` to schema 5 and moves `active` and `venv` to `<ai_hats_dir>/local.yaml`. User-global library discovery reads `~/.ai-hats/library` when present. A schema 5 file that still has an old key is refused and names `ai-hats migrate`. Schema 4 still loads. Startup does not run the migrator.
+
+### Deprecated
+
+- **Legacy `~/.ai-hats/library_paths.yaml`** (HATS-2208). Migration: [docs/migration-flat-library.md](docs/migration-flat-library.md). Continues to load as a fallback alongside `~/.ai-hats/config.yaml` in `0.20.0`, logging a deprecation warning that points to `ai-hats migrate --home ~/.ai-hats --out ~/.ai-hats/library`.
 
 ### Changed
 
-- **Runtime hooks no longer need skill stubs** (HATS-2199). Standalone declaration bundles materialize under `<session_cache>/hooks/<bundle>/`, while genuine skill-owned hooks keep their existing paths. The integrator's `Executable` carries declaration origin metadata, `ai-hats-core` 0.14.2 publishes the matching `ResolvedCheck` contract wording, and `ai-hats-library` 0.11.5 ships the five built-in moved bundles; the project library carries `worktree-venv`. This package requires `ai-hats-core>=0.14.2` and `ai-hats-library>=0.11.5`.
+- **Hook scripts resolve shared helpers via `AI_HATS_HOOK_LIB` without symlinks** (HATS-2182, HATS-2208). Session materialization mirrors shared hook helpers to `<session_cache>/hooks/_lib/`, all 16 hooks in `ai-hats-library` drop their relative symlinks, and `sdist.force-include` is removed. `ai-hats-library` 0.11.7 publishes the symlink-free wheel. This package requires `ai-hats-library>=0.11.7`.
+- **Runtime hooks no longer need skill stubs** (HATS-2199). Standalone declaration bundles materialize under `<session_cache>/hooks/<bundle>/`, while genuine skill-owned hooks keep their existing paths. The integrator's `Executable` carries declaration origin metadata, `ai-hats-core` 0.14.2 publishes the matching `ResolvedCheck` contract wording, and `ai-hats-library` 0.11.5+ ships the five built-in moved bundles; the project library carries `worktree-venv`. This package requires `ai-hats-core>=0.14.2`.
+- **`merge_order_check` moved to Python with cross-project card resolution** (HATS-2201). `ai-hats-library` 0.11.6 replaces the shell hook with a Python implementation that resolves task cards across registered rack roots.
 
 ### Fixed
 
 - **Worktree guards apply to sibling repositories** (HATS-2200). `wt_gate` no longer exempts a foreign main checkout, and Markdown below `library/` or `libraries/` is guarded too. The refusal names a `wt create` command for the target repository; linked worktrees, other documentation, non-git paths, and gitignored files remain allowed. `wt_git_gate` keeps the same cross-repository policy for destructive git commands.
 - **A silent launch uses the project's role** (HATS-2157). `ai-hats` and `ai-hats -p <provider>` with no expression take `active_role`, else `default_role`, when `library.default` and the machine `active` are both empty. This holds for every harness. The machine file is `ProjectLayout.local_config` (`ai-hats-core` 0.14.1).
-
-## [0.19.6] - 2026-11-08
-
-### Fixed
-
 - **Grok refreshes an expired access token before launch** (HATS-2144). When the persistent `auth.json` is already expired and the identity provider still accepts the refresh token, the new access token is written there and the session starts. A refused refresh leaves the file untouched and raises before grok starts.
 - **A consent refusal names no grant command** (HATS-2141). The line says the command did not run and to follow skill `consent-policy`. It no longer prints `consent <type> <minutes>`, which is the command an agent ran after a chat reply.
 - **A global file may name a component the user also ships** (HATS-2142). A project copy of the same name used to make that reference look foreign (`owned by project`). The name is allowed when a global or built-in owner also defines it, and the project copy stays last-wins. A name that exists only in the project is still refused.
-- **Kimi asks natively for role-declared consent operations** (HATS-2139). An approval executes the exact protected command once, including in a session that inherits `yolo`; reject and replay stay closed. `ai-hats-library` 0.11.4 publishes the matching ticket lifecycle.
-
-### Changed
-
-- **The library floor follows native Kimi consent** (HATS-1969, HATS-2139). `ai-hats-library` 0.11.4. This package requires `ai-hats-library>=0.11.4`.
+- **Kimi asks natively for role-declared consent operations** (HATS-2139). An approval executes the exact protected command once, including in a session that inherits `yolo`; reject and replay stay closed. `ai-hats-library` 0.11.4+ publishes the matching ticket lifecycle.
 
 ## [0.19.5] - 2026-11-05
 
@@ -3055,8 +3059,8 @@ were maintained in a private repository and documented in commit
 messages rather than this changelog. The Unreleased section above is
 where the public changelog history starts.
 
-[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.19.6...HEAD
-[0.19.6]: https://github.com/muratovv/ai-hats/compare/v0.19.5...v0.19.6
+[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/muratovv/ai-hats/compare/v0.19.5...v0.20.0
 [0.19.5]: https://github.com/muratovv/ai-hats/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/muratovv/ai-hats/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/muratovv/ai-hats/compare/v0.19.2...v0.19.3

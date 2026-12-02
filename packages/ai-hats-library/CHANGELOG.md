@@ -3,6 +3,14 @@
 All notable changes to this package are documented here. Versioning is semantic,
 on the library **format schema** (see README § Versioning).
 
+## 0.11.7
+
+- **Hook scripts decoupled from symlinks via `AI_HATS_HOOK_LIB`** (HATS-2182, HATS-2208). All 16 hook scripts resolve shared helpers through the session-mirrored `AI_HATS_HOOK_LIB` directory instead of relative symlinks; the 16 symlinks and `[tool.hatch.build.targets.sdist.force-include]` are removed.
+
+## 0.11.6
+
+- **`merge_order_check` ported to Python with cross-project lookup** (HATS-2201). Replaces `merge_order_check.sh` with `merge_order_check.py` and resolves task cards across registered rack roots.
+
 ## 0.11.5
 
 - **Standalone hook bundles ship without skill stubs** (HATS-2199). `safety-guard`, `command-lifetime`, `py-security-lint`, `comment-length-lint`, and `silent-fallback-gate` keep their payloads and declarations under `hooks/`; their `SKILL.md` entries and composition terms are gone. Genuine skills and skill-owned hooks are unchanged.
