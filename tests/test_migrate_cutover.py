@@ -6,9 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "scripts" / "migrate_experimental.py"
-
 _TRAIT = (
     "name: alpha\ninjection: |\n  ALPHA\ncomposition:\n  traits: []\n  rules: []\n  skills: []\n"
 )
@@ -16,7 +13,10 @@ _TRAIT = (
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=60
+        [sys.executable, "-m", "ai_hats.migrate", *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
 
 

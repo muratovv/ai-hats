@@ -110,7 +110,7 @@ class ProjectConfig(_YamlModel):
                 f"ai-hats (knows <={KNOWN_SCHEMA_VERSION}) — run 'ai-hats self update'."
             )
         # Schema 4 still loads. Rewriting it here is what took down a live checkout:
-        # the file is migrated only by scripts/migrate_experimental.py.
+        # the file is migrated only by `ai-hats migrate`.
         if isinstance(on_disk_version, int) and on_disk_version >= 5:
             old = next(
                 (
@@ -129,7 +129,7 @@ class ProjectConfig(_YamlModel):
             if old is not None:
                 raise ProjectConfigError(
                     f"{path}: old config key {old!r} — run "
-                    f"python scripts/migrate_experimental.py --home {path.parent} "
+                    f"ai-hats migrate --home {path.parent} "
                     f"--out {path.parent / 'libraries'}"
                 )
         if data.get("schema_version", 1) < 2:

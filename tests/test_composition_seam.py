@@ -53,7 +53,7 @@ def test_seam_routes_through_facade(tmp_path: Path):
 
     asm = _fake_assembler(["judge"], tmp_path)
     with patch("ai_hats.assembler.Assembler", return_value=asm):
-        with pytest.raises(ProcessingError, match="migrate_experimental.py"):
+        with pytest.raises(ProcessingError, match="ai-hats migrate"):
             build_composition_payload(tmp_path, role_override="judge")
 
 
@@ -93,7 +93,7 @@ def test_seam_refuses_a_lossy_composition_for_any_role(tmp_path: Path):
         asm.project_config.active_role = "ghost"
         asm.project_config.default_role = "ghost"
         with patch("ai_hats.assembler.Assembler", return_value=asm):
-            with pytest.raises(ProcessingError, match="migrate_experimental.py"):
+            with pytest.raises(ProcessingError, match="ai-hats migrate"):
                 build_composition_payload(tmp_path, role_override=override)
 
 
@@ -104,7 +104,7 @@ def test_seam_lenient_mode_skips_the_existence_raise(tmp_path: Path):
     asm = _fake_assembler([], tmp_path)
     _plant_old_role(tmp_path, "ghost")
     with patch("ai_hats.assembler.Assembler", return_value=asm):
-        with pytest.raises(ProcessingError, match="migrate_experimental.py"):
+        with pytest.raises(ProcessingError, match="ai-hats migrate"):
             build_composition_payload(tmp_path, role_override="ghost", strict=False)
 
 

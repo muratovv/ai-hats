@@ -479,11 +479,11 @@ def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
     monkeypatch.setenv("AI_HATS_USER_HOME", str(home))
     monkeypatch.setenv("HOME", str(home))
 
-    script = Path(__file__).resolve().parent.parent / "scripts" / "migrate_experimental.py"
     subprocess.run(
         [
             sys.executable,
-            str(script),
+            "-m",
+            "ai_hats.migrate",
             "--home",
             str(user_root),
             "--out",
@@ -510,7 +510,15 @@ def test_migrated_home_does_not_double_apply_overlays_user_rules_or_dropins(
     dropin.chmod(0o755)
 
     subprocess.run(
-        [sys.executable, str(script), "--home", str(proj), "--out", str(proj / "libraries")],
+        [
+            sys.executable,
+            "-m",
+            "ai_hats.migrate",
+            "--home",
+            str(proj),
+            "--out",
+            str(proj / "libraries"),
+        ],
         check=True,
         capture_output=True,
         text=True,

@@ -1,9 +1,8 @@
 # Migration: flat library
 
-The unreleased version removes the candidate flag and the old library
-catalogs. The flat library is the only launch. This page is the breaking-change
-note required by the release protocol [1]. The version number is not bumped
-here; the entry lives under Unreleased until the release that ships it.
+Version `0.20.0` removes the candidate flag and the old library catalogs. The
+flat library is the only launch. This page is the breaking-change note required
+by the release protocol [1].
 
 **Your task data is not touched.** The tracker layout is unchanged.
 
@@ -31,7 +30,7 @@ From the checkout that holds an old library root — either a layered root
 root (`roles/`, `traits/`, `rules/`, `skills/`):
 
 ```bash
-python scripts/migrate_experimental.py --root <library> --cutover
+ai-hats migrate --root <library> --cutover
 ```
 
 A second run changes nothing. A file that is not the old catalog and already
@@ -46,13 +45,16 @@ user-level `roles/` / `traits/` / `rules/` / `skills/`:
 
 ```bash
 # User home: flat library moves to ~/.ai-hats/library, library_paths.yaml -> ~/.ai-hats/config.yaml
-python scripts/migrate_experimental.py --home ~/.ai-hats --out ~/.ai-hats/library
+ai-hats migrate --home ~/.ai-hats --out ~/.ai-hats/library
 
 # Project directory: if <dir>/libraries has old catalogs (roles/traits/rules/skills),
 # cut it over first, then migrate the project config, customizations, user-rules and drop-ins:
-python scripts/migrate_experimental.py --root <dir>/libraries --cutover
-python scripts/migrate_experimental.py --home <dir> --out <dir>/libraries
+ai-hats migrate --root <dir>/libraries --cutover
+ai-hats migrate --home <dir> --out <dir>/libraries
 ```
+
+Inside a Python virtual environment with `ai-hats` installed, `python -m ai_hats.migrate`
+accepts the same flags.
 
 That command writes the flat library files (composites, overrides, rules,
 skills, hooks) into `--out`. When `<dir>/library_paths.yaml` exists, it writes
@@ -66,14 +68,18 @@ config files are not written under `--out`. A second run changes nothing.
 
 A schema 5 file that still has `default_role`, `active_role`, `library_paths`,
 `customizations`, or `venv_path` is refused. The message names this command.
-Schema 4 still loads, and startup does not rewrite it. An automatic rewrite of
-that file is what took down a live checkout; run the command yourself.
+Schema 4 `ai-hats.yaml` and legacy `~/.ai-hats/library_paths.yaml` still load in
+`v0.20.0`, and startup does not rewrite them (`library_paths.yaml` emits a
+deprecation warning pointing at `ai-hats migrate`). An automatic rewrite of that
+file is what took down a live checkout; run the command yourself.
 
 ## Timeline
 
-No earlier release warned on these surfaces. The removal and the migrator ship
-together in the unreleased version. Live roots on a machine (`~/.ai-hats` and
-other projects) are not migrated by this change; run the command there yourself
-when you choose to.
+No earlier release warned on `-re` or the old catalogs; the removal and the
+packaged `ai-hats migrate` command ship together in `v0.20.0`. Legacy
+`~/.ai-hats/library_paths.yaml` is deprecated in `v0.20.0` (loads with a warning)
+and scheduled for removal in a later MAJOR release. Live roots on a machine
+(`~/.ai-hats` and other projects) are not migrated automatically; run the
+command there yourself when you choose to.
 
 [1]: RELEASING.md

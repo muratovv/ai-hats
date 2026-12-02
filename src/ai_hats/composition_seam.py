@@ -260,14 +260,11 @@ def _refuse_unmigrated(project_dir: Path, roots) -> None:
         if old_file is None:
             continue
         if root.path.name in LIBRARY_LAYERS:
-            cmd = f"python scripts/migrate_experimental.py --root {root.path.parent} --cutover"
+            cmd = f"ai-hats migrate --root {root.path.parent} --cutover"
         elif root.path.name == ".ai-hats":
-            cmd = (
-                f"python scripts/migrate_experimental.py --home {root.path} "
-                f"--out {root.path / 'library'}"
-            )
+            cmd = f"ai-hats migrate --home {root.path} --out {root.path / 'library'}"
         else:
-            cmd = f"python scripts/migrate_experimental.py --root {root.path} --cutover"
+            cmd = f"ai-hats migrate --root {root.path} --cutover"
         raise ProcessingError(f"{old_file}: old library catalog — run {cmd}")
 
 
@@ -312,8 +309,7 @@ def _candidate_plan(
     _refuse_unmigrated(project_dir, roots)
     if not roots:
         raise ProcessingError(
-            f"{project_dir}: no library root to read — "
-            "python scripts/migrate_experimental.py --root <library> --cutover"
+            f"{project_dir}: no library root to read — ai-hats migrate --root <library> --cutover"
         )
     plan = compose(
         expression or None,

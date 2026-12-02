@@ -390,6 +390,7 @@ from . import (  # noqa: E402
     headless as headless_mod,
     list_cmd,
     maintenance,
+    migrate as migrate_mod,
     reflect as reflect_mod,
     session,
     wait as wait_mod,
@@ -455,6 +456,9 @@ main.add_command(session.session)
 
 # Wait — block-in-session until an event happens
 main.add_command(wait_mod.wait_cmd)
+
+# Migrate — flat library and schema-5 config migration
+main.add_command(migrate_mod.migrate_cmd)
 
 # The legacy `ai-hats task` groups (task/hyp/proposal/attach) are
 # unmounted — rack is the only backlog surface; the tracker package is being removed entirely.

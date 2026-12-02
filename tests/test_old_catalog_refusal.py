@@ -31,7 +31,7 @@ def test_a_roles_only_catalog_does_not_launch_through_the_reference_reader(
         "schema_version: 4\nai_hats_dir: .agent/ai-hats\nprovider: claude\ndefault_role: keeper\n"
     )
 
-    with pytest.raises(ProcessingError, match="migrate_experimental.py") as caught:
+    with pytest.raises(ProcessingError, match="ai-hats migrate") as caught:
         build_composition_payload(project, role_override="keeper", provider_name="claude")
 
     text = str(caught.value)
@@ -58,7 +58,7 @@ def test_old_catalog_on_the_library_path_is_unchanged(tmp_path: Path, monkeypatc
         f"library_paths:\n  - {copy}\n"
     )
 
-    with pytest.raises(ProcessingError, match="migrate_experimental.py") as caught:
+    with pytest.raises(ProcessingError, match="ai-hats migrate") as caught:
         build_preview_payload(project, role="keeper")
 
     text = str(caught.value)
