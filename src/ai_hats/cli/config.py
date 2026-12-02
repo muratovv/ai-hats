@@ -5,8 +5,8 @@ from __future__ import annotations
 import click
 
 from ..paths import PROJECT_CONFIG
-from ._entry import resolve_project
-from ._helpers import console
+from ._entry import resolve_project, resolve_project_from_cwd
+from ._helpers import console, cwd_scoped
 
 
 @click.group()
@@ -36,6 +36,7 @@ def config_feedback_show():
     )
 
 
+@cwd_scoped
 @config_feedback.command("session-retro")
 @click.argument("policy", required=False, type=click.Choice(["off", "always", "smart", "hint"]))
 @click.option("--threshold", help="Smart threshold (turns=N,tool_calls=N)")
@@ -48,7 +49,7 @@ def config_feedback_session_retro(
     """Configure session-retro policy and options."""
     from ..models import FeedbackPolicy
 
-    project = resolve_project(writes=True)
+    project = resolve_project_from_cwd()
     path = project.layout.root / PROJECT_CONFIG
     cfg = project.config
     sr = cfg.feedback.session_retro

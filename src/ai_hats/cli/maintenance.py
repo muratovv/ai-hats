@@ -19,7 +19,7 @@ from ..paths import PROJECT_CONFIG, ENV_AI_HATS_VENV, ProjectConfigError
 from ..constants import ENV_REPO_URL, ENV_LAUNCHER_DEST, LAUNCHER_CONTRACT, PINNED_PYTHON
 from ai_hats_core.layout import CacheLayout, ProjectLayout, ProjectNotFoundError, VersionsLayout
 
-from ._helpers import _assembler, console, logger
+from ._helpers import _assembler, console, cwd_scoped, logger
 
 if TYPE_CHECKING:
     from ..channel import ChannelResolution
@@ -1054,15 +1054,15 @@ def _snapshot_dep_versions() -> dict[str, str]:
     return {item["name"].lower(): item.get("version", "") for item in items if "name" in item}
 
 
-def _snapshot_library() -> dict[str, set[str]]:
+def _snapshot_library(project_dir: Path | None = None) -> dict[str, set[str]]:
     """Snapshot available component names from built-in + global library paths."""
     from ..library_paths import user_global_library_paths
     from ..paths import builtin_library_layers, builtin_library_root
     from ..processing import candidate_roots
     from ..processing.catalog import list_roles, list_rules, list_skills, list_traits
 
-    paths = [*builtin_library_layers(), *user_global_library_paths()]
-    roots = candidate_roots(paths, builtin_root=builtin_library_root())
+    paths = [*builtin_library_layers(project_dir), *user_global_library_paths()]
+    roots = candidate_roots(paths, builtin_root=builtin_library_root(project_dir))
     return {
         "role": set(list_roles(roots)),
         "trait": set(list_traits(roots)),
@@ -1437,6 +1437,7 @@ def _invalidate_update_cache(cache: CacheLayout) -> None:
         pass  # ImportError: update_check missing → nothing to invalidate
 
 
+@cwd_scoped
 @click.command()
 @click.option(
     "--migrate-force",
@@ -1521,9 +1522,9 @@ def update(
     if "/.venv/bin/python" in sys.executable or "/versions/" in sys.executable:
         console.print(f"[dim]Target venv:[/] {sys.executable}")
 
-    from ._entry import resolve_project_lenient
+    from ._entry import resolve_project_from_cwd_lenient
 
-    layout = resolve_project_lenient(writes=True).layout
+    layout = resolve_project_from_cwd_lenient().layout
     project_dir = layout.root
 
     # The harness channel (config) selects BOTH the install source and
@@ -1677,7 +1678,7 @@ def update(
                 sys.exit(DOWNGRADE_REFUSAL_EXIT_CODE)
 
     # 1. Snapshot before update
-    before_lib = _snapshot_library()
+    before_lib = _snapshot_library(project_dir)
     before_deps = _snapshot_dep_versions()
     config_path = project_dir / PROJECT_CONFIG
     active_role = None
@@ -1865,7 +1866,7 @@ def update(
         console.print("  If anything misbehaves, run: ai-hats   (it will self-heal)")
 
     # 4. Library diff
-    after_lib = _snapshot_library()
+    after_lib = _snapshot_library(project_dir)
     console.print("\n[bold]Library:[/]")
     if not _format_component_diff(before_lib, after_lib):
         console.print("  [dim]No changes[/]")

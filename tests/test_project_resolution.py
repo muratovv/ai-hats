@@ -253,7 +253,7 @@ def test_project_venv_env_override_beats_versions(tmp_path, monkeypatch):
     assert project_at(tmp_path, os.environ).venv == override
 
 
-# -- a writer under a live session refuses a cwd in another project ----------
+# -- cwd-scoped writers ignore the session envelope --------------------------
 
 
 def _envelope_for(main: Path) -> dict[str, str]:
@@ -264,42 +264,71 @@ def _envelope_for(main: Path) -> dict[str, str]:
     ).to_env()
 
 
-def test_a_writer_refuses_a_foreign_cwd_under_the_envelope(tmp_path: Path) -> None:
-    """The defect: ``cd other && ai-hats config set -r X`` inside a session wrote
-    X into the SESSION's ai-hats.yaml — the envelope wins the root (ADR-0024)
-    and nothing said which project was edited."""
-    import click
-
-    from ai_hats.cli._entry import resolve_project
+def test_cwd_writer_resolves_other_project_ignoring_envelope(tmp_path: Path) -> None:
+    """Repo-mutating commands resolve structurally from cwd, never from the
+    session envelope — standing in another project targets that project."""
+    from ai_hats.cli._entry import resolve_project_from_cwd
 
     main, _ = _linked_worktree(tmp_path)
     other = tmp_path / "other"
     (other / ".agent" / "ai-hats").mkdir(parents=True)
 
-    with pytest.raises(click.ClickException) as excinfo:
-        resolve_project(other, _envelope_for(main), writes=True)
-
-    message = str(excinfo.value)
-    assert str(main) in message and str(other.resolve()) in message
-    assert "AI_HATS_SESSION_IDENTITY" in message
+    assert resolve_project_from_cwd(other, _envelope_for(main)).layout.root == other.resolve()
 
 
-def test_a_writer_in_a_worktree_of_the_session_project_passes(tmp_path: Path) -> None:
-    from ai_hats.cli._entry import resolve_project
+def test_cwd_writer_in_worktree_hops_to_its_main_checkout(tmp_path: Path) -> None:
+    from ai_hats.cli._entry import resolve_project_from_cwd
 
     main, wt = _linked_worktree(tmp_path)
 
-    assert resolve_project(wt, _envelope_for(main), writes=True).layout.root == main
+    assert resolve_project_from_cwd(wt, _envelope_for(main)).layout.root == main
 
 
-def test_a_writer_under_no_project_at_all_passes(tmp_path: Path) -> None:
-    from ai_hats.cli._entry import resolve_project
+def test_cwd_writer_in_bare_dir_does_not_leak_into_session_project(tmp_path: Path) -> None:
+    """Standing in an un-onboarded dir under a live session must NOT silently
+    write into the session's project."""
+    from ai_hats.cli._entry import resolve_project_from_cwd
+    from ai_hats_core.layout import ProjectNotFoundError
 
     main, _ = _linked_worktree(tmp_path)
     nowhere = tmp_path / "scratch"
     nowhere.mkdir()
 
-    assert resolve_project(nowhere, _envelope_for(main), writes=True).layout.root == main
+    with pytest.raises(ProjectNotFoundError):
+        resolve_project_from_cwd(nowhere, _envelope_for(main))
+
+
+def test_cwd_lenient_writer_anchors_bare_dir_and_unreadable_other_ignoring_envelope(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ai_hats.cli._entry import resolve_project_from_cwd_lenient
+
+    main, _ = _linked_worktree(tmp_path)
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert resolve_project_from_cwd_lenient(bare, _envelope_for(main)).layout.root == bare
+
+    broken = tmp_path / "broken"
+    (broken / ".agent" / "ai-hats").mkdir(parents=True)
+    (broken / "ai-hats.yaml").write_text("manage_gitignore: not-a-bool\n")
+    proj = resolve_project_from_cwd_lenient(broken, _envelope_for(main))
+    assert proj.layout.root == broken.resolve()
+    assert proj.config == ProjectConfig()
+    assert "will not load" in capsys.readouterr().err
+
+
+def test_anchor_cwd_stays_at_start_despite_onboarded_parent_worktree_and_envelope(
+    tmp_path: Path,
+) -> None:
+    """`self init` anchors strictly at cwd: no walk-up, no worktree hop, no envelope."""
+    from ai_hats.cli._entry import anchor_cwd
+
+    main, wt = _linked_worktree(tmp_path)
+    child = main / "nested-new-repo"
+    child.mkdir()
+
+    assert anchor_cwd(child) == child.resolve()
+    assert anchor_cwd(wt) == wt.resolve()
 
 
 def test_a_reader_in_another_project_still_answers_the_envelope(tmp_path: Path) -> None:
@@ -310,3 +339,52 @@ def test_a_reader_in_another_project_still_answers_the_envelope(tmp_path: Path) 
     (other / ".agent" / "ai-hats").mkdir(parents=True)
 
     assert resolve_project(other, _envelope_for(main)).layout.root == main
+
+
+def test_mutating_cli_commands_explicitly_declare_cwd_scope() -> None:
+    """Every repo-mutating CLI command declares @cwd_scoped (visible in code,
+    --help, and --tree), while read-only commands stay session-scoped."""
+    import click
+
+    from ai_hats.cli import main
+
+    def _lookup(path: tuple[str, ...]) -> click.Command:
+        cmd: click.Command = main
+        ctx = click.Context(main)
+        for part in path:
+            assert isinstance(cmd, click.Group), f"{path}: {cmd.name} is not a group"
+            nxt = cmd.get_command(ctx, part)
+            assert nxt is not None, f"command {' '.join(path)} not found"
+            cmd = nxt
+        return cmd
+
+    exact_cmds = [("self", "init")]
+    walk_up_cmds = [
+        ("self", "update"),
+        ("config", "set"),
+        ("config", "feedback", "session-retro"),
+        ("wt", "create"),
+        ("wt", "merge"),
+        ("wt", "discard"),
+        ("reflect", "session"),
+        ("reflect", "all"),
+        ("reflect", "hypothesis"),
+        ("reflect", "role"),
+        ("reflect", "roles"),
+        ("reflect", "issue"),
+        ("reflect", "commit"),
+        ("session", "retro"),
+    ]
+
+    for path in exact_cmds:
+        cmd = _lookup(path)
+        assert getattr(cmd, "_cwd_scoped", None) == "exact", f"{path} missing exact @cwd_scoped"
+        assert "cwd" in (cmd.help or "") and "no parent walk-up" in (cmd.help or "")
+
+    for path in walk_up_cmds:
+        cmd = _lookup(path)
+        assert getattr(cmd, "_cwd_scoped", None) == "walk_up", f"{path} missing @cwd_scoped"
+        assert "Scope: resolves project from cwd" in (cmd.help or "")
+
+    # Positive control: read-only command stays session-scoped.
+    assert getattr(_lookup(("config", "status")), "_cwd_scoped", None) is None

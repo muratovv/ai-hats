@@ -60,6 +60,30 @@ def session_options(command):
     return command
 
 
+def cwd_scoped(cmd=None, *, exact: bool = False):
+    """Mark a repo-mutating Click command as resolving its target project from cwd.
+
+    Sets ``cmd._cwd_scoped`` (``"exact"`` or ``"walk_up"``) and appends an explicit
+    scope line to ``cmd.help`` so the contract is visible in source, ``--help``,
+    and ``--tree``.
+    """
+    note = (
+        "Scope: anchors strictly at cwd (no parent walk-up; ignores active session)."
+        if exact
+        else "Scope: resolves project from cwd (ignores active session)."
+    )
+
+    def _wrap(command: click.Command) -> click.Command:
+        command._cwd_scoped = "exact" if exact else "walk_up"  # type: ignore[attr-defined]
+        base = (command.help or "").rstrip()
+        command.help = f"{base}\n\n{note}" if base else note
+        return command
+
+    if cmd is not None:
+        return _wrap(cmd)
+    return _wrap
+
+
 def with_model_flag(model: str | None, args: "Sequence[str]") -> list[str]:
     """Put the model override at the head of a provider's argv.
 

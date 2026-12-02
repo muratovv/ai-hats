@@ -17,8 +17,8 @@ import click
 
 from ai_hats_observe.cli.session import session
 
-from ._entry import resolve_project
-from ._helpers import console, exec_claude_with_retro
+from ._entry import resolve_project_from_cwd
+from ._helpers import console, cwd_scoped, exec_claude_with_retro
 
 __all__ = ["session"]
 
@@ -26,6 +26,7 @@ __all__ = ["session"]
 # ---- session retro ----
 
 
+@cwd_scoped
 @session.command("retro")
 @click.argument("session_id", required=False)
 @click.option("--last", "use_last", is_flag=True, help="Use the most recent session")
@@ -52,7 +53,7 @@ def session_retro(
 
     from ..retro.session_review_runner import SessionReviewError, SessionReviewRunner
 
-    project = resolve_project()
+    project = resolve_project_from_cwd()
 
     if use_last or not session_id:
         sessions = SessionManager(
