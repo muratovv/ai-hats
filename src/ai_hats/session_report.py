@@ -96,8 +96,14 @@ def _render_composition(c: dict) -> list[str]:
         "  prompt    "
         + ", ".join(f"{len(b['members'])} {b['name'] or '(prose)'}" for b in c["prompt"]["blocks"]),
         f"  skills    {len(c['skills'])}: " + " ".join(s["name"] for s in c["skills"]),
-        "  hooks",
     ]
+    capabilities = c.get("capabilities") or ()
+    if capabilities:
+        lines.append("  capabilities")
+        lines += [
+            f"    {cap['name']}  ({cap['surface']}.{cap['key']})" for cap in capabilities
+        ]
+    lines.append("  hooks")
     hooks = c["hooks"]
     if not hooks["runtime"] and not hooks["external"]:
         lines.append("    (none)")

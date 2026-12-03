@@ -1,0 +1,4 @@
+schema_version: 1
+type: composite
+expr: surfaces::grok::bundled-skills
+summary: Enable Grok surface platform capabilities (currently bundled_skills)

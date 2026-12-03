@@ -1,0 +1,5 @@
+schema_version: 1
+type: capability
+surface: grok
+key: bundled_skills
+summary: Enable Grok platform skills unpacked into $GROK_HOME/bundled/skills
