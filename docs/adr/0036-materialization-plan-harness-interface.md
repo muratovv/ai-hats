@@ -12,7 +12,9 @@ D1–D3, D5–D7 и D9 приведены к его форме; ревизия 2
 итогам шага 3 — планируют все пять поверхностей, старый путь снят: `Host.home`
 и `Surface.probe_home`, поле `context`, канал `claim_resources`, `--dry-run` как
 единственная проекция — D2, D4, D5; ревизия 2026-09-21 — `Host.project` и
-`Surface.probe_project`, D2). Часть серии плоской модели: обзор и
+`Surface.probe_project`, D2; ревизия 2026-12-03, HATS-2101 — `Capability`,
+`CompositionPlan.capabilities`, `Surface.supported_capabilities()` и отказ
+`UnknownCapability` в `plan_session`, D1–D2). Часть серии плоской модели: обзор и
 слои — ADR-0033 [1]; что пишет автор — ADR-0034 [2]; как это вычисляется —
 ADR-0035 [3]. Реализован: `surfaces/plan.py`, `session_plan.py` и планировщики
 пяти поверхностей — этап 0, HATS-1971 (пререквизит первого этапа), закрыт
@@ -109,6 +111,7 @@ hooks
   runtime     [ { at: HookEvent, matcher, run: Executable } ]       # единственная строка, которую вяжет поверхность
   external    [ { app, object?, at, run?: Executable, on_error?, declared_by } ]
               # git | rack | wt | consent_gate — читает интеграция зависимости из записи, не поверхность
+capabilities  [ { name, surface, key } ]                 # opt-in возможности поверхностей; чужая поверхность игнорирует
 trace         [ { term, brought_by, removed_by? } ]      # трасса разворачивания; brought_by — композит или override
 ```
 
@@ -215,6 +218,10 @@ plan(composition, surface, run_mode, policy, root, layout, host) -> Plan
 функции над планом (`validate`); селектор консента, который адаптер операции
 не разбирает, — сегодняшний отказ обёртки *«invalid selector»* — отказ
 планировщика консента: план грамматики селектора не знает.
+Перед вызовом `surface.plan` `plan_session` проверяет `composition.capabilities`
+по `Surface.supported_capabilities()`: capability для другой поверхности
+(`cap.surface != surface.name`) — тихий no-op, а неизвестный `key` для текущей
+поверхности отказывает исключением `UnknownCapability(PlanRefused)`.
 
 Два входа, которых потребовали четыре поверхности вслед за claude (шаг 3,
 HATS-1982). **Перечисление дома — поле `Host.home`**: поверхность, проецирующая

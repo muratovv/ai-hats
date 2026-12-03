@@ -100,9 +100,7 @@ def _render_composition(c: dict) -> list[str]:
     capabilities = c.get("capabilities") or ()
     if capabilities:
         lines.append("  capabilities")
-        lines += [
-            f"    {cap['name']}  ({cap['surface']}.{cap['key']})" for cap in capabilities
-        ]
+        lines += [f"    {cap['name']}  ({cap['surface']}.{cap['key']})" for cap in capabilities]
     lines.append("  hooks")
     hooks = c["hooks"]
     if not hooks["runtime"] and not hooks["external"]:

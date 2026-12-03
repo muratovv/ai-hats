@@ -138,9 +138,7 @@ def test_a_capability_term_reaches_the_plan_record_digest_and_library(
 ):
     cap_file = root / "surfaces" / "grok" / "bundled-skills.yaml"
     cap_file.parent.mkdir(parents=True)
-    cap_file.write_text(
-        "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n"
-    )
+    cap_file.write_text("schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n")
     (root / "surfaces" / "grok.yaml").write_text(
         "schema_version: 1\ntype: composite\nexpr: surfaces::grok::bundled-skills\n"
     )

@@ -9,7 +9,13 @@ import pytest
 
 from ai_hats.diagnostics import Diagnostic, Level
 from ai_hats.processing.errors import ProcessingError
-from ai_hats.processing.parse import CapabilityEntity, Composite, Declared, PromptEntity, SkillEntity
+from ai_hats.processing.parse import (
+    CapabilityEntity,
+    Composite,
+    Declared,
+    PromptEntity,
+    SkillEntity,
+)
 from ai_hats.processing.roots import Root, candidate_roots, read_roots
 from tests._flat_library import SAMPLE, write_root
 
@@ -256,7 +262,11 @@ def test_a_capability_file_parses_with_surface_key_summary_and_relpath(root: Pat
 @pytest.mark.parametrize(
     "rel, text, fragment",
     [
-        ("cap.yaml", "schema_version: 1\ntype: capability\nkey: bundled_skills\n", "missing 'surface'"),
+        (
+            "cap.yaml",
+            "schema_version: 1\ntype: capability\nkey: bundled_skills\n",
+            "missing 'surface'",
+        ),
         ("cap.yaml", "schema_version: 1\ntype: capability\nsurface: grok\n", "missing 'key'"),
         (
             "cap.yaml",
