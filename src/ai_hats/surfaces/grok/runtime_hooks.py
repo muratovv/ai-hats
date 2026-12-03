@@ -250,10 +250,18 @@ def plan_session_home(
     entries.append(dataclasses.replace(describe_mkdir(global_logs), escape=True))
     entries.append(describe_symlink(global_logs, session_home / "logs"))
     person_config = global_home / "config.toml"
+    enable_bundled = any(
+        cap.surface == "grok" and cap.key == "bundled_skills" for cap in composition.capabilities
+    )
     entries.append(
         describe_write_text(
             session_home / "config.toml",
-            session_config(layout, person_config),
+            session_config(
+                layout,
+                person_config,
+                # grok unpacks platform skills here; ignore hides them unless opted in via DSL
+                bundled_skills=None if enable_bundled else session_home / "bundled" / "skills",
+            ),
         )
     )
     if hooks:

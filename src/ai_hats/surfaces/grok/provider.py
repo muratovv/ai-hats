@@ -101,6 +101,9 @@ class GrokSurface(Surface):
     def supports_session_command_wrappers(self) -> bool:
         return True
 
+    def supported_capabilities(self) -> frozenset[str]:
+        return frozenset({"bundled_skills"})
+
     def surface_hints(self) -> list["SurfaceHint"]:
         from ai_hats.surfaces import SurfaceHint
 

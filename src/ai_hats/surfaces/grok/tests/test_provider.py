@@ -227,8 +227,10 @@ def test_plan_writes_the_role_into_the_session_home(tmp_path: Path, monkeypatch,
             text = str(Path(base).resolve() / ".grok" / name)
             if text not in expected_ignore:
                 expected_ignore.append(text)
+    expected_ignore.append(str(home / "bundled" / "skills"))
     assert config["skills"]["ignore"] == expected_ignore
     assert str(home / "skills") not in config["skills"]["ignore"]
+    assert str(home / "bundled" / "skills") in config["skills"]["ignore"]
     assert set(config) == {"compat", "skills"}
     assert not [
         record for record in caplog.records if record.name == "ai_hats.surfaces.grok.session_config"
@@ -500,6 +502,15 @@ def test_session_config_ignores_root_and_cwd_and_roundtrips_quotes(tmp_path: Pat
         f"{other}/.grok/skills",
         f"{other}/.grok/commands",
     ]
+    bundled = tmp_path / "home" / "bundled" / "skills"
+    with_bundle = tomllib.loads(
+        session_config(SimpleNamespace(root=tmp_path, cwd=tmp_path), bundled_skills=bundled)
+    )
+    assert with_bundle["skills"]["ignore"] == [
+        f"{root}/.grok/skills",
+        f"{root}/.grok/commands",
+        str(bundled),
+    ]
 
 
 def _hitl_plan(tmp_path: Path):
@@ -548,20 +559,30 @@ def _grok_warnings(caplog):
     ]
 
 
-def _expected_ignore(layout, prefix: list[str] | None = None) -> list[str]:
+def _expected_ignore(
+    layout, prefix: list[str] | None = None, *, bundled: Path | None = None
+) -> list[str]:
     found = list(prefix or [])
     for base in (layout.root, layout.cwd):
         for name in ("skills", "commands"):
             item = str(Path(base).resolve() / ".grok" / name)
             if item not in found:
                 found.append(item)
+    if bundled is not None:
+        text = str(bundled)
+        if text not in found:
+            found.append(text)
     return found
 
 
-def _allowlist_document(layout) -> dict:
+def _bundled_skills(asm) -> Path:
+    return asm.layout.cache.session("sid") / "grok-home" / "bundled" / "skills"
+
+
+def _allowlist_document(layout, *, bundled: Path | None = None) -> dict:
     from ai_hats.surfaces.grok.session_config import session_config
 
-    return tomllib.loads(session_config(layout))
+    return tomllib.loads(session_config(layout, bundled_skills=bundled))
 
 
 _PERSON_CONFIG = """\
@@ -693,7 +714,9 @@ def test_plan_seeds_person_config_and_forces_session_policy(tmp_path: Path, monk
     for vendor in ("claude", "cursor", "codex"):
         for cell in cells:
             assert config["compat"][vendor][cell] is False
-    assert config["skills"]["ignore"] == _expected_ignore(asm.layout, ["/opt/mine", project_skill])
+    assert config["skills"]["ignore"] == _expected_ignore(
+        asm.layout, ["/opt/mine", project_skill], bundled=_bundled_skills(asm)
+    )
     assert config["skills"]["ignore"].count(project_skill) == 1
     assert config["skills"]["custom"] == "stay"
     assert plan.launch.args == ()
@@ -731,7 +754,7 @@ def test_plan_warns_and_uses_the_allowlist_when_the_config_does_not_parse(
     path = _plant_grok_home(monkeypatch, tmp_path / "grok", "[\n")
     plan, asm = _hitl_plan(tmp_path)
     _text, config = _session_document(plan, asm)
-    assert config == _allowlist_document(asm.layout)
+    assert config == _allowlist_document(asm.layout, bundled=_bundled_skills(asm))
     warnings = _grok_warnings(caplog)
     assert len(warnings) == 1
     assert warnings[0].levelno == logging.WARNING
@@ -746,7 +769,7 @@ def test_plan_warns_when_the_person_config_is_unreadable(tmp_path: Path, monkeyp
     path.write_bytes(b"\xff")
     plan, asm = _hitl_plan(tmp_path)
     _text, config = _session_document(plan, asm)
-    assert config == _allowlist_document(asm.layout)
+    assert config == _allowlist_document(asm.layout, bundled=_bundled_skills(asm))
     warnings = _grok_warnings(caplog)
     assert len(warnings) == 1
     message = warnings[0].getMessage()
@@ -765,7 +788,7 @@ def test_plan_replaces_ignore_that_is_not_a_list_of_strings(tmp_path: Path, monk
     _text, config = _session_document(plan, asm)
     assert config["ui"]["permission_mode"] == "auto"
     assert config["skills"]["custom"] == "stay"
-    assert config["skills"]["ignore"] == _expected_ignore(asm.layout)
+    assert config["skills"]["ignore"] == _expected_ignore(asm.layout, bundled=_bundled_skills(asm))
     assert "/opt/mine" not in config["skills"]["ignore"]
     warnings = _grok_warnings(caplog)
     assert len(warnings) == 1
@@ -784,7 +807,7 @@ def test_plan_adds_session_ignore_when_the_person_omits_it(tmp_path: Path, monke
     _text, config = _session_document(plan, asm)
     assert config["ui"]["permission_mode"] == "auto"
     assert config["skills"]["custom"] == "stay"
-    assert config["skills"]["ignore"] == _expected_ignore(asm.layout)
+    assert config["skills"]["ignore"] == _expected_ignore(asm.layout, bundled=_bundled_skills(asm))
     assert not _grok_warnings(caplog)
 
 
@@ -799,7 +822,7 @@ def test_plan_rewrites_compat_and_skills_that_are_not_tables(tmp_path: Path, mon
     _text, config = _session_document(plan, asm)
     assert config["ui"]["permission_mode"] == "auto"
     assert config["compat"]["claude"]["skills"] is False
-    assert config["skills"]["ignore"] == _expected_ignore(asm.layout)
+    assert config["skills"]["ignore"] == _expected_ignore(asm.layout, bundled=_bundled_skills(asm))
     messages = [record.getMessage() for record in _grok_warnings(caplog)]
     assert len(messages) == 2
     assert any("[compat]" in message for message in messages)
@@ -939,3 +962,78 @@ def test_engine_reads_a_single_json_object():
     )
     assert result.stdout == "pong"
     assert metrics.values["grok_session_id"] == "abc"
+
+
+def test_grok_bundled_skills_capability_toggles_session_ignore(tmp_path: Path, monkeypatch):
+    import pytest
+
+    from ai_hats.session_plan import plan_session
+    from ai_hats.surfaces.plan import UnknownCapability
+
+    _plant_grok_home(monkeypatch, tmp_path / "grok", None)
+    project = tmp_path / "proj"
+    project.mkdir()
+    lib = _library(tmp_path)
+    (lib / "surfaces" / "grok").mkdir(parents=True)
+    (lib / "surfaces" / "grok" / "bundled-skills.yaml").write_text(
+        "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n"
+    )
+    (lib / "surfaces" / "grok" / "unknown-cap.yaml").write_text(
+        "schema_version: 1\ntype: capability\nsurface: grok\nkey: nonexistent_flag\n"
+    )
+    (lib / "surfaces" / "grok.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: surfaces::grok::bundled-skills\n"
+    )
+    ProjectConfig(provider="grok", library_paths=[str(lib)]).save(project / PROJECT_CONFIG)
+    asm = Assembler(project, library_paths=[lib])
+    asm.init()
+    grok = GrokSurface()
+    assert grok.supported_capabilities() == frozenset({"bundled_skills"})
+
+    def _plan_for(expr: str, surface=grok):
+        composition = compose(
+            expr,
+            [Root(lib, ComponentLayer.BUILT_IN)],
+            layout=asm.layout,
+            diagnostics=[],
+        )
+        return plan_session(
+            composition,
+            surface,
+            run_mode=RunMode.HITL,
+            policy=SessionPolicy(hooks=False, context=False),
+            root=asm.layout.cache.session("sid"),
+            layout=asm.layout,
+            host=probe_host(surface=surface, cwd=asm.layout.cwd),
+        )
+
+    bundled_path = str(_bundled_skills(asm))
+    mirror_path = str(asm.layout.cache.session("sid") / "grok-home" / "skills")
+
+    # Default hides bundled/skills and keeps $GROK_HOME/skills active
+    _, default_cfg = _session_document(_plan_for("test-role"), asm)
+    assert bundled_path in default_cfg["skills"]["ignore"]
+    assert mirror_path not in default_cfg["skills"]["ignore"]
+
+    # Composite opt-in (+ surfaces::grok) omits bundled/skills
+    _, umbrella_cfg = _session_document(_plan_for("test-role + surfaces::grok"), asm)
+    assert bundled_path not in umbrella_cfg["skills"]["ignore"]
+    assert mirror_path not in umbrella_cfg["skills"]["ignore"]
+
+    # Leaf opt-in (+ surfaces::grok::bundled-skills) omits bundled/skills
+    _, leaf_cfg = _session_document(_plan_for("test-role + surfaces::grok::bundled-skills"), asm)
+    assert bundled_path not in leaf_cfg["skills"]["ignore"]
+
+    # Subtracting restores the default hide
+    _, subtracted_cfg = _session_document(
+        _plan_for("test-role + surfaces::grok - surfaces::grok::bundled-skills"), asm
+    )
+    assert bundled_path in subtracted_cfg["skills"]["ignore"]
+
+    # Foreign surface silently ignores grok capability
+    claude_plan = _plan_for("test-role + surfaces::grok", surface=get_surface("claude"))
+    assert len(claude_plan.composition.capabilities) == 1
+
+    # Unknown grok capability key refuses loudly
+    with pytest.raises(UnknownCapability, match="nonexistent_flag"):
+        _plan_for("test-role + surfaces::grok::unknown-cap")
