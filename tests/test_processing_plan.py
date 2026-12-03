@@ -199,3 +199,20 @@ def test_duplicate_capability_surface_and_key_keeps_first_and_warns(
     assert len(warns) == 1
     assert "surfaces::grok::first" in warns[0].text
     assert "surfaces::grok::second" in warns[0].text
+
+
+def test_builtin_core_catalog_lists_grok_capability_and_umbrella_trait():
+    from ai_hats.paths import builtin_library_root
+    from ai_hats.processing.catalog import CapabilityEntry, list_capabilities, list_traits
+
+    core_root = [Root(builtin_library_root() / "core")]
+    caps = list_capabilities(core_root)
+    assert any(
+        c.name == "surfaces::grok::bundled-skills"
+        and c.surface == "grok"
+        and c.key == "bundled_skills"
+        and c.summary
+        for c in caps
+    )
+    assert all(isinstance(c, CapabilityEntry) for c in caps)
+    assert "surfaces::grok" in list_traits(core_root)
