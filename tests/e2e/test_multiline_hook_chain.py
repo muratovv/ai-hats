@@ -48,7 +48,7 @@ TICKET_ENV = "AI_HATS_CONSENT_TICKET"
 
 
 @pytest.fixture(scope="module")
-def chain(tmp_path_factory):
+def chain(tmp_path_factory, checkout_bin: Path):
     """A real composed project with a linked worktree and a consent-carrying session."""
     from ai_hats.assembler import Assembler
     from ai_hats.models import ProjectConfig
@@ -80,6 +80,7 @@ def chain(tmp_path_factory):
         del env[name]
     env.pop(TICKET_ENV, None)
     env["PYTHONPATH"] = checkout_pythonpath(REPO_ROOT, env.get("PYTHONPATH", ""))
+    env["PATH"] = os.pathsep.join([str(checkout_bin), env.get("PATH", "")])
     env["AI_HATS_USER_HOME"] = str(base / "user-home")
     env["AI_HATS_ROOT_PID"] = str(os.getpid())
     env = stand_in_wrapped_session(env, root, "e2e-multiline-chain")
