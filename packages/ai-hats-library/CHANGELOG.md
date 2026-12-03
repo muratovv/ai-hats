@@ -3,6 +3,10 @@
 All notable changes to this package are documented here. Versioning is semantic,
 on the library **format schema** (see README § Versioning).
 
+## 0.11.8
+
+- **Unified POSIX newline and heredoc command parser in `shell_walk.py`** (HATS-1952). Replaces duplicated `shlex(whitespace_split=True)` command splitters across `safety_gate.py`, `ack_prefix_guard.py`, and `pre_bash_task_merge_guard.sh` with a single stdlib POSIX lexer (and fixes newline boundaries in `task_merge_classifier.sh`). Unquoted `\n`/`\r\n` now separates commands identically to `;`/`&&`, heredoc bodies are parsed as raw data unless piped into a shell (`sh`/`bash`/`zsh`), leading control keywords are peeled before command matching, and `cd` inside `(...)` subshells stays isolated.
+
 ## 0.11.7
 
 - **Hook scripts decoupled from symlinks via `AI_HATS_HOOK_LIB`** (HATS-2182, HATS-2208). All 16 hook scripts resolve shared helpers through the session-mirrored `AI_HATS_HOOK_LIB` directory instead of relative symlinks; the 16 symlinks and `[tool.hatch.build.targets.sdist.force-include]` are removed.

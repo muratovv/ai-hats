@@ -10,6 +10,13 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-02
+
+### Fixed
+
+- **Multiline commands and heredocs are parsed accurately by Bash PreToolUse guards** (HATS-1952). `ai-hats-library` 0.11.8 replaces duplicated `shlex(whitespace_split=True)` command splitters across `safety_gate.py`, `ack_prefix_guard.py`, and `pre_bash_task_merge_guard.sh` with a single stdlib POSIX lexer in `shell_walk.py` (and fixes newline boundaries in `task_merge_classifier.sh`). Unquoted newlines now split commands identically to `;`/`&&`, `cd` after a newline updates `effective_cwd`, subshell `cd` stays isolated, and heredoc bodies are treated as data unless fed to a shell (`sh`/`bash`/`zsh`). This package requires `ai-hats-library>=0.11.8`.
+- **`self init` and repo-mutating CLI commands stay anchored to `cwd` without walking up into `$HOME`** (HATS-2210). Onboarding detection (`is_onboarded`) now requires `.agent/ai-hats` or `ai-hats.yaml` instead of a bare `.agent/` directory, and parent walk-up stops at `.git/` directory boundaries across `scripts/ai-hats-launcher`, `ai-hats-core` 0.14.3, and `ai-hats-rack` 0.4.1. `self init` anchors strictly at `cwd`, repo-mutating commands (`self init`/`self update`, `config set`, `config feedback session-retro`, `wt create`/`merge`/`discard`, `reflect *`, `session retro`) are explicitly `@cwd_scoped`, `LAUNCHER_CONTRACT` bumps from `4` to `5`, and `ai-hats-observe` 0.25.1 adds a `.git/`-bounded fallback for standalone `.agent/sessions/` layouts. This package requires `ai-hats-core>=0.14.3`, `ai-hats-rack>=0.4.1`, and `ai-hats-observe>=0.25.1`.
+
 ## [0.20.0] - 2026-12-02
 
 ### Added
@@ -3059,7 +3066,8 @@ were maintained in a private repository and documented in commit
 messages rather than this changelog. The Unreleased section above is
 where the public changelog history starts.
 
-[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/muratovv/ai-hats/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/muratovv/ai-hats/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/muratovv/ai-hats/compare/v0.19.5...v0.20.0
 [0.19.5]: https://github.com/muratovv/ai-hats/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/muratovv/ai-hats/compare/v0.19.3...v0.19.4
