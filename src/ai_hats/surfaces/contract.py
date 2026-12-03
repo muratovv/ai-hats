@@ -172,6 +172,10 @@ class Surface(abc.ABC):
         """
         return []
 
+    def supported_capabilities(self) -> frozenset[str]:
+        """Capability keys this surface accepts from ``CompositionPlan.capabilities``."""
+        return frozenset()
+
     @abc.abstractmethod
     def system_prompt_path(self, layout: ProjectLayout) -> Path | None:
         """Path to the system prompt file for this surface, or None if omitted."""

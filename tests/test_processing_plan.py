@@ -8,10 +8,16 @@ from pathlib import Path
 import pytest
 from ai_hats_core.layout import ProjectLayout
 
-from ai_hats.diagnostics import Diagnostic
+from ai_hats.diagnostics import Diagnostic, Level
 from ai_hats.processing import Root, compose
 from ai_hats.processing.roots import candidate_roots
-from ai_hats.surfaces.plan import CompositionPlan, Hooks, TraceEntry, composition_record
+from ai_hats.surfaces.plan import (
+    Capability,
+    CompositionPlan,
+    Hooks,
+    TraceEntry,
+    composition_record,
+)
 from tests._flat_library import write_root
 
 
@@ -125,3 +131,73 @@ def test_two_roots_compose_last_wins(root: Path, layout: ProjectLayout, tmp_path
         "bare::prompt",
     ]
     assert TraceEntry("skills::tool", "shared", removed_by="alpha") in plan.trace
+
+
+def test_a_capability_term_reaches_the_plan_record_digest_and_library(
+    root: Path, layout: ProjectLayout
+):
+    cap_file = root / "surfaces" / "grok" / "bundled-skills.yaml"
+    cap_file.parent.mkdir(parents=True)
+    cap_file.write_text(
+        "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n"
+    )
+    (root / "surfaces" / "grok.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: surfaces::grok::bundled-skills\n"
+    )
+
+    base = compose("alpha", [Root(root)], layout=layout, diagnostics=[])
+    assert base.capabilities == ()
+    assert composition_record(base)["capabilities"] == []
+
+    enabled = compose("alpha + surfaces::grok", [Root(root)], layout=layout, diagnostics=[])
+    expected = Capability(
+        name="surfaces::grok::bundled-skills", surface="grok", key="bundled_skills"
+    )
+    assert enabled.capabilities == (expected,)
+    assert enabled.digest != base.digest
+    assert composition_record(enabled)["capabilities"] == [
+        {"name": "surfaces::grok::bundled-skills", "surface": "grok", "key": "bundled_skills"}
+    ]
+    assert any(a.relpath == "surfaces/grok/bundled-skills.yaml" for a in enabled.library)
+
+    removed = compose(
+        "alpha + surfaces::grok - surfaces::grok::bundled-skills",
+        [Root(root)],
+        layout=layout,
+        diagnostics=[],
+    )
+    assert removed.capabilities == ()
+    assert (
+        TraceEntry(
+            "surfaces::grok::bundled-skills",
+            "surfaces::grok",
+            removed_by="alpha + surfaces::grok - surfaces::grok::bundled-skills",
+        )
+        in removed.trace
+    )
+
+
+def test_duplicate_capability_surface_and_key_keeps_first_and_warns(
+    root: Path, layout: ProjectLayout
+):
+    (root / "surfaces" / "grok").mkdir(parents=True)
+    (root / "surfaces" / "grok" / "first.yaml").write_text(
+        "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n"
+    )
+    (root / "surfaces" / "grok" / "second.yaml").write_text(
+        "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n"
+    )
+    diagnostics: list[Diagnostic] = []
+    plan = compose(
+        "alpha + surfaces::grok::first + surfaces::grok::second",
+        [Root(root)],
+        layout=layout,
+        diagnostics=diagnostics,
+    )
+    assert plan.capabilities == (
+        Capability(name="surfaces::grok::first", surface="grok", key="bundled_skills"),
+    )
+    warns = [d for d in diagnostics if d.level is Level.WARN and "duplicate capability" in d.text]
+    assert len(warns) == 1
+    assert "surfaces::grok::first" in warns[0].text
+    assert "surfaces::grok::second" in warns[0].text

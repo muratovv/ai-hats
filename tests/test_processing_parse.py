@@ -9,7 +9,7 @@ import pytest
 
 from ai_hats.diagnostics import Diagnostic, Level
 from ai_hats.processing.errors import ProcessingError
-from ai_hats.processing.parse import Composite, Declared, PromptEntity, SkillEntity
+from ai_hats.processing.parse import CapabilityEntity, Composite, Declared, PromptEntity, SkillEntity
 from ai_hats.processing.roots import Root, candidate_roots, read_roots
 from tests._flat_library import SAMPLE, write_root
 
@@ -232,3 +232,56 @@ def test_the_sample_is_the_documented_shape():
         if line.startswith("block: ")
     }
     assert blocks == {"body", "PRIORITIES", "RULES"}
+
+
+def test_a_capability_file_parses_with_surface_key_summary_and_relpath(root: Path):
+    target = root / "surfaces" / "grok" / "bundled-skills.yaml"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "schema_version: 1\n"
+        "type: capability\n"
+        "surface: grok\n"
+        "key: bundled_skills\n"
+        "summary: Enable Grok bundled platform skills\n"
+    )
+    entities = _read(root)
+    cap = entities["surfaces::grok::bundled-skills"]
+    assert isinstance(cap, CapabilityEntity)
+    assert cap.surface == "grok"
+    assert cap.key == "bundled_skills"
+    assert cap.summary == "Enable Grok bundled platform skills"
+    assert cap.relpath == "surfaces/grok/bundled-skills.yaml"
+
+
+@pytest.mark.parametrize(
+    "rel, text, fragment",
+    [
+        ("cap.yaml", "schema_version: 1\ntype: capability\nkey: bundled_skills\n", "missing 'surface'"),
+        ("cap.yaml", "schema_version: 1\ntype: capability\nsurface: grok\n", "missing 'key'"),
+        (
+            "cap.yaml",
+            'schema_version: 1\ntype: capability\nsurface: ""\nkey: bundled_skills\n',
+            "surface is empty",
+        ),
+        (
+            "cap.yaml",
+            'schema_version: 1\ntype: capability\nsurface: grok\nkey: ""\n',
+            "key is empty",
+        ),
+        (
+            "cap.yaml",
+            "schema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\nextra: 1\n",
+            "unknown key 'extra'",
+        ),
+        (
+            "cap.md",
+            "---\nschema_version: 1\ntype: capability\nsurface: grok\nkey: bundled_skills\n---\n",
+            "written as a .yaml file",
+        ),
+    ],
+)
+def test_a_capability_schema_violation_refuses(root: Path, rel: str, text: str, fragment: str):
+    (root / rel).write_text(text)
+    with pytest.raises(ProcessingError, match=fragment) as caught:
+        _read(root)
+    assert rel in str(caught.value)

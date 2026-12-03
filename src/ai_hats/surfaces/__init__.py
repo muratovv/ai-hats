@@ -38,6 +38,7 @@ if TYPE_CHECKING:  # the names below resolve for a reader and a type checker
     from .mirror import published  # noqa: F401
     from .plan import (
         Applied,  # noqa: F401
+        Capability,  # noqa: F401
         CompositionPlan,  # noqa: F401
         ContextUnwritten,  # noqa: F401
         Digested,  # noqa: F401
@@ -56,6 +57,7 @@ if TYPE_CHECKING:  # the names below resolve for a reader and a type checker
         PromptMember,  # noqa: F401
         Skill,  # noqa: F401
         TraceEntry,  # noqa: F401
+        UnknownCapability,  # noqa: F401
         apply,  # noqa: F401
         checks_record,  # noqa: F401
         composition_record,  # noqa: F401
@@ -103,6 +105,7 @@ _HOMES = {
     "SurfaceRunResult": ".contract",
     "TranscriptResolver": ".contract",
     "Applied": ".plan",
+    "Capability": ".plan",
     "CompositionPlan": ".plan",
     "ContextUnwritten": ".plan",
     "Digested": ".plan",
@@ -127,6 +130,7 @@ _HOMES = {
     "PromptMember": ".plan",
     "Skill": ".plan",
     "TraceEntry": ".plan",
+    "UnknownCapability": ".plan",
     "apply": ".plan",
     "checks_record": ".plan",
     "composition_record": ".plan",

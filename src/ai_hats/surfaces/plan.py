@@ -295,6 +295,18 @@ class LibraryArtifact(Digested):
 
 
 @dataclass(frozen=True)
+class Capability(Digested):
+    """A surface-scoped opt-in capability carried by the composition half."""
+
+    #: Full name: ``surfaces::grok::bundled-skills``.
+    name: str
+    #: Target surface name (matches ``Surface.name``).
+    surface: str
+    #: Surface-defined capability key (e.g. ``bundled_skills``).
+    key: str
+
+
+@dataclass(frozen=True)
 class TraceEntry(Digested):
     """How one term got into the composition — the audit's view of it.
 
@@ -321,6 +333,7 @@ class CompositionPlan(Digested):
     dsl: str | None = None  # None is the reference path; "re" is the candidate
     #: Folded leaves the session catalog places. Empty on the reference path.
     library: tuple[LibraryArtifact, ...] = ()
+    capabilities: tuple[Capability, ...] = ()
 
 
 # ── what planning is told about the machine ──────────────────── ADR-0036 D2
@@ -498,6 +511,19 @@ class UnmergeableTarget(PlanRefused):
     def __init__(self, entry: MaterializationEntry, why: str) -> None:
         self.entry = entry
         super().__init__(f"{entry.target} cannot be merged into: {why}")
+
+
+class UnknownCapability(PlanRefused):
+    """A capability targeting the active surface with a key that surface does not declare."""
+
+    def __init__(self, capability: Capability, supported: frozenset[str]) -> None:
+        self.capability = capability
+        self.supported = supported
+        known = ", ".join(sorted(supported)) if supported else "none"
+        super().__init__(
+            f"{capability.name}: surface {capability.surface!r} does not support capability "
+            f"{capability.key!r} (supported: {known})"
+        )
 
 
 _CREATING = (
@@ -914,6 +940,9 @@ def composition_record(plan: CompositionPlan) -> dict:
                 for h in hooks.external
             ],
         },
+        "capabilities": [
+            {"name": c.name, "surface": c.surface, "key": c.key} for c in plan.capabilities
+        ],
         "trace": trace_record(plan.trace),
     }
 
