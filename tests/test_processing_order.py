@@ -54,8 +54,8 @@ def test_a_lower_apply_all_reaches_a_composite_defined_only_above(tmp_path: Path
     assert TraceEntry("extra", "arm", None) in folded.trace
 
 
-def test_an_override_that_selects_nobody_warns(tmp_path: Path):
-    """A stanza aimed at a role the library does not have is reported, and the plan still folds."""
+def test_an_override_for_another_name_stays_quiet(tmp_path: Path):
+    """A stanza aimed at a role this fold is not assembling is not this term's diagnostic."""
     root = write_root(
         tmp_path / "lib",
         {
@@ -68,7 +68,23 @@ def test_an_override_that_selects_nobody_warns(tmp_path: Path):
     diagnostics: list[Diagnostic] = []
     folded = _fold([root], "role", diagnostics)
     assert folded.members == ("base",)
-    assert [d.text for d in diagnostics] == ["gone selects no composite"]
+    assert diagnostics == []
+
+
+def test_an_override_of_the_assembled_term_warns_when_it_is_not_a_composite(tmp_path: Path):
+    """apply that matches the term being folded, and that term is not a composite, warns."""
+    root = write_root(
+        tmp_path / "lib",
+        {
+            "note.md": _prompt("NOTE"),
+            "arm.yaml": 'schema_version: 1\ntype: override\napply: "^note$"\nexpr: "+ extra"\n',
+            "extra.md": _prompt("EXTRA"),
+        },
+    )
+    diagnostics: list[Diagnostic] = []
+    folded = _fold([root], "note", diagnostics)
+    assert folded.members == ("note",)
+    assert [d.text for d in diagnostics] == ["arm selects no composite"]
 
 
 def test_two_overrides_apply_in_layer_then_path_order(tmp_path: Path):
@@ -111,7 +127,7 @@ def test_redefining_a_composite_replaces_its_tags(tmp_path: Path):
     diagnostics: list[Diagnostic] = []
     folded = _fold([lower, upper], "role", diagnostics)
     assert folded.members == ("base",)
-    assert [d.text for d in diagnostics] == ["for-hitl selects no composite"]
+    assert diagnostics == []
 
 
 def test_a_user_file_may_not_name_a_project_component(tmp_path: Path):
