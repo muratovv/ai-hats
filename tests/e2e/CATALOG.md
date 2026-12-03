@@ -12,7 +12,7 @@ That gate proves this view matches the docstrings. It cannot prove a
 docstring still matches its own test — both go stale together. Treat a row
 as a claim to check, not as evidence.
 
-**378 of 378 files catalogued — 388 flows.**
+**379 of 379 files catalogued — 389 flows.**
 
 ## `test_ack_self_grant_chain.py`
 
@@ -1674,6 +1674,23 @@ as a claim to check, not as evidence.
 
 - **expect** — `self init` reports the role and provider and writes default_role into ai-hats.yaml; `show-prompt` carries the composed role's markers; the batch run exits 0 and emits one JSON envelope with exit_code 0, a session_id and a session_dir, alongside audit.md and a trace.jsonl naming every pipeline step; the turn's cost stays under the $0.10 cap; and bare `ai-hats` surfaces its session-start and session-end banners in the parent's stdout through the PTY proxy
 - **why** — every layer the product sells sits on this one path — launcher install, yaml parsing, role and provider validation, composition, prompt materialisation, the pipeline harness and both runners. Three of bare `ai-hats`'s four steps are byte-identical to the batch pipeline's, so a composition or provider regression that breaks the product breaks here.
+
+## `test_grok_bundled_skills_capability.py`
+
+*pins HATS-2101*
+
+- **flow** — a developer lists surface capabilities and previews a grok session with and without `+ surfaces::grok` / `+ surfaces::grok::bundled-skills`
+- **cmds**
+
+  ```console
+  ai-hats list capabilities
+  ai-hats -p grok -r assistant --dry-run --materialize --dry-run-json
+  ai-hats -p grok -r "assistant + surfaces::grok" --dry-run --materialize --dry-run-json
+  ai-hats -p claude -r "assistant + surfaces::grok" --dry-run-json
+  ```
+
+- **expect** — list capabilities prints surfaces::grok::bundled-skills; default grok config.toml ignores <session_home>/bundled/skills while keeping <session_home>/skills active; + surfaces::grok omits bundled/skills; claude silently ignores the foreign grok capability
+- **why** — grok bundled platform skills are hidden by default and opted into via the flat DSL capability mechanism across CLI, library, and surface
 
 ## `test_guard_catch_journal.py`
 

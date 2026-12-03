@@ -29,6 +29,7 @@ from .surfaces import (
     LaunchFlags,
     MaterializationPlan,
     Surface,
+    UnknownCapability,
     apply,
     checks_record,
     composition_record,
@@ -103,6 +104,10 @@ def plan_session(
         raise RuntimeError(
             f"surface {surface.name!r} does not plan a session; implement Surface.plan"
         )
+    supported = surface.supported_capabilities()
+    for cap in composition.capabilities:
+        if cap.surface == surface.name and cap.key not in supported:
+            raise UnknownCapability(cap, supported)
     mode = RunMode(run_mode)
     plan = surface.plan(
         composition, run_mode=mode, policy=policy, root=root, layout=layout, host=host

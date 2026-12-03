@@ -442,3 +442,27 @@ def test_a_record_without_a_composition_carries_no_section(tmp_path: Path):
     del record["composition"]
 
     assert "\ncomposition" not in render_report(record)
+
+
+def test_composition_report_renders_capabilities_when_present(tmp_path: Path):
+    from ai_hats.surfaces.plan import Capability
+
+    record = _record(
+        tmp_path,
+        composition=replace(
+            _composition(),
+            capabilities=(
+                Capability(
+                    name="surfaces::grok::bundled-skills",
+                    surface="grok",
+                    key="bundled_skills",
+                ),
+            ),
+        ),
+    )
+    text = render_report(record)
+    assert "  capabilities\n" in text
+    assert "surfaces::grok::bundled-skills  (grok.bundled_skills)" in text
+    assert record["composition"]["capabilities"] == [
+        {"name": "surfaces::grok::bundled-skills", "surface": "grok", "key": "bundled_skills"}
+    ]

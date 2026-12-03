@@ -100,6 +100,30 @@ def list_skills():
         console.print(f"  [cyan]{name}[/]")
 
 
+@list_cmd.command("capabilities")
+def list_capabilities():
+    """List available surface capabilities."""
+    from rich.table import Table
+
+    from ..processing.catalog import list_capabilities as flat_capabilities
+
+    entries = flat_capabilities(_flat_roots())
+    if not entries:
+        console.print("[dim]No capabilities found[/]")
+        return
+
+    table = Table(show_header=True, header_style="bold", padding=(0, 1))
+    table.add_column("Capability", style="cyan", no_wrap=True)
+    table.add_column("Surface", no_wrap=True)
+    table.add_column("Key", no_wrap=True)
+    table.add_column("Summary", style="dim")
+
+    for entry in entries:
+        table.add_row(entry.name, entry.surface, entry.key, entry.summary)
+
+    console.print(table)
+
+
 @list_cmd.command("hooks")
 @click.argument("expr")
 def list_hooks(expr: str) -> None:

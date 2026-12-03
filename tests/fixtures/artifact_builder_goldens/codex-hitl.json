@@ -1,6 +1,7 @@
 {
   "checks": [],
   "composition": {
+    "capabilities": [],
     "digest": "<path-derived>",
     "dsl": "re",
     "hooks": {

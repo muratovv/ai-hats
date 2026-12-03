@@ -10,13 +10,13 @@ import hashlib
 
 from ai_hats_core.layout import ProjectLayout
 
-from ..diagnostics import Diagnostic
-from ..surfaces import CompositionPlan, LibraryArtifact, Skill
+from ..diagnostics import Diagnostic, Level
+from ..surfaces import Capability, CompositionPlan, LibraryArtifact, Skill
 from .errors import ProcessingError
 from .fold import Folded
 from .hooks import project
 from .names import Tree
-from .parse import Declared, Hook, PromptEntity, SkillEntity
+from .parse import CapabilityEntity, Declared, Hook, PromptEntity, SkillEntity
 from .prompt import assemble
 
 
@@ -38,6 +38,8 @@ def emit(
         return expand_fsm_edges_token(expand_path_placeholders(text, layout), layout)
 
     skills: list[Skill] = []
+    capabilities: list[Capability] = []
+    seen_capabilities: dict[tuple[str, str], Capability] = {}
     library: list[LibraryArtifact] = []
     for name in folded.members:
         entity = tree.entities[name]
@@ -56,6 +58,23 @@ def emit(
             library.append(_file_artifact(entity))
         elif isinstance(entity, PromptEntity):
             library.append(_file_artifact(entity))
+        elif isinstance(entity, CapabilityEntity):
+            pair = (entity.surface, entity.key)
+            first = seen_capabilities.get(pair)
+            if first is not None:
+                diagnostics.append(
+                    Diagnostic(
+                        Level.WARN,
+                        f"{name}: duplicate capability ({entity.surface}, {entity.key}); "
+                        f"already declared by {first.name}",
+                        where=entity.path,
+                    )
+                )
+            else:
+                cap = Capability(name=name, surface=entity.surface, key=entity.key)
+                seen_capabilities[pair] = cap
+                capabilities.append(cap)
+            library.append(_file_artifact(entity))
         elif isinstance(entity, Declared):
             raise ProcessingError(f"{name} is a {entity.type}: this term does not reach the plan")
     return CompositionPlan(
@@ -66,10 +85,16 @@ def emit(
         trace=folded.trace,
         dsl="re",
         library=tuple(library),
+        capabilities=tuple(capabilities),
     )
 
 
-def _artifact(entity: SkillEntity | Hook | PromptEntity, *, directory: bool, content_digest: str):
+def _artifact(
+    entity: SkillEntity | Hook | PromptEntity | CapabilityEntity,
+    *,
+    directory: bool,
+    content_digest: str,
+):
     if not entity.relpath:
         raise ProcessingError(f"{entity.path}: no path from its layer root")
     return LibraryArtifact(
@@ -80,7 +105,7 @@ def _artifact(entity: SkillEntity | Hook | PromptEntity, *, directory: bool, con
     )
 
 
-def _file_artifact(entity: Hook | PromptEntity) -> LibraryArtifact:
+def _file_artifact(entity: Hook | PromptEntity | CapabilityEntity) -> LibraryArtifact:
     source = entity.path.resolve()
     return _artifact(
         entity,

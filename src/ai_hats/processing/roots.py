@@ -15,7 +15,16 @@ from ..diagnostics import Diagnostic, Level
 from ..paths.constants import LIBRARY_LAYERS, REQUIRED_LIBRARY_LAYERS
 from ..provenance import ComponentLayer
 from .errors import ProcessingError
-from .parse import Entity, Hook, PromptEntity, parse_md, parse_skill, parse_yaml, place_payload
+from .parse import (
+    CapabilityEntity,
+    Entity,
+    Hook,
+    PromptEntity,
+    parse_md,
+    parse_skill,
+    parse_yaml,
+    place_payload,
+)
 
 _SKIPPED = frozenset({"__pycache__"})
 # Typeless until the move. A stray file outside these dirs still warns.
@@ -186,7 +195,7 @@ def _walk(root: Root, diagnostics: list[Diagnostic]) -> tuple[Entity, ...]:
                 relpath = child.relative_to(root.path).as_posix()
                 if isinstance(entity, Hook):
                     entity = place_payload(entity, root.path)
-                if isinstance(entity, (Hook, PromptEntity)):
+                if isinstance(entity, (Hook, PromptEntity, CapabilityEntity)):
                     entity = replace(entity, owner=root.owner, relpath=relpath)
                 else:
                     entity = replace(entity, owner=root.owner)

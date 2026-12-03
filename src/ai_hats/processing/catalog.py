@@ -7,8 +7,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .parse import Composite, Entity, PromptEntity, SkillEntity
+from .parse import CapabilityEntity, Composite, Entity, PromptEntity, SkillEntity
 from .roots import Root, read_roots
+
+
+@dataclass(frozen=True)
+class CapabilityEntry:
+    """Summary of one flat ``type: capability`` entity."""
+
+    name: str
+    surface: str
+    key: str
+    summary: str
 
 
 @dataclass(frozen=True)
@@ -72,6 +82,21 @@ def list_skills(roots: Sequence[Root]) -> list[str]:
         for name, entity in entities.items()
         if isinstance(entity, SkillEntity) and name.startswith("skills::")
     )
+
+
+def list_capabilities(roots: Sequence[Root]) -> list[CapabilityEntry]:
+    """Sorted summaries of every ``type: capability`` entity across ``roots``."""
+    entities = merged_entities(roots)
+    return [
+        CapabilityEntry(
+            name=name,
+            surface=entity.surface,
+            key=entity.key,
+            summary=entity.summary or "",
+        )
+        for name in sorted(entities)
+        if isinstance((entity := entities[name]), CapabilityEntity)
+    ]
 
 
 def _resolve_term(term: str, entities: dict[str, Entity]) -> Entity | None:

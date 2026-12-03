@@ -10,6 +10,10 @@ since the latest tag lives under **Unreleased** until the next release.
 
 ## [Unreleased]
 
+### Added
+
+- **Surface-scoped `type: capability` flat-DSL entity and Grok bundled-skills opt-in** (HATS-2101). `GrokSurface` now hides `$GROK_HOME/bundled/skills` in `[skills] ignore` by default while keeping the session skill mirror `$GROK_HOME/skills` active. Built-in core components `surfaces::grok::bundled-skills` (`type: capability`, `surface: grok`, `key: bundled_skills`) and umbrella composite `surfaces::grok` let roles, overrides, and CLI expressions opt back in via `+ surfaces::grok` or `+ surfaces::grok::bundled-skills` (and opt back out with `-`). Foreign capabilities are silent no-ops on other surfaces, while unknown capability keys targeting the active surface fail before launch with `UnknownCapability`. Capabilities surface in `ai-hats list capabilities`, `--dry-run`, `--dry-run-json`, and `role_materialization.json`.
+
 ## [0.20.1] - 2026-12-02
 
 ### Fixed

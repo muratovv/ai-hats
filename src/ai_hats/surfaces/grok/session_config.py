@@ -24,8 +24,8 @@ _ESCAPES = {
 }
 
 
-def _ignore_paths(layout: ProjectLayout) -> tuple[str, ...]:
-    """Project ``.grok/skills`` and ``.grok/commands`` at the checkout and the cwd."""
+def _ignore_paths(layout: ProjectLayout, bundled_skills: Path | None = None) -> tuple[str, ...]:
+    """Project skill roots, plus the session's unpacked platform skills when given."""
     found: list[str] = []
     for base in (layout.root, layout.cwd):
         resolved = Path(base).resolve()
@@ -33,6 +33,10 @@ def _ignore_paths(layout: ProjectLayout) -> tuple[str, ...]:
             text = str(resolved / ".grok" / name)
             if text not in found:
                 found.append(text)
+    if bundled_skills is not None:
+        text = str(bundled_skills)
+        if text not in found:
+            found.append(text)
     return tuple(found)
 
 
@@ -165,10 +169,10 @@ def _emit_toml(document: dict) -> str:
     return "\n".join(lines).strip("\n") + "\n"
 
 
-def _allowlist(layout: ProjectLayout) -> dict:
+def _allowlist(layout: ProjectLayout, bundled_skills: Path | None = None) -> dict:
     return {
         "compat": {vendor: dict.fromkeys(_COMPAT_CELLS, False) for vendor in _COMPAT_VENDORS},
-        "skills": {"ignore": list(_ignore_paths(layout))},
+        "skills": {"ignore": list(_ignore_paths(layout, bundled_skills))},
     }
 
 
@@ -200,7 +204,12 @@ def _merge_ignore(user: list[str], session_paths: tuple[str, ...]) -> list[str]:
     return merged
 
 
-def _apply_session_policy(document: dict, layout: ProjectLayout, source_path: Path | None) -> None:
+def _apply_session_policy(
+    document: dict,
+    layout: ProjectLayout,
+    source_path: Path | None,
+    bundled_skills: Path | None = None,
+) -> None:
     where = source_path if source_path is not None else "config.toml"
     compat = document.get("compat")
     if not isinstance(compat, dict):
@@ -227,7 +236,7 @@ def _apply_session_policy(document: dict, layout: ProjectLayout, source_path: Pa
         for cell in _COMPAT_CELLS:
             table[cell] = False
     skills = document.get("skills")
-    session_paths = _ignore_paths(layout)
+    session_paths = _ignore_paths(layout, bundled_skills)
     if not isinstance(skills, dict):
         if skills is not None:
             logger.warning(
@@ -249,12 +258,17 @@ def _apply_session_policy(document: dict, layout: ProjectLayout, source_path: Pa
     skills["ignore"] = list(session_paths)
 
 
-def session_config(layout: ProjectLayout, path: Path | None = None) -> str:
+def session_config(
+    layout: ProjectLayout,
+    path: Path | None = None,
+    *,
+    bundled_skills: Path | None = None,
+) -> str:
     """Person's config at ``path``, with session compat cells and skills.ignore forced on top."""
     source = "" if path is None else _read_person_config(path)
     document = _parsed_person(source, path)
     if document is None:
-        document = _allowlist(layout)
+        document = _allowlist(layout, bundled_skills)
     else:
-        _apply_session_policy(document, layout, path)
+        _apply_session_policy(document, layout, path, bundled_skills)
     return _emit_toml(document)

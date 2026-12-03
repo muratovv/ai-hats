@@ -578,3 +578,56 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
     (unplanned, _, _) = checks_record(plan(()))
     assert unplanned["runs_from"] is None and unplanned["planned"] is False
     assert unplanned["skill"] == "s", "the skill is composed; this launch just writes no mirror"
+
+
+def test_plan_session_silently_ignores_foreign_capability_and_refuses_unknown_own_key(
+    maintainer, tmp_path: Path
+):
+    from ai_hats.surfaces.plan import Capability, UnknownCapability
+
+    asm, composition = maintainer
+    claude = get_surface("claude")
+    root = tmp_path / "sessions" / "s"
+
+    foreign = dataclasses.replace(
+        composition,
+        capabilities=(
+            Capability(
+                name="surfaces::grok::bundled-skills",
+                surface="grok",
+                key="bundled_skills",
+            ),
+        ),
+    )
+    planned = plan_session(
+        foreign,
+        claude,
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=root,
+        layout=asm.layout,
+        host=probe_host(surface=claude, cwd=asm.layout.cwd),
+    )
+    assert planned.composition.capabilities == foreign.capabilities
+
+    unknown = dataclasses.replace(
+        composition,
+        capabilities=(
+            Capability(
+                name="surfaces::claude::typo",
+                surface="claude",
+                key="typo",
+            ),
+        ),
+    )
+    with pytest.raises(UnknownCapability, match="typo") as caught:
+        plan_session(
+            unknown,
+            claude,
+            run_mode=RunMode.HITL,
+            policy=SessionPolicy(),
+            root=root,
+            layout=asm.layout,
+            host=probe_host(surface=claude, cwd=asm.layout.cwd),
+        )
+    assert "surfaces::claude::typo" in str(caught.value)

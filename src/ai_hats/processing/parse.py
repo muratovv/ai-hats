@@ -35,9 +35,10 @@ SCHEMAS: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
     ),
     "override": (frozenset({"apply", "expr"}), frozenset()),
     "skill": (frozenset(), frozenset({"requires", "triggers", "skip"})),
+    "capability": (frozenset({"surface", "key"}), frozenset({"summary"})),
 }
 #: Types an expression may name (ADR-0034 D1, "Терм?").
-TERM_TYPES = frozenset({"composite", "prompt", "hook", "skill"})
+TERM_TYPES = frozenset({"composite", "prompt", "hook", "skill", "capability"})
 _ON_PATH = ("scripts", "bin")
 
 
@@ -112,6 +113,17 @@ class Override:
 
 
 @dataclass(frozen=True)
+class CapabilityEntity:
+    name: str
+    path: Path
+    surface: str
+    key: str
+    summary: str | None
+    owner: ComponentLayer = ComponentLayer.BUILT_IN
+    relpath: str = ""  # from the layer root; the walk knows the root and emit does not
+
+
+@dataclass(frozen=True)
 class Declared:
     """An ``operation``: schema-checked, not yet consumed."""
 
@@ -122,7 +134,7 @@ class Declared:
     owner: ComponentLayer = ComponentLayer.BUILT_IN
 
 
-Entity = Composite | PromptEntity | SkillEntity | Hook | Override | Declared
+Entity = Composite | PromptEntity | SkillEntity | Hook | Override | CapabilityEntity | Declared
 
 
 def entity_type(entity: Entity) -> str:
@@ -136,6 +148,8 @@ def entity_type(entity: Entity) -> str:
         return "hook"
     if isinstance(entity, Override):
         return "override"
+    if isinstance(entity, CapabilityEntity):
+        return "capability"
     return entity.type
 
 
@@ -285,6 +299,22 @@ def place_payload(hook: Hook, root: Path) -> Hook:
     return replace(hook, run=target, run_key=target.relative_to(root_real).as_posix())
 
 
+def _capability(path: Path, name: str, data: Mapping[str, object]) -> CapabilityEntity:
+    surface = _string(path, data, "surface")
+    if not surface.strip():
+        raise ProcessingError(f"{path}: surface is empty")
+    key = _string(path, data, "key")
+    if not key.strip():
+        raise ProcessingError(f"{path}: key is empty")
+    return CapabilityEntity(
+        name=name,
+        path=path,
+        surface=surface,
+        key=key,
+        summary=_optional_string(path, data, "summary"),
+    )
+
+
 def parse_yaml(path: Path, name: str) -> Entity | None:
     """A ``.yaml`` file: an entity by its ``type``, or ``None`` for payload."""
     try:
@@ -313,6 +343,8 @@ def parse_yaml(path: Path, name: str) -> Entity | None:
         return _hook(path, name, data)
     if type_ == "override":
         return _override(path, name, data)
+    if type_ == "capability":
+        return _capability(path, name, data)
     return Declared(name=name, path=path, type=type_, fields=dict(data))
 
 

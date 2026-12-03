@@ -82,7 +82,18 @@ writes `config.toml` seeded from the person's file, then forces the compat cells
 off, so `~/.claude` and `~/.cursor`
 skills, rules, agents, MCP and hooks are disabled, and `[skills] ignore` keeps
 the person's strings and hides
-the project's `.grok/skills` and `.grok/commands` at the checkout and the cwd.
+the project's `.grok/skills` and `.grok/commands` at the checkout and the cwd,
+plus `$GROK_HOME/bundled/skills` (platform skills unpacked by `grok`) by default,
+while keeping the session skill mirror `$GROK_HOME/skills` active.
+To opt into Grok's bundled platform skills for a role, override, or one-shot launch,
+add the built-in capability term via the flat DSL (`+ surfaces::grok::bundled-skills`
+or the umbrella composite `+ surfaces::grok`, which currently carries
+`surfaces::grok::bundled-skills`; subtract with `- surfaces::grok::bundled-skills`
+to re-hide). Run `ai-hats list capabilities` to inspect declared surface capabilities
+and `--dry-run` / `--dry-run-json` to see which capabilities survived folding.
+Capabilities targeting another surface are a silent no-op on unrelated surfaces,
+whereas an unknown capability key targeting the active surface is refused before
+launch (`UnknownCapability`).
 No file, or one that does not parse or cannot be read, writes the allowlist instead.
 `grok inspect` keeps a disabled compat file in the listing and marks it
 disabled. Grok still loads project `AGENTS.md` (and the other instruction
