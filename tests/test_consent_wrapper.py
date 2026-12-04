@@ -22,7 +22,7 @@ from ai_hats.consent_wrapper import (
 )
 from ai_hats_library.hooks import consent_ticket as ct
 from ai_hats.materialization import WriteKind, describe_mkdir
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.codex.provider import CodexSurface
 from ai_hats.surfaces.plan import ExternalHook, Launch, MaterializationPlan
@@ -46,7 +46,6 @@ def _plan(tmp_path: Path, *hooks: ExternalHook) -> MaterializationPlan:
         prompt=composition.prompt,
         surface="codex",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_mkdir(root),),
         env={},

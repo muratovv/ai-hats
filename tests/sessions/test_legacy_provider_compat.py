@@ -17,7 +17,7 @@ import pytest
 from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.materialization import describe_mkdir
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import plan_session, plans, preview, probe_host
 from ai_hats.surfaces import Surface
 from ai_hats.surfaces.plan import (
@@ -55,13 +55,12 @@ class LegacySurface(Surface):
 class PlanningSurface(LegacySurface):
     """The same surface once it has written its planner — the positive control."""
 
-    def plan(self, composition, *, run_mode, policy, root, layout, host):
+    def plan(self, composition, *, run_mode, root, layout, host):
         return MaterializationPlan(
             composition=composition,
             prompt=composition.prompt,
             surface=self.name,
             run_mode=RunMode(run_mode),
-            policy=policy,
             root=root,
             entries=(describe_mkdir(root),),
             env={},
@@ -106,7 +105,6 @@ def test_the_runners_road_refuses_a_surface_without_a_planner(tmp_path: Path):
             _composition(),
             surface,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=root,
             layout=layout,
             host=probe_host(surface=surface),

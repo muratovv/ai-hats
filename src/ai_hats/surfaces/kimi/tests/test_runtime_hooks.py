@@ -15,7 +15,7 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.processing import Root, compose
 from ai_hats.provenance import ComponentLayer
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.hook_channel import surface_timeout
 from ai_hats.surfaces.kimi import KimiSurface
@@ -111,12 +111,11 @@ def hooked_plan(tmp_path, monkeypatch):
         diagnostics=[],
     )
 
-    def _plan(policy: SessionPolicy):
+    def _plan():
         root = asm.layout.cache.session("sid")
         plan = KimiSurface().plan(
             composition,
             run_mode=RunMode.HITL,
-            policy=policy,
             root=root,
             layout=asm.layout,
             host=probe_host(),
@@ -131,7 +130,7 @@ def _written(plan) -> dict[Path, object]:
 
 
 def test_plan_hooks_session_home_config(hooked_plan):
-    plan, root, kimi_home = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, kimi_home = hooked_plan()
     session_home = root / "kimi-home"
     assert plan.env["KIMI_CODE_HOME"] == str(session_home)
     config_entry = _written(plan)[session_home / "config.toml"]
@@ -156,7 +155,7 @@ def test_role_consent_preserves_yolo_mode_and_adds_native_ask_rules(hooked_plan)
         encoding="utf-8",
     )
 
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, _ = hooked_plan()
     parsed = tomllib.loads(_written(plan)[root / "kimi-home" / "config.toml"].content)
 
     assert parsed["default_permission_mode"] == "yolo"
@@ -174,7 +173,7 @@ def test_plan_session_home_tui_toml_snapshot(hooked_plan):
     a fresh home, so the bar never reaches a session unless we snapshot it."""
     kimi_home = Path(os.environ["KIMI_CODE_HOME"])  # pinned by the fixture
     (kimi_home / "tui.toml").write_text('[status_line]\ncommand = "bash ~/statusline.sh"\n')
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, _ = hooked_plan()
     parsed = tomllib.loads(_written(plan)[root / "kimi-home" / "tui.toml"].content)
     assert parsed["status_line"]["command"] == "bash ~/statusline.sh"
 
@@ -183,7 +182,7 @@ def test_plan_session_home_workspace_trust_symlink(hooked_plan):
     """Trust records live in $KIMI_CODE_HOME/workspace-trust/<wd-key> — a
     write-through symlink into the global home, or every session re-asks
     "Trust this folder?" and the decision dies with the swept session cache."""
-    plan, root, kimi_home = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, kimi_home = hooked_plan()
     written = _written(plan)
     entry = written[root / "kimi-home" / "workspace-trust"]
     assert entry.kind.value == "symlink"
@@ -197,21 +196,21 @@ def test_plan_session_home_workspace_trust_symlink(hooked_plan):
 def test_plan_session_home_missing_tui_toml(hooked_plan, caplog):
     """No global tui.toml → warn and skip, by the config.toml pattern — a bare
     kimi install must not fail session planning."""
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, _ = hooked_plan()
     written = _written(plan)
     assert root / "kimi-home" / "tui.toml" not in written
     assert "no global tui.toml" in caplog.text
 
 
 def test_plan_hooks_credentials_symlink(hooked_plan):
-    plan, root, kimi_home = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, kimi_home = hooked_plan()
     entry = _written(plan)[root / "kimi-home" / "credentials"]
     assert entry.kind.value == "symlink"
     assert Path(entry.source) == kimi_home / "credentials"
 
 
 def test_plan_hooks_manifest_and_shims(hooked_plan):
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, _ = hooked_plan()
     written = _written(plan)
     manifest = json.loads(written[root / "hooks.json"].content)
     assert manifest["version"] == 1
@@ -225,20 +224,6 @@ def test_hook_timeout_clamps_to_kimi_limit(hooked_plan, monkeypatch):
     """Kimi rejects a hook timeout outside 1..600, failing the WHOLE config
     load — an oversized chain budget must clamp, not disarm every gate."""
     monkeypatch.setenv("AI_HATS_HOOK_TIMEOUT_S", "590")
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=True, context=True))
+    plan, root, _ = hooked_plan()
     parsed = tomllib.loads(_written(plan)[root / "kimi-home" / "config.toml"].content)
     assert parsed["hooks"][0]["timeout"] == 600
-
-
-def test_hooks_policy_off_installs_no_chain(hooked_plan):
-    """SessionPolicy(hooks=False) gates session wiring (ADR-0018) — the home
-    still stands (AGENTS.md, kimi's own data), but no shims, no manifest, no
-    [[hooks]] in the session config."""
-    plan, root, _ = hooked_plan(SessionPolicy(hooks=False, context=True))
-    written = _written(plan)
-    assert root / "hooks.json" not in written
-    assert not any(str(t).endswith(("/hooks/PreToolUse", "/hooks/PostToolUse")) for t in written)
-    session_home = root / "kimi-home"
-    assert plan.env["KIMI_CODE_HOME"] == str(session_home)
-    parsed = tomllib.loads(written[session_home / "config.toml"].content)
-    assert "hooks" not in parsed

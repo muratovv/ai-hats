@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from ai_hats.materialization import MaterializationEntry, WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces import apply
 from ai_hats.surfaces.codex.session_auth import auth_digest, plan_auth, reconcile_auth
 from ai_hats.surfaces.plan import (
@@ -31,7 +31,6 @@ def _plan(root: Path, entries: list[MaterializationEntry]) -> MaterializationPla
         prompt=composition.prompt,
         surface="codex",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=tuple(entries),
         env={},

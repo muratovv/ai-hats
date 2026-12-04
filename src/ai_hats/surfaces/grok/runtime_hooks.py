@@ -215,14 +215,12 @@ def plan_session_home(
     *,
     layout: ProjectLayout,
     skills_dir: Path,
-    hooks_enabled: bool,
 ) -> tuple[list[MaterializationEntry], dict[str, str], Path]:
     """The per-session grok home. The role file is the planner's context write.
 
-    Hooks join when the composition carries runtime rows and the session policy
-    enables them. Returns entries, env, home.
+    Hooks join when the composition carries runtime rows. Returns entries, env, home.
     """
-    rows = manifest_rows(composition, skills_dir, root / "hooks") if hooks_enabled else {}
+    rows = manifest_rows(composition, skills_dir, root / "hooks")
     hooks = {event: rows[event] for event in BINDABLE_EVENTS if event in rows}
     session_home = root / SESSION_HOME_SUBPATH
     hooks_dir = root / "hooks"
@@ -232,9 +230,8 @@ def plan_session_home(
         describe_mkdir(session_home),
         describe_mkdir(session_home / "rules"),
         describe_symlink(skills_dir, session_home / "skills"),
+        *hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root)),
     ]
-    if hooks_enabled:
-        entries += hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root))
     auth = global_home / "auth.json"
     if auth.is_file():
         entries.append(describe_symlink(auth, session_home / "auth.json"))

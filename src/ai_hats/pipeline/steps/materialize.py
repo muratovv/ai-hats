@@ -17,7 +17,7 @@ from ..step import Step, StepIO
 def _surface_prompt_text(composition: Any) -> str:
     """What the agent reads: the surface's prompt (ADR-0036 D5), the
     composition's own text where no project layout is seeded to plan for."""
-    from ai_hats.session_artifacts import RunMode, SessionPolicy
+    from ai_hats.session_artifacts import RunMode
     from ai_hats.session_plan import DRY_RUN_SESSION_ID, plan_session, probe_host
 
     surface = composition.provider
@@ -28,7 +28,6 @@ def _surface_prompt_text(composition: Any) -> str:
         composition.plan,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=composition.layout.cache.session(DRY_RUN_SESSION_ID),
         layout=composition.layout,
         host=probe_host(surface=surface, cwd=composition.layout.cwd),

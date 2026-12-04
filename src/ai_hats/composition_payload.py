@@ -8,14 +8,12 @@ each field: docs/glossary.md → CompositionPayload.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai_hats_core import CompositionResult
 
 from .diagnostics import Diagnostic
-
-from .session_artifacts import SessionPolicy
 
 if TYPE_CHECKING:
     from ai_hats_core.layout import ProjectLayout
@@ -54,8 +52,6 @@ class CompositionPayload:
     # What the COMPOSITION itself found — carried typed, so the level
     # is the producer's word and not the banner's guess.
     diagnostics: tuple[Diagnostic, ...] = ()
-    # Session policy passed down to runners
-    policy: SessionPolicy = field(default_factory=SessionPolicy)
     #: ``result`` adapted into the plan's composition half (ADR-0036 D7) — the
     #: value ``show-prompt`` and ``dry-run`` project. Adapted once, at the seam.
     plan: "CompositionPlan | None" = None

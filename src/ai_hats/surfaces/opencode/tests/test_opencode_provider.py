@@ -12,7 +12,7 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.fs_digest import dir_digest
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
+from ai_hats.session_artifacts import RunMode, working_directory_section
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces import apply, validate
 from ai_hats.surfaces.opencode import OpenCodeSurface
@@ -94,13 +94,11 @@ def _plan(
     composition: CompositionPlan,
     *,
     run_mode: RunMode = RunMode.HITL,
-    policy: SessionPolicy = SessionPolicy(),
 ) -> MaterializationPlan:
     surface = OpenCodeSurface()
     return surface.plan(
         composition,
         run_mode=run_mode,
-        policy=policy,
         root=layout.cache.session(SESSION_ID),
         layout=layout,
         host=probe_host(surface=surface),
@@ -139,7 +137,6 @@ def test_planning_without_the_probed_home_is_refused(tmp_path: Path) -> None:
         OpenCodeSurface().plan(
             _composition(),
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=layout.cache.session(SESSION_ID),
             layout=layout,
             host=host,
@@ -201,17 +198,6 @@ def test_context_config_carries_no_permission_keys(tmp_path: Path) -> None:
     document = _document(plan)
     assert "permission" not in document, "generated config must stay free of policy keys"
     assert set(document) == {"$schema", "agent", "default_agent", "plugins"}
-
-
-def test_a_config_left_off_by_policy_is_not_written(tmp_path: Path) -> None:
-    plan = _plan(
-        _layout(tmp_path),
-        _composition(_skill(tmp_path, "hatrack")),
-        policy=SessionPolicy(context=False, hooks=False),
-    )
-
-    assert not [e for e in plan.entries if e.kind is WriteKind.MERGE_JSON]
-    assert plan.launch.args == () and ENV_OPENCODE_CONFIG not in plan.env
 
 
 def test_the_config_merge_keeps_a_persons_keys(tmp_path: Path) -> None:
@@ -366,7 +352,6 @@ def test_a_config_home_inside_the_session_xdg_root_is_refused(tmp_path: Path) ->
         provider.plan(
             _composition(_skill(tmp_path, "hatrack")),
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=layout.cache.session(SESSION_ID),
             layout=layout,
             host=host,

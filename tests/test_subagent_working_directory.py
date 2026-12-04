@@ -14,7 +14,7 @@ from ai_hats_core.layout import ProjectLayout
 from pathlib import Path
 
 from ai_hats.materialization import describe_write_text
-from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
+from ai_hats.session_artifacts import RunMode, working_directory_section
 from ai_hats.surfaces.cline.provider import ClineSurface
 from ai_hats.surfaces.plan import Launch, MaterializationPlan
 from tests._plan_helpers import composition_with, flags
@@ -30,7 +30,6 @@ def _meta_prompt(project_dir: Path, *, task: str) -> str:
         prompt=composition.prompt,
         surface="cline",
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_write_text(root / "context.md", "# SYSTEM_ROLE\nstub"),),
         env={},

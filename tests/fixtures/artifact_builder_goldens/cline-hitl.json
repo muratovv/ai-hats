@@ -144,11 +144,6 @@
     }
   ],
   "notes": [],
-  "policy": {
-    "context": true,
-    "hooks": true,
-    "settings": true
-  },
   "prompt": null,
   "provider": "cline",
   "role": "test-role",

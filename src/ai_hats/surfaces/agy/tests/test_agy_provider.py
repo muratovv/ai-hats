@@ -15,7 +15,7 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG, gemini_md
 from ai_hats.processing import ProcessingError, Root, compose
 from ai_hats.provenance import ComponentLayer
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.agy.provider import AgySurface
 from ai_hats.surfaces.plan import (
@@ -108,12 +108,11 @@ def agy_project(tmp_path, monkeypatch):
     return _compose(project, lib)
 
 
-def _plan(asm, composition, root: Path, run_mode: RunMode, policy: SessionPolicy | None = None):
+def _plan(asm, composition, root: Path, run_mode: RunMode):
     surface = AgySurface()
     return surface.plan(
         composition,
         run_mode=run_mode,
-        policy=policy or SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),
@@ -199,22 +198,6 @@ def test_hooks_stay_inside_session_root_with_no_user_settings_escape(agy_project
     validate(plan)
     apply(plan)
     assert not (tmp_path / "home" / ".gemini" / "antigravity-cli" / "settings.json").exists()
-
-
-def test_hooks_off_registers_no_dispatcher_and_context_off_writes_no_rules(agy_project, tmp_path):
-    asm, composition = agy_project
-    root = tmp_path / "sessions" / "s1"
-
-    plan = _plan(asm, composition, root, RunMode.HITL, SessionPolicy(context=False, hooks=False))
-
-    assert [e.kind for e in plan.entries] == [
-        WriteKind.MKDIR,
-        WriteKind.MKDIR,
-        WriteKind.COPY_TREE,
-        WriteKind.WRITE_TEXT,
-    ]
-    assert plan.context is None and plan.launch.args == ()
-    assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
 
 
 @pytest.mark.parametrize("run_mode", [RunMode.HITL, RunMode.AUTOMATE])
@@ -376,16 +359,6 @@ def test_session_rules_dir_carries_native_agy_15_hooks_json(agy_project, tmp_pat
     assert data["ai-hats"]["PostToolUse"][0]["hooks"][0]["timeout"] == int(surface_timeout())
 
 
-def test_hooks_on_with_context_off_still_passes_add_dir_for_session_hooks(agy_project, tmp_path):
-    asm, composition = agy_project
-    root = tmp_path / "sessions" / "s1"
-
-    plan = _plan(asm, composition, root, RunMode.HITL, SessionPolicy(context=False, hooks=True))
-
-    assert plan.context is None
-    assert plan.launch.args == ("--add-dir", str(root / "rules"))
-
-
 def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path: Path) -> None:
     layout = ProjectLayout.at(tmp_path / "proj")
     elsewhere = tmp_path / "elsewhere" / "guard.sh"
@@ -401,7 +374,6 @@ def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path: Path) ->
         AgySurface().plan(
             composition,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=tmp_path / "sessions" / "s",
             layout=layout,
             host=probe_host(),

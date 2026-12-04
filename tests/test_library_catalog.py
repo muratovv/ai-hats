@@ -18,7 +18,7 @@ from ai_hats.fs_digest import dir_digest
 from ai_hats.library_clone import place_tree
 from ai_hats.materialization import WriteKind
 from ai_hats.processing import Root, compose
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import plan_session, probe_host
 from ai_hats.surface_registry import get_surface
 from ai_hats.surfaces import Host, Launch, MaterializationPlan, Surface, apply
@@ -215,7 +215,6 @@ class _BareSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -226,7 +225,6 @@ class _BareSurface(Surface):
             prompt=composition.prompt,
             surface=self.name,
             run_mode=run_mode,
-            policy=policy,
             root=root,
             entries=(),
             env={},
@@ -245,7 +243,6 @@ def test_the_base_planner_attaches_the_catalog(tmp_path: Path):
         composition,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=False),
         root=session,
         layout=layout,
         host=_host(),
@@ -255,7 +252,6 @@ def test_the_base_planner_attaches_the_catalog(tmp_path: Path):
         reference,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=False),
         root=session,
         layout=layout,
         host=_host(),
@@ -272,10 +268,9 @@ def test_a_re_session_publishes_the_folded_leaves(tmp_path: Path):
     root = _library(tmp_path / "lib")
     composition = compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[])
     session = tmp_path / "session"
-    plan = _session_plan(tmp_path, composition, session, hooks=False)
+    plan = _session_plan(tmp_path, composition, session)
     catalog = session / "library"
     assert plan.env["AI_HATS_LIBRARY_DIR"] == str(catalog)
-    assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
     trees = [entry for entry in plan.entries if entry.kind is WriteKind.COPY_TREE]
     mirror_trees = [entry for entry in trees if "plugin" in entry.target.parts]
     catalog_trees = [entry for entry in trees if entry.target.is_relative_to(catalog)]
@@ -311,12 +306,11 @@ def _host() -> Host:
     return Host(python=Path("/opt/py/bin/python3"), path="/usr/bin", commands={})
 
 
-def _session_plan(tmp_path: Path, composition: CompositionPlan, session: Path, *, hooks: bool):
+def _session_plan(tmp_path: Path, composition: CompositionPlan, session: Path):
     return plan_session(
         composition,
         ClaudeSurface(),
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=hooks),
         root=session,
         layout=_layout(tmp_path),
         host=_host(),
@@ -327,12 +321,12 @@ def test_a_reference_session_publishes_no_catalog(tmp_path: Path):
     """`-r` has neither the key nor a catalog entry. The `-re` plan is the sample that must be found."""
     root = _library(tmp_path / "lib")
     re_composition = compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[])
-    re_plan = _session_plan(tmp_path, re_composition, tmp_path / "re", hooks=False)
+    re_plan = _session_plan(tmp_path, re_composition, tmp_path / "re")
     sample = re_plan.root / "library" / "hooks" / "runtime" / "gate.yaml"
     assert re_plan.env[ENV_LIBRARY_DIR] == str(re_plan.root / "library")
     assert any(entry.target == sample and entry.clone for entry in re_plan.entries)
     reference = dataclasses.replace(re_composition, dsl=None, library=())
-    r_plan = _session_plan(tmp_path, reference, tmp_path / "ref", hooks=False)
+    r_plan = _session_plan(tmp_path, reference, tmp_path / "ref")
     assert ENV_LIBRARY_DIR not in r_plan.env
     assert not any(entry.clone for entry in r_plan.entries)
     assert all(
@@ -348,7 +342,7 @@ def test_an_empty_re_expression_publishes_an_empty_catalog(tmp_path: Path):
     )
     assert composition.library == ()
     session = tmp_path / "session"
-    plan = _session_plan(tmp_path, composition, session, hooks=False)
+    plan = _session_plan(tmp_path, composition, session)
     catalog = session / "library"
     assert plan.env[ENV_LIBRARY_DIR] == str(catalog)
     apply(plan)
@@ -367,7 +361,6 @@ def test_applying_the_catalog_again_drops_a_file_removed_from_the_library(tmp_pa
             tmp_path,
             compose("role", [Root(root)], layout=layout, diagnostics=[]),
             session,
-            hooks=False,
         )
     )
     kept = session / "library" / "skills" / "guard" / "SKILL.md"
@@ -378,7 +371,6 @@ def test_applying_the_catalog_again_drops_a_file_removed_from_the_library(tmp_pa
             tmp_path,
             compose("role", [Root(root)], layout=layout, diagnostics=[]),
             session,
-            hooks=False,
         )
     )
     assert kept.stat().st_mtime == 1_000_000_000
@@ -395,7 +387,6 @@ def test_a_symlink_in_a_published_skill_does_not_write_through(tmp_path: Path):
             tmp_path,
             compose("role", [Root(root)], layout=_layout(tmp_path), diagnostics=[]),
             session,
-            hooks=False,
         )
     )
     placed = session / "library" / "skills" / "guard" / "alias.py"
@@ -405,20 +396,18 @@ def test_a_symlink_in_a_published_skill_does_not_write_through(tmp_path: Path):
 
 
 @pytest.mark.parametrize("name", ("agy", "claude", "cline", "codex", "grok", "kimi", "opencode"))
-@pytest.mark.parametrize("hooks", (False, True))
-def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: str, hooks: bool):
-    """The key is set with and without runtime hooks. A reference plan grows no catalog entry."""
+def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: str):
+    """A `-re` plan publishes the catalog on every surface; a reference plan grows no catalog entry."""
     surface = get_surface(name)
     layout = ProjectLayout.at(tmp_path / "proj")
     root = _library(tmp_path / "lib")
     composition = compose("role", [Root(root)], layout=layout, diagnostics=[])
     host = probe_host(surface=surface, cwd=layout.root)
-    session = tmp_path / name / ("hooks" if hooks else "plain")
+    session = tmp_path / name / "re"
     plan = plan_session(
         composition,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=hooks),
         root=session,
         layout=layout,
         host=host,
@@ -429,8 +418,7 @@ def test_every_surface_publishes_the_catalog_only_for_re(tmp_path: Path, name: s
         reference,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=hooks),
-        root=tmp_path / name / "reference" / ("hooks" if hooks else "plain"),
+        root=tmp_path / name / "reference",
         layout=layout,
         host=host,
     )

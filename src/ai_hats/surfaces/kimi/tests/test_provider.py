@@ -18,7 +18,7 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.processing import Root, compose
 from ai_hats.provenance import ComponentLayer
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.kimi import KimiSurface
 from ai_hats.surfaces.kimi.provider import _readiness_findings
@@ -180,7 +180,6 @@ def test_plan_mirrors_skills_and_passes_skills_dir(kimi_project):
     plan = surface.plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=False, context=True),
         root=asm.layout.cache.session("sid"),
         layout=asm.layout,
         host=probe_host(),
@@ -195,7 +194,6 @@ def _planned(kimi_project, run_mode):
     return KimiSurface().plan(
         composition,
         run_mode=run_mode,
-        policy=SessionPolicy(hooks=False, context=True),
         root=asm.layout.cache.session("sid"),
         layout=asm.layout,
         host=probe_host(),

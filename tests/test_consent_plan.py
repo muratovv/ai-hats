@@ -13,7 +13,7 @@ from ai_hats_core.layout import ProjectLayout
 from ai_hats.consent_wrapper import CONFIG_ENV, ConsentPolicyError, plan_consent, policy_of
 from ai_hats.env import ENV_SESSION_CACHE_DIR
 from ai_hats.materialization import WriteKind, describe_mkdir
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.claude.provider import ClaudeSurface
 from ai_hats.surfaces.codex.provider import CodexSurface
 from ai_hats.surfaces.plan import (
@@ -47,7 +47,6 @@ def _plan(tmp_path: Path, *hooks: ExternalHook, surface: str = "claude") -> Mate
         prompt=composition.prompt,
         surface=surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_mkdir(root),),
         env={"PATH": "/usr/bin", ENV_SESSION_CACHE_DIR: str(root)},

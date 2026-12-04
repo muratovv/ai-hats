@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from ai_hats.fs_digest import dir_digest
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces import HookEvent, apply
 from ai_hats.surfaces.codex.hook_dispatcher import DISPATCHER_COMMAND, dispatch_hook
@@ -255,7 +255,6 @@ def _surface_plan(tmp_path: Path, composition: CompositionPlan, session_id: str)
     return surface.plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=layout.cache.session(session_id),
         layout=layout,
         host=probe_host(surface=surface),

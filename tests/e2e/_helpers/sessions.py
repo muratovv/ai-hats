@@ -346,7 +346,6 @@ def build_session(
     wrapped commands on ``environ``'s PATH — the caller's environment, so a
     test's shims and home redirects are what the host probe sees.
     """
-    from ai_hats.session_artifacts import SessionPolicy
     from ai_hats.session_plan import plan_session, probe_host
     from ai_hats.surfaces import apply
 
@@ -354,7 +353,6 @@ def build_session(
     host = probe_host(environ, surface=surface)
     given = dict(
         run_mode=run_mode,
-        policy=SessionPolicy(),
         root=layout.cache.session(session_id),
         layout=layout,
     )
@@ -376,7 +374,6 @@ def stand_in_wrapped_session(
 ) -> dict[str, str]:
     """Build a stand-in HITL session with the production command middleware."""
     from ai_hats.consent_wrapper import plan_consent
-    from ai_hats.session_artifacts import SessionPolicy
     from ai_hats.session_plan import probe_host
     from ai_hats.surface_registry import get_surface
     from ai_hats.surfaces import apply
@@ -388,7 +385,6 @@ def stand_in_wrapped_session(
     bare = surface.plan(
         composition_for(project, role),
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=layout.cache.session(session_id),
         layout=layout,
         host=host,

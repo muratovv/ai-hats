@@ -20,7 +20,7 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.processing import Root, compose
 from ai_hats.provenance import ComponentLayer
-from ai_hats.session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
+from ai_hats.session_artifacts import AT_LAUNCH, RunMode
 from ai_hats.session_plan import launch, probe_host
 from ai_hats.surface_registry import get_surface
 from ai_hats.surfaces.grok import GrokSurface
@@ -196,7 +196,6 @@ def test_plan_writes_the_role_into_the_session_home(tmp_path: Path, monkeypatch,
     plan = GrokSurface().plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=True, context=True),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -439,7 +438,6 @@ def test_launch_publishes_a_known_id_and_a_preview_publishes_nothing(tmp_path: P
     plan = GrokSurface().plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=False, context=False),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -530,7 +528,6 @@ def _hitl_plan(tmp_path: Path):
     plan = GrokSurface().plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=False, context=False),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -660,7 +657,6 @@ def test_plan_folds_replaced_folder_trust(tmp_path: Path, monkeypatch, caplog):
     plan = GrokSurface().plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(hooks=False, context=False),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -867,7 +863,6 @@ def test_automate_plan_keeps_the_role_inline(tmp_path: Path, monkeypatch):
     plan = GrokSurface().plan(
         composition,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(hooks=False, context=True),
         root=asm.layout.cache.session("sid"),
         layout=asm.layout,
         host=probe_host(),
@@ -1001,7 +996,6 @@ def test_grok_bundled_skills_capability_toggles_session_ignore(tmp_path: Path, m
             composition,
             surface,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(hooks=False, context=False),
             root=asm.layout.cache.session("sid"),
             layout=asm.layout,
             host=probe_host(surface=surface, cwd=asm.layout.cwd),

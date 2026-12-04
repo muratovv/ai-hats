@@ -18,7 +18,7 @@ from ai_hats.env import (
     ENV_STATUSLINE_INNER,
 )
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces import HookEvent
 from ai_hats.surfaces.claude.channel import (
     DISPATCHER_COMMAND,
@@ -55,13 +55,10 @@ def _composition(skills=(), hooks=Hooks((), ())) -> CompositionPlan:
     )
 
 
-def _plan(
-    tmp_path: Path, composition: CompositionPlan, run_mode=RunMode.HITL, policy=None, host=HOST
-):
+def _plan(tmp_path: Path, composition: CompositionPlan, run_mode=RunMode.HITL, host=HOST):
     return ClaudeSurface().plan(
         composition,
         run_mode=run_mode,
-        policy=policy or SessionPolicy(),
         root=tmp_path / "sessions" / "s1",
         layout=ProjectLayout.at(tmp_path / "proj"),
         host=host,
@@ -94,12 +91,6 @@ def test_automate_hands_the_sdk_the_bare_text_appended_to_the_preset(tmp_path: P
         "append": plan.prompt.text,
     }
     assert any(e.target == plan.root / "prompt.md" for e in plan.entries), "audit symmetry"
-
-
-def test_a_policy_without_context_delivers_no_prompt(tmp_path: Path):
-    plan = _plan(tmp_path, _composition(), policy=SessionPolicy(context=False))
-    assert not any(e.target == plan.root / "prompt.md" for e in plan.entries)
-    assert "--system-prompt-file" not in plan.launch.args
 
 
 # ── skills ───────────────────────────────────────────────────────────────────
@@ -294,17 +285,6 @@ def test_without_the_declaration_the_harness_keeps_its_timer(tmp_path: Path):
 
 def test_without_the_gate_the_harness_keeps_its_timer(tmp_path: Path):
     assert RM_TIMER not in _plan(tmp_path, _guarded(tmp_path, gate="hooks/other_gate.py")).env
-
-
-def test_without_hooks_the_harness_keeps_its_timer(tmp_path: Path):
-    plan = _plan(tmp_path, _guarded(tmp_path), policy=SessionPolicy(hooks=False))
-    assert RM_TIMER not in plan.env
-
-
-def test_a_policy_without_hooks_wires_none(tmp_path: Path):
-    plan = _plan(tmp_path, _composition(), policy=SessionPolicy(hooks=False))
-    assert not any(e.target.name in ("hooks.json", "settings.json") for e in plan.entries)
-    assert "--settings" not in plan.launch.args and ENV_HOOK_SOCKET not in plan.env
 
 
 def test_a_hook_outside_every_composed_skill_is_refused(tmp_path: Path):

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Callable, Mapping
 from ai_hats.env import ENV_RUN_MODE, ENV_RUN_MODE_HITL
 from ai_hats.materialization import describe_mkdir, describe_write_text
 from ai_hats.surfaces import Surface
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 
 from .. import MetricsSink, SubagentEngine, SurfaceRunResult
 from ..mirror import mirror_entries, path_dirs
@@ -171,7 +171,6 @@ class KimiSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -195,12 +194,11 @@ class KimiSurface(Surface):
             host,
             layout=layout,
             skills_dir=skills_dir,
-            hooks_enabled=policy.hooks,
         )
         entries += home_entries
         env.update(home_env)
         context = None
-        if policy.context and mode is RunMode.HITL:
+        if mode is RunMode.HITL:
             # Kimi injects $KIMI_CODE_HOME/AGENTS.md into every session's
             # prompt — the composed role rides it (verified against the live CLI).
             context = session_home / "AGENTS.md"
@@ -213,7 +211,6 @@ class KimiSurface(Surface):
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

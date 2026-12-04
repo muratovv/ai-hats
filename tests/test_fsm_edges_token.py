@@ -22,7 +22,7 @@ from ai_hats.placeholders import (
     render_backlog_fsm_edges,
 )
 from ai_hats.materialization import describe_mkdir
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.plan import Launch, MaterializationPlan, apply
 
 
@@ -183,7 +183,6 @@ def _mirrored(tmp_path: Path, name: str, skills_root: Path, body: str) -> str:
         prompt=composition.prompt,
         surface="claude",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_mkdir(root), *plan_plugin(composition, root / "plugin")),
         env={},

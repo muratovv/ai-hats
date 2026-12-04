@@ -1,4 +1,4 @@
-"""What a session is launched with, beside the plan: its policy, its run mode,
+"""What a session is launched with, beside the plan: its run mode,
 the sub-agent's first turn, and what a child may not inherit."""
 
 from __future__ import annotations
@@ -15,32 +15,9 @@ from typing import Mapping
 AT_LAUNCH = "<assigned at launch>"
 
 
-class ArtifactCategory(str, Enum):
-    CONTEXT = "context"
-    SKILLS = "skills"
-    HOOKS = "hooks"
-    SETTINGS = "settings"
-
-
 class RunMode(str, Enum):
     HITL = "hitl"
     AUTOMATE = "automate"
-
-
-@dataclass(frozen=True)
-class SessionPolicy:
-    context: bool = True
-    hooks: bool = True
-    settings: bool = True
-
-    def is_enabled(self, category: ArtifactCategory) -> bool:
-        if category == ArtifactCategory.CONTEXT:
-            return self.context
-        if category == ArtifactCategory.HOOKS:
-            return self.hooks
-        if category == ArtifactCategory.SETTINGS:
-            return self.settings
-        return True
 
 
 def withheld_from_child() -> dict[str, str]:

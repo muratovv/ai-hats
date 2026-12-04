@@ -791,7 +791,6 @@ class WrapRunner:
                 payload.plan,
                 provider,
                 run_mode=RunMode.HITL,
-                policy=payload.policy,
                 root=root,
                 layout=self.layout,
                 host=probe_host(surface=provider, cwd=self.layout.cwd),

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.agy.global_hook import (
     DISPATCHER_COMMAND,
     agy_session_hooks_document,
@@ -38,7 +38,6 @@ def _plan_with(entry, root: Path) -> MaterializationPlan:
         prompt=composition.prompt,
         surface="agy",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(entry,),
         env={},

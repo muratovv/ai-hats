@@ -335,7 +335,7 @@ def test_the_envelope_and_its_scalars_agree_in_one_launch_env(tmp_path):
     """
     import json
 
-    from ai_hats.session_artifacts import RunMode, SessionPolicy
+    from ai_hats.session_artifacts import RunMode
     from ai_hats.session_identity import ENV_SESSION_IDENTITY
     from ai_hats.session_plan import launch_env
     from ai_hats.surfaces.plan import Launch, LaunchFlags, MaterializationPlan
@@ -349,7 +349,6 @@ def test_the_envelope_and_its_scalars_agree_in_one_launch_env(tmp_path):
         prompt=composition.prompt,
         surface="stub",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=layout.cache.session("20260812-101500-3-4242"),
         entries=(),
         env=surface.get_env(tmp_path / "session", layout),

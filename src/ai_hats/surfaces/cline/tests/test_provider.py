@@ -24,7 +24,7 @@ from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.processing import ProcessingError, Root, compose
 from ai_hats.provenance import ComponentLayer
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.cline import ClineSurface
 from ai_hats.surfaces.cline.runtime_hooks import HOOK_SHIMS, shim_source
@@ -177,12 +177,11 @@ def hooked_project(tmp_path, monkeypatch):
     return _compose(project, lib)
 
 
-def _plan(asm, composition, root: Path, run_mode: RunMode, policy: SessionPolicy | None = None):
+def _plan(asm, composition, root: Path, run_mode: RunMode):
     surface = ClineSurface()
     return surface.plan(
         composition,
         run_mode=run_mode,
-        policy=policy or SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),
@@ -402,18 +401,6 @@ def test_the_project_root_stays_clean(cline_project, tmp_path):
     assert (asm.layout.root / ".gitignore").read_text() == gitignore
 
 
-def test_context_off_drops_the_inline_role_and_keeps_the_config(cline_project, tmp_path):
-    # Only-seam filtering (supervisor): policy.context=False → no -s role delivery.
-    asm, composition = cline_project
-    root = tmp_path / "sessions" / "s1"
-
-    plan = _plan(asm, composition, root, RunMode.HITL, SessionPolicy(context=False))
-
-    assert "-s" not in plan.launch.args
-    # skills category is unaffected by policy
-    assert plan.launch.args == ("--config", str(root))
-
-
 def test_a_hookless_role_adds_no_settings_or_hooks_flag(cline_project, tmp_path):
     asm, composition = cline_project
     root = tmp_path / "sessions" / "s1"
@@ -550,17 +537,6 @@ def test_a_sub_agent_plan_delivers_the_hooks_too(hooked_project, tmp_path):
     assert any(e.target == root / "hooks.json" for e in plan.entries)
 
 
-def test_hooks_off_delivers_no_chain(hooked_project, tmp_path):
-    asm, composition = hooked_project
-    root = tmp_path / "sessions" / "s1"
-
-    plan = _plan(asm, composition, root, RunMode.HITL, SessionPolicy(hooks=False))
-
-    assert "--hooks-dir" not in plan.launch.args
-    assert not any(e.target.name == "hooks.json" for e in plan.entries)
-    assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
-
-
 def test_the_packaged_shims_are_exactly_the_ones_the_plan_names():
     """The plan writes the shims by name; a shim added to the package without
     a name here would ship with the wheel and never reach a session."""
@@ -636,7 +612,6 @@ def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path):
         surface.plan(
             composition,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=tmp_path / "sessions" / "s1",
             layout=layout,
             host=probe_host(surface=surface),

@@ -30,7 +30,7 @@ from ai_hats.surfaces.plan import (
     StalePlan,
     UnmergeableTarget,
 )
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 
 
 def _composition() -> CompositionPlan:
@@ -50,7 +50,6 @@ def _plan(root: Path, *entries: MaterializationEntry) -> MaterializationPlan:
         prompt=composition.prompt,
         surface="claude",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=entries,
         env={},

@@ -9,7 +9,7 @@ from ai_hats_core.diagnostics import Level
 from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.materialization import describe_write_text
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.agy.provider import AgySurface
 from ai_hats.surfaces.plan import (
     CompositionPlan,
@@ -28,7 +28,6 @@ def _plan_for(
     *,
     role: str = "dots-hat",
     run_mode: RunMode = RunMode.HITL,
-    policy: SessionPolicy | None = None,
 ) -> MaterializationPlan:
     composition = CompositionPlan(
         identity=role,
@@ -47,7 +46,6 @@ def _plan_for(
     return AgySurface().plan(
         composition,
         run_mode=run_mode,
-        policy=policy or SessionPolicy(context=True, hooks=False),
         root=tmp_path / "sess",
         layout=ProjectLayout.at(tmp_path / "proj"),
         host=Host(python=Path("/usr/bin/python3"), path="/usr/bin", commands={}),
@@ -134,7 +132,7 @@ def test_multibyte_utf8_measured_in_bytes_not_chars(tmp_path: Path):
 
 
 def test_non_rule_entries_under_rules_dir_are_ignored(tmp_path: Path):
-    base = _plan_for(tmp_path, "small", policy=SessionPolicy(context=True, hooks=True))
+    base = _plan_for(tmp_path, "small")
     huge_hooks = describe_write_text(
         base.root / "rules" / ".agents" / "hooks.json", "{" + " " * 30_000 + "}"
     )
@@ -144,15 +142,9 @@ def test_non_rule_entries_under_rules_dir_are_ignored(tmp_path: Path):
     assert AgySurface().plan_diagnostics(plan) == []
 
 
-def test_automate_and_no_context_stay_silent(tmp_path: Path):
+def test_automate_stays_silent(tmp_path: Path):
     huge = "x" * 35_000
     assert AgySurface().plan_diagnostics(_plan_for(tmp_path, huge, run_mode=RunMode.AUTOMATE)) == []
-    assert (
-        AgySurface().plan_diagnostics(
-            _plan_for(tmp_path, huge, policy=SessionPolicy(context=False, hooks=False))
-        )
-        == []
-    )
 
 
 def test_role_expression_with_spaces_is_shell_quoted_in_remedy(tmp_path: Path):

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Callable, Mapping, Protocol
 from ai_hats_core import CompositionResult
 from ai_hats_observe.parsers.trace import TraceParser
 
-from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
+from ai_hats.session_artifacts import RunMode, working_directory_section
 
 from ..debt import SessionId
 from .system_prompt import compose_sections, write_managed_block
@@ -232,7 +232,6 @@ class Surface(abc.ABC):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,

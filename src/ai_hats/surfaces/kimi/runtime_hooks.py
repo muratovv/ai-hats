@@ -135,14 +135,11 @@ def plan_session_home(
     *,
     layout: ProjectLayout,
     skills_dir: Path,
-    hooks_enabled: bool,
 ) -> tuple[list[MaterializationEntry], dict[str, str], Path]:
     """The per-session kimi home — always: the composed role lands in its
     ``AGENTS.md``, so the home exists with or without a hook chain. Hooks join
-    when the composition carries runtime rows AND the session policy enables
-    them (ADR-0018: session wiring is gated by ``SessionPolicy.hooks``).
-    Returns entries, env, home."""
-    rows = manifest_rows(composition, skills_dir, root / "hooks") if hooks_enabled else {}
+    when the composition carries runtime rows. Returns entries, env, home."""
+    rows = manifest_rows(composition, skills_dir, root / "hooks")
     hooks = {event: rows[event] for event in BINDABLE_EVENTS if event in rows}
     if "PostToolUse" in hooks:
         logger.warning(
@@ -161,9 +158,10 @@ def plan_session_home(
             "kimi: no global config.toml at %s — session home starts empty", global_config
         )
 
-    entries: list[MaterializationEntry] = [describe_mkdir(session_home)]
-    if hooks_enabled:
-        entries += hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root))
+    entries: list[MaterializationEntry] = [
+        describe_mkdir(session_home),
+        *hook_entries(composition, hooks_dir, hook_lib=builtin_library_hooks(layout.root)),
+    ]
     credentials = global_home / "credentials"
     if credentials.is_dir():
         entries.append(describe_symlink(credentials, session_home / "credentials"))

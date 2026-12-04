@@ -10,7 +10,7 @@ from ai_hats_core.layout import ProjectLayout
 from ai_hats.fs_digest import dir_digest
 from ai_hats.placeholders import expand_fsm_edges_token, expand_path_placeholders
 from ai_hats.processing.catalog import read_rule_body
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import plan_session, probe_host
 from ai_hats.surfaces import HookEvent, Surface, apply
 from ai_hats.surfaces.plan import (
@@ -157,10 +157,9 @@ def planned(
     layout: ProjectLayout,
     root: Path,
     run_mode: RunMode = RunMode.HITL,
-    policy: SessionPolicy | None = None,
     middleware: bool = True,
 ) -> MaterializationPlan:
-    given = dict(run_mode=run_mode, policy=policy or SessionPolicy(), root=root, layout=layout)
+    given = dict(run_mode=run_mode, root=root, layout=layout)
     host = probe_host(surface=surface)
     if not middleware:
         return surface.plan(composition, host=host, **given)

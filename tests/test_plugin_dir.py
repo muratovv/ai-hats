@@ -17,7 +17,7 @@ from ai_hats.paths import (
     claude_settings_json,
     claude_skills_dir,
 )
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.claude.plugin_dir import plan_plugin
 from ai_hats.surfaces.plan import Launch, MaterializationPlan, apply
 from tests._plan_helpers import composition_with, skill_of
@@ -40,7 +40,6 @@ def _plan(identity: str, skills, plugin_dir: Path) -> MaterializationPlan:
         prompt=composition.prompt,
         surface="claude",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_mkdir(root), *plan_plugin(composition, plugin_dir)),
         env={},
