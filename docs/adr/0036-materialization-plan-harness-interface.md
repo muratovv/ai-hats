@@ -14,7 +14,9 @@ D1–D3, D5–D7 и D9 приведены к его форме; ревизия 2
 единственная проекция — D2, D4, D5; ревизия 2026-09-21 — `Host.project` и
 `Surface.probe_project`, D2; ревизия 2026-12-03, HATS-2101 — `Capability`,
 `CompositionPlan.capabilities`, `Surface.supported_capabilities()` и отказ
-`UnknownCapability` в `plan_session`, D1–D2). Часть серии плоской модели: обзор и
+`UnknownCapability` в `plan_session`, D1–D2; ревизия 2026-12-04, HATS-2219 —
+снят неиспользуемый `SessionPolicy` из `Surface.plan`, `MaterializationPlan`,
+`session_record` и D1/D2/D6). Часть серии плоской модели: обзор и
 слои — ADR-0033 [1]; что пишет автор — ADR-0034 [2]; как это вычисляется —
 ADR-0035 [3]. Реализован: `surfaces/plan.py`, `session_plan.py` и планировщики
 пяти поверхностей — этап 0, HATS-1971 (пререквизит первого этапа), закрыт
@@ -149,7 +151,6 @@ prompt        { blocks }   # блоки композиции, затем бло�
                            # harness-секция); context-запись или argv-токен несут prompt.text
 surface       claude | codex | opencode | cline | agy
 run_mode      hitl | automate
-policy        { context, hooks, settings }
 root          <корень сессии — ВХОД планирования; все пути в плане абсолютные>
 entries       [ { kind, target, content? | data? | source?, private?, escape?, tree_digest? } ]
 env           { KEY: value }                              # что ai-hats добавляет окружению
@@ -180,7 +181,7 @@ HOOKS / SETTINGS` остаются группировкой записей; ти
 ### D2 — Планирование: чистая функция от входов, без чтения диска
 
 ```
-plan(composition, surface, run_mode, policy, root, layout, host) -> Plan
+plan(composition, surface, run_mode, root, layout, host) -> Plan
 ```
 
 Корень сессии — **вход**: иначе цели не абсолютны, а два планирования для
@@ -362,7 +363,7 @@ SDK — `k=v` против дефолтов.
 запись: `session_record` проецирует план, пару запуска и исход применения
 (**D3**) в одну dict — `role_materialization.json` — и `init_audit` берёт её
 композиционную часть, те же байты. Ключи записи, у которых есть читатели:
-`role`, `provider`, `run_mode`, `policy`, `launch`, `env_keys`, `prompt`,
+`role`, `provider`, `run_mode`, `launch`, `env_keys`, `prompt`,
 `materialized` (с `outcome` и числом файлов, когда применение было),
 `consent`, `composition`. Читатели консента — `safety-guard`,
 `consent_port.py` — читают точки из той же записи, что и сегодня: `consent[]`

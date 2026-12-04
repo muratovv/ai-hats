@@ -236,5 +236,5 @@ files such as `.agents/hooks.json`):
     run: ai-hats list tokens dots-hat
 ```
 
-Warn-only by design: launches are never blocked, and `RunMode.AUTOMATE` or
-`policy.context=False` (where `AgySurface` writes no rule file) stay silent.
+Warn-only by design: launches are never blocked, and `RunMode.AUTOMATE`
+(where `AgySurface` writes no rule file) stays silent.
