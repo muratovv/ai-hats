@@ -236,7 +236,7 @@ ProjectConfig(provider="codex", active_role="assistant", default_role="assistant
 Assembler(project).init()
 payload = build_composition_payload(project, role_override="assistant")
 surface, layout = payload.provider, ProjectLayout.at(project)
-plan = plan_session(payload.plan, surface, run_mode=RunMode.HITL, policy=payload.policy,
+plan = plan_session(payload.plan, surface, run_mode=RunMode.HITL,
     root=layout.cache.session("installed"), layout=layout, host=probe_host(surface=surface))
 apply(plan)
 session_dir = project / ".agent/ai-hats/sessions/runs/installed"
