@@ -24,6 +24,7 @@ from .session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
 from .surfaces import (
     Applied,
     CompositionPlan,
+    Executable,
     Host,
     Launched,
     LaunchFlags,
@@ -121,7 +122,7 @@ def plan_session(
     return plan
 
 
-def _skill_mirrors(plan: MaterializationPlan) -> dict[Path, Path]:
+def _tree_mirrors(plan: MaterializationPlan) -> dict[Path, Path]:
     return {
         Path(entry.source).resolve(): entry.target
         for entry in plan.entries
@@ -129,10 +130,19 @@ def _skill_mirrors(plan: MaterializationPlan) -> dict[Path, Path]:
     }
 
 
+def _mirrored_executable(mirror: Path, rel: Path, declared_by: str) -> Path:
+    script = mirror / rel
+    if not script.is_file() or not os.access(script, os.X_OK):
+        raise RuntimeError(
+            f"build hook {declared_by!r}: mirrored script {script} is not executable"
+        )
+    return script
+
+
 def _resolve_build_script(
-    run_path: Path, plan: MaterializationPlan, mirrors: Mapping[Path, Path], declared_by: str
+    run: Executable, plan: MaterializationPlan, mirrors: Mapping[Path, Path], declared_by: str
 ) -> Path:
-    resolved = run_path.resolve()
+    resolved = run.path.resolve()
     for skill in plan.composition.skills:
         skill_root = skill.path.resolve()
         try:
@@ -144,13 +154,25 @@ def _resolve_build_script(
             raise RuntimeError(
                 f"build hook {declared_by!r}: skill {skill.name!r} has no mirror on {plan.surface}"
             )
-        script = mirror / rel
-        if not script.is_file() or not os.access(script, os.X_OK):
-            raise RuntimeError(
-                f"build hook {declared_by!r}: mirrored script {script} is not executable"
-            )
-        return script
-    raise RuntimeError(f"build hook {declared_by!r}: {run_path} is outside every composed skill")
+        return _mirrored_executable(mirror, rel, declared_by)
+    if run.declaration_dir is not None:
+        bundle_root = run.declaration_dir.resolve()
+        try:
+            rel = resolved.relative_to(bundle_root)
+        except ValueError:
+            rel = None
+        if rel is not None:
+            mirror = mirrors.get(bundle_root)
+            if mirror is None:
+                raise RuntimeError(
+                    f"build hook {declared_by!r}: hook bundle {bundle_root.name!r} "
+                    f"has no mirror on {plan.surface}"
+                )
+            return _mirrored_executable(mirror, rel, declared_by)
+    raise RuntimeError(
+        f"build hook {declared_by!r}: {run.path} is outside every composed skill "
+        "and its declaring hook bundle"
+    )
 
 
 def run_build_hooks(
@@ -174,8 +196,16 @@ def run_build_hooks(
         return
     from .worktree_hooks import resolve_hook_timeout
 
-    mirrors = _skill_mirrors(plan)
-    skills_root = str(next(iter(mirrors.values())).parent) if mirrors else ""
+    mirrors = _tree_mirrors(plan)
+    first_skill_mirror = next(
+        (
+            mirrors[skill.path.resolve()]
+            for skill in plan.composition.skills
+            if skill.path.resolve() in mirrors
+        ),
+        None,
+    )
+    skills_root = str(first_skill_mirror.parent) if first_skill_mirror is not None else ""
     skills_map = {
         skill.name: {
             "mirror": str(mirrors[skill.path.resolve()]) if skill.path.resolve() in mirrors else "",
@@ -203,7 +233,7 @@ def run_build_hooks(
     for hook in hooks:
         if hook.run is None:
             raise RuntimeError(f"build hook {hook.declared_by!r}: missing executable")
-        script = _resolve_build_script(hook.run.path, plan, mirrors, hook.declared_by)
+        script = _resolve_build_script(hook.run, plan, mirrors, hook.declared_by)
         try:
             proc = subprocess.run(
                 [str(script)],

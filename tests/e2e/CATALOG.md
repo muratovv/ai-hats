@@ -475,7 +475,7 @@ as a claim to check, not as evidence.
 
 *pins HATS-2174*
 
-- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in flat mode to compile or transform the cooked session directory before the harness starts
+- **flow** — a role author declaring `kind: build` (`at: materialize`) hooks in flat mode (inside a skill or a standalone hook bundle) to compile or transform the cooked session directory before the harness starts
 - **cmds**
 
   ```console
@@ -483,10 +483,11 @@ as a claim to check, not as evidence.
   ai-hats --dry-run-json --materialize -p grok -r build-demo
   ai-hats --dry-run-json --materialize -p grok -r "dev-python"
   ai-hats --dry-run-json --materialize -p grok -r "dev-python + clear_session_build"
+  ai-hats --dry-run-json --materialize -p grok -r standalone-build-demo
   ```
 
-- **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
-- **why** — without a declarative build phase after apply(plan), external rule engines either fall back to lazy compilation on the first runtime hook or hardcode engine-specific paths inside session_plan.py.
+- **expect** — plain --dry-run executes no build hooks; --materialize runs build hooks from their skill or standalone hook-bundle mirror in expr order with the cooked role JSON on stdin (with skills_root="" when no skills are composed); `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
+- **why** — without a declarative build phase after apply(plan) that also supports standalone hook bundles, external rule engines either fall back to lazy compilation on the first runtime hook, hardcode engine-specific paths inside session_plan.py, or ship dummy skills that pollute the LLM skill catalog.
 
 ## `test_bump_backup_round_trip.py`
 

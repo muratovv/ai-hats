@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 from ai_hats_core.layout import ProjectLayout
 
+from ai_hats.fs_digest import dir_digest
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
 from ai_hats.session_artifacts import RunMode, SessionPolicy
@@ -20,7 +22,7 @@ from ai_hats.session_plan import (
     probe_host,
     run_build_hooks,
 )
-from ai_hats.surface_registry import get_surface
+from ai_hats.surface_registry import get_surface, surface_names
 from ai_hats.surfaces import Executable, ExternalHook, Hooks, apply
 from tests._plan_helpers import composition_with, skill_of
 
@@ -288,3 +290,192 @@ def test_preview_runs_build_hooks_only_when_materializing(tmp_path: Path) -> Non
     assert (
         layout.cache.session(DRY_RUN_MATERIALIZE_SESSION_ID) / "built.txt"
     ).read_text().strip() == "ok"
+
+
+@pytest.fixture
+def _isolated_homes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    codex_home = tmp_path / "codex-home"
+    codex_home.mkdir()
+    monkeypatch.setenv("AI_HATS_CODEX_BASE_HOME", str(codex_home))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CODEX_SQLITE_HOME", raising=False)
+    monkeypatch.setenv("AI_HATS_OPENCODE_CONFIG_HOME", str(tmp_path / "opencode-home"))
+    monkeypatch.setenv("GROK_HOME", str(tmp_path / "grok-home"))
+    monkeypatch.setenv("KIMI_CODE_HOME", str(tmp_path / "kimi-home"))
+
+
+def _make_standalone_hook_bundle(
+    tmp_path: Path, bundle_name: str, script_name: str, body: str
+) -> tuple[Path, Path]:
+    bundle = tmp_path / "lib" / "hooks" / bundle_name
+    script = bundle / "hooks" / script_name
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(body)
+    script.chmod(0o755)
+    return bundle, script
+
+
+@pytest.mark.parametrize("surface_name", sorted(surface_names()))
+def test_standalone_build_hook_runs_from_hook_mirror_across_all_surfaces(
+    tmp_path: Path, _isolated_homes: None, surface_name: str
+) -> None:
+    """A standalone hook bundle (no skill) runs from <session_root>/hooks/<bundle> on every surface."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    layout = ProjectLayout.at(proj)
+    bundle, script = _make_standalone_hook_bundle(
+        tmp_path,
+        "standalone-builder",
+        "build.py",
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        "data = json.load(sys.stdin)\n"
+        "out = pathlib.Path(data['session_root']) / 'built.json'\n"
+        "out.write_text(json.dumps({\n"
+        "    'manifest': data,\n"
+        "    'script': str(pathlib.Path(__file__).resolve()),\n"
+        "}))\n",
+    )
+    run = Executable(
+        path=script.resolve(),
+        content_digest=hashlib.sha256(script.read_bytes()).hexdigest(),
+        declaration_dir=bundle.resolve(),
+        declaration_digest=dir_digest(bundle),
+    )
+    hook = ExternalHook(
+        app="build",
+        object=None,
+        at="materialize",
+        run=run,
+        on_error=None,
+        declared_by="standalone-role",
+    )
+    composition = dataclasses.replace(
+        composition_with("standalone-role"),
+        dsl="re",
+        hooks=Hooks(runtime=(), external=(hook,)),
+    )
+    surface = get_surface(surface_name)
+    root = layout.cache.session(f"sess-standalone-{surface_name}")
+    plan = plan_session(
+        composition,
+        surface,
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=root,
+        layout=layout,
+        host=probe_host(surface=surface, cwd=proj),
+    )
+    apply(plan)
+
+    run_build_hooks(plan, layout=layout)
+
+    built = json.loads((root / "built.json").read_text())
+    manifest = built["manifest"]
+    assert manifest["surface"] == surface_name
+    assert manifest["skills"] == {}
+    assert manifest["skills_root"] == ""
+    assert (
+        Path(built["script"])
+        == (root / "hooks" / "standalone-builder" / "hooks" / "build.py").resolve()
+    )
+
+
+def test_standalone_build_hook_fail_closed_edge_cases(
+    tmp_path: Path, _isolated_homes: None
+) -> None:
+    """Missing mirror, non-executable mirrored script, and escaped declaration_dir all refuse."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    layout = ProjectLayout.at(proj)
+    bundle, script = _make_standalone_hook_bundle(
+        tmp_path,
+        "edge-bundle",
+        "build.sh",
+        "#!/usr/bin/env bash\nexit 0\n",
+    )
+    run = Executable(
+        path=script.resolve(),
+        content_digest=hashlib.sha256(script.read_bytes()).hexdigest(),
+        declaration_dir=bundle.resolve(),
+        declaration_digest=dir_digest(bundle),
+    )
+    hook = ExternalHook(
+        app="build",
+        object=None,
+        at="materialize",
+        run=run,
+        on_error=None,
+        declared_by="edge-role",
+    )
+    composition = dataclasses.replace(
+        composition_with("edge-role"),
+        dsl="re",
+        hooks=Hooks(runtime=(), external=(hook,)),
+    )
+    surface = get_surface("grok")
+    root = layout.cache.session("sess-edge")
+    plan = plan_session(
+        composition,
+        surface,
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=root,
+        layout=layout,
+        host=probe_host(surface=surface, cwd=proj),
+    )
+    apply(plan)
+
+    # 1. Mirrored script loses execute bit -> refuses
+    mirrored = root / "hooks" / "edge-bundle" / "hooks" / "build.sh"
+    mirrored.chmod(0o644)
+    with pytest.raises(RuntimeError, match="not executable"):
+        run_build_hooks(plan, layout=layout)
+
+    # 2. Bundle has no mirror entry in plan -> refuses
+    plan_without_bundle = dataclasses.replace(
+        plan,
+        entries=tuple(
+            e
+            for e in plan.entries
+            if e.source is None or Path(e.source).resolve() != bundle.resolve()
+        ),
+    )
+    with pytest.raises(RuntimeError, match="hook bundle 'edge-bundle' has no mirror"):
+        run_build_hooks(plan_without_bundle, layout=layout)
+
+    # 3. Script outside both composed skills and its declaration_dir -> refuses
+    other_dir = tmp_path / "lib" / "hooks" / "other-bundle"
+    other_dir.mkdir(parents=True)
+    escaped_hook = ExternalHook(
+        app="build",
+        object=None,
+        at="materialize",
+        run=Executable(
+            path=script.resolve(),
+            content_digest=run.content_digest,
+            declaration_dir=other_dir.resolve(),
+            declaration_digest=dir_digest(other_dir),
+        ),
+        on_error=None,
+        declared_by="escaped-role",
+    )
+    escaped_comp = dataclasses.replace(
+        composition_with("escaped-role"),
+        dsl="re",
+        hooks=Hooks(runtime=(), external=(escaped_hook,)),
+    )
+    escaped_plan = plan_session(
+        escaped_comp,
+        surface,
+        run_mode=RunMode.HITL,
+        policy=SessionPolicy(),
+        root=layout.cache.session("sess-escaped"),
+        layout=layout,
+        host=probe_host(surface=surface, cwd=proj),
+    )
+    apply(escaped_plan)
+    with pytest.raises(
+        RuntimeError, match="outside every composed skill and its declaring hook bundle"
+    ):
+        run_build_hooks(escaped_plan, layout=layout)
