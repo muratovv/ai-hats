@@ -1,13 +1,14 @@
 """e2e (HATS-2174)
 
-flow:   a role author declaring `kind: build` (`at: materialize`) hooks in flat mode to compile or transform the cooked session directory before the harness starts
+flow:   a role author declaring `kind: build` (`at: materialize`) hooks in flat mode (inside a skill or a standalone hook bundle) to compile or transform the cooked session directory before the harness starts
 cmds:
     ai-hats --dry-run-json -p grok -r build-demo
     ai-hats --dry-run-json --materialize -p grok -r build-demo
     ai-hats --dry-run-json --materialize -p grok -r "dev-python"
     ai-hats --dry-run-json --materialize -p grok -r "dev-python + clear_session_build"
-expect: plain --dry-run executes no build hooks; --materialize runs build hooks from their skill mirror in expr order with the cooked role JSON on stdin; `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
-why:    without a declarative build phase after apply(plan), external rule engines either fall back to lazy compilation on the first runtime hook or hardcode engine-specific paths inside session_plan.py.
+    ai-hats --dry-run-json --materialize -p grok -r standalone-build-demo
+expect: plain --dry-run executes no build hooks; --materialize runs build hooks from their skill or standalone hook-bundle mirror in expr order with the cooked role JSON on stdin (with skills_root="" when no skills are composed); `maintainer + clear_session_build` removes the materialized library directory that `maintainer` alone populated; a failing build hook aborts materialization fail-closed.
+why:    without a declarative build phase after apply(plan) that also supports standalone hook bundles, external rule engines either fall back to lazy compilation on the first runtime hook, hardcode engine-specific paths inside session_plan.py, or ship dummy skills that pollute the LLM skill catalog.
 """
 
 from __future__ import annotations
@@ -157,3 +158,49 @@ def test_e2e_failing_build_hook_refuses_materialize(tmp_project):
     res = tmp_project.run("--dry-run-json", "--materialize", "-p", "grok", "-r", "failing-role")
     assert res.exit_code != 0
     assert "boom-build-error" in (res.stderr + res.stdout)
+
+
+def test_e2e_standalone_build_hook_bundle_without_skills(tmp_project):
+    exp = tmp_project.path / "libraries"
+    bundle = exp / "hooks" / "standalone-builder"
+    script = bundle / "hooks" / "build.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    sentinel = tmp_project.path / "standalone-build-ran.txt"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        "data = json.load(sys.stdin)\n"
+        f"pathlib.Path({str(sentinel)!r}).write_text('ran')\n"
+        "root = pathlib.Path(data['session_root'])\n"
+        "(root / 'standalone-built.json').write_text(json.dumps({\n"
+        "    'manifest': data,\n"
+        "    'script': str(pathlib.Path(__file__).resolve()),\n"
+        "}))\n"
+    )
+    script.chmod(0o755)
+    (bundle / "materialize.yaml").write_text(
+        "schema_version: 1\ntype: hook\nkind: build\nat: materialize\nrun: hooks/build.py\n"
+    )
+    (exp / "standalone-build-demo.yaml").write_text(
+        "schema_version: 1\ntype: composite\nexpr: hooks::standalone-builder::materialize\n"
+    )
+
+    layout = ProjectLayout.at(tmp_project.path)
+    cache_mat = layout.cache.session(DRY_RUN_MATERIALIZE_SESSION_ID)
+
+    tmp_project.run("--dry-run-json", "-p", "grok", "-r", "standalone-build-demo").expect_ok()
+    assert not sentinel.exists()
+
+    tmp_project.run(
+        "--dry-run-json", "--materialize", "-p", "grok", "-r", "standalone-build-demo"
+    ).expect_ok()
+    assert sentinel.read_text() == "ran"
+    built = json.loads((cache_mat / "standalone-built.json").read_text())
+    manifest = built["manifest"]
+    assert manifest["surface"] == "grok"
+    assert manifest["skills"] == {}
+    assert manifest["skills_root"] == ""
+    assert (
+        Path(built["script"])
+        == (cache_mat / "hooks" / "standalone-builder" / "hooks" / "build.py").resolve()
+    )
