@@ -191,11 +191,6 @@
     }
   ],
   "notes": [],
-  "policy": {
-    "context": true,
-    "hooks": true,
-    "settings": true
-  },
   "prompt": null,
   "provider": "agy",
   "role": "test-role",

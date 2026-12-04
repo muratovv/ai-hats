@@ -197,11 +197,6 @@
     }
   ],
   "notes": [],
-  "policy": {
-    "context": true,
-    "hooks": true,
-    "settings": true
-  },
   "prompt": "<cache>/sessions/dry-run/grok-home/rules/role.md",
   "provider": "grok",
   "role": "test-role",

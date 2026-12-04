@@ -18,7 +18,7 @@ from ai_hats_core.layout import ProjectLayout
 from ai_hats.assembler import Assembler
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
-from ai_hats.session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
+from ai_hats.session_artifacts import AT_LAUNCH, RunMode
 from ai_hats.session_plan import launch, plan_session, preview, probe_host
 from ai_hats.surface_registry import get_surface, surface_names
 from ai_hats.surfaces import LaunchFlags
@@ -83,7 +83,6 @@ def _unclaimed_launch(project: Path, run_mode: RunMode):
         composition,
         surface,
         run_mode=run_mode,
-        policy=SessionPolicy(),
         root=layout.cache.session("dry-run"),
         layout=layout,
         host=probe_host(surface=surface),

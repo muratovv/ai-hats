@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import plan_session, probe_host
 from ai_hats.surface_registry import get_surface
 from ai_hats.surfaces import apply
@@ -96,7 +96,6 @@ def _claude(asm, composition, root: Path, run_mode: RunMode):
     return get_surface("claude").plan(
         composition,
         run_mode=run_mode,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -114,7 +113,6 @@ def test_a_kimi_hitl_launch_peels_the_positional_prompt_out_of_argv(maintainer, 
     kimi_plan = get_surface("kimi").plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -217,7 +215,6 @@ def test_a_hitl_launch_is_the_plans_argv_with_the_flags_and_its_environment(
         composition,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(),
@@ -267,7 +264,6 @@ def test_a_cli_sub_agent_launch_is_one_meta_prompt_token(tmp_path: Path):
         prompt=composition.prompt,
         surface="cline",
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(),
         root=root,
         entries=(describe_write_text(root / "rules.md", "CONTEXT\n"),),
         env={},
@@ -342,7 +338,6 @@ def test_the_record_names_what_application_did_only_when_it_did(tmp_path: Path):
         "provider",
         "run_mode",
         "cwd",
-        "policy",
         "launch",
         "initial_prompt",
         "env_keys",
@@ -381,7 +376,6 @@ def _bare_plan(root: Path, entries=(), *, context: Path | None = None, surface: 
         prompt=composition.prompt,
         surface=surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=tuple(entries),
         env={},
@@ -415,21 +409,6 @@ def test_the_launch_reports_the_context_entry_the_plan_names_else_the_prompt(tmp
     launched = launch(inline, _flags(root, claim=False), layout=layout)
     assert launched.prompt == "# r\n", "the surface prompt, never the skill document"
     assert session_record(inline, launched, role="r")["prompt"] is None
-
-
-def test_a_policy_that_withholds_the_context_hands_the_agent_none_of_it(tmp_path: Path):
-    """The prompt half is always planned; whether the agent reads it is the
-    policy's — so an inline surface's sub-agent token carries no role text
-    under ``context=False``, as the builder's ``full_content`` was ``None``."""
-    import dataclasses
-
-    from ai_hats.surfaces import context_text
-
-    root = tmp_path / "sessions" / "s"
-    withheld = dataclasses.replace(_bare_plan(root, ()), policy=SessionPolicy(context=False))
-
-    assert withheld.prompt.text == "# r\n", "the plan still holds the prompt"
-    assert context_text(withheld) == ""
 
 
 def test_a_context_no_entry_writes_is_refused_before_anything_is_touched(tmp_path: Path):
@@ -551,7 +530,6 @@ def test_the_record_says_where_each_check_runs_from_off_the_plans_own_entries(tm
             prompt=composition.prompt,
             surface="cline",
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=root,
             entries=entries,
             env={},
@@ -603,7 +581,6 @@ def test_plan_session_silently_ignores_foreign_capability_and_refuses_unknown_ow
         foreign,
         claude,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=claude, cwd=asm.layout.cwd),
@@ -625,7 +602,6 @@ def test_plan_session_silently_ignores_foreign_capability_and_refuses_unknown_ow
             unknown,
             claude,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=root,
             layout=asm.layout,
             host=probe_host(surface=claude, cwd=asm.layout.cwd),

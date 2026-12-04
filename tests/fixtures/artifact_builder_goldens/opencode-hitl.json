@@ -164,11 +164,6 @@
     }
   ],
   "notes": [],
-  "policy": {
-    "context": true,
-    "hooks": true,
-    "settings": true
-  },
   "prompt": null,
   "provider": "opencode",
   "role": "test-role",

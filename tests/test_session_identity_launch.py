@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 from ai_hats.constants import ENV_ROLE, BYPASS_FLAGS_NOT_INHERITED
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_identity import ENV_SESSION_IDENTITY, SessionIdentity
 from ai_hats.session_plan import launch_env
 from ai_hats.surfaces.plan import Launch, LaunchFlags, MaterializationPlan
@@ -56,7 +56,6 @@ def _env(
         prompt=composition.prompt,
         surface="stub",
         run_mode=run_mode,
-        policy=SessionPolicy(),
         root=ProjectLayout.at(tmp_path).cache.session("sess-a"),
         entries=(),
         env={},
@@ -116,7 +115,6 @@ def test_the_launch_records_launch_cwd_separately_from_project_dir(tmp_path: Pat
         prompt=composition.prompt,
         surface="stub",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=layout.cache.session("sess-a"),
         entries=(),
         env={},
@@ -147,7 +145,6 @@ def test_the_launch_copies_the_plans_marker(tmp_path: Path):
         prompt=composition.prompt,
         surface="stub",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=ProjectLayout.at(tmp_path).cache.session("sess-a"),
         entries=(),
         env={},
@@ -200,7 +197,6 @@ def test_a_re_launch_keeps_its_own_catalog(tmp_path: Path, monkeypatch) -> None:
         prompt=composition.prompt,
         surface="stub",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=ProjectLayout.at(tmp_path).cache.session("sess-a"),
         entries=(),
         env={ENV_LIBRARY_DIR: str(catalog)},

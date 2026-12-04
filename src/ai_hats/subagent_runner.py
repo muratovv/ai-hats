@@ -300,7 +300,6 @@ class SubAgentRunner:
             composition,
             provider,
             run_mode=RunMode.AUTOMATE,
-            policy=self.payload.policy,
             root=root,
             layout=self.layout,
             host=probe_host(surface=provider, cwd=self.layout.cwd),

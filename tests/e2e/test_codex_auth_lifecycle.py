@@ -19,7 +19,7 @@ import pytest
 
 from _helpers.env import clean_env
 from ai_hats.materialization import describe_mkdir
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.surfaces.codex.session_auth import auth_digest, plan_auth, reconcile_auth
 from ai_hats.surfaces.plan import (
     CompositionPlan,
@@ -51,7 +51,6 @@ def apply_auth(base_home: Path, session_home: Path) -> None:
             prompt=composition.prompt,
             surface="codex",
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=session_home,
             entries=(
                 describe_mkdir(session_home),

@@ -32,7 +32,7 @@ from .. import (
     SurfaceRunResult,
 )
 from ai_hats.materialization import describe_mkdir, describe_write_text
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ..mirror import hook_entries
 from ..plan import CompositionPlan, Host, Launch, Launched, LaunchFlags, MaterializationPlan
 from .sdk_options import describe_options, render_sdk_audit
@@ -259,7 +259,6 @@ class ClaudeSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -271,20 +270,16 @@ class ClaudeSurface(Surface):
         options: dict[str, object] = {}
         env: dict[str, str] = {}
         prompt = composition.prompt  # claude adds no block of its own
-        context: Path | None = None
-        if policy.context:
-            context = root / "prompt.md"
-            entries.append(
-                describe_write_text(context, self._build_full_content(layout, prompt.text))
-            )
-            if hitl:
-                args += ["--system-prompt-file", str(context)]
-            else:
-                options["system_prompt"] = {
-                    "type": "preset",
-                    "preset": "claude_code",
-                    "append": prompt.text,
-                }
+        context = root / "prompt.md"
+        entries.append(describe_write_text(context, self._build_full_content(layout, prompt.text)))
+        if hitl:
+            args += ["--system-prompt-file", str(context)]
+        else:
+            options["system_prompt"] = {
+                "type": "preset",
+                "preset": "claude_code",
+                "append": prompt.text,
+            }
         from .plugin_dir import path_dirs, plan_plugin
 
         plugin_dir = root / "plugin"
@@ -297,34 +292,32 @@ class ClaudeSurface(Surface):
             options["plugins"] = (
                 [{"type": "local", "path": str(plugin_dir)}] if composition.skills else []
             )
-        if policy.hooks:
-            entries += hook_entries(
-                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
-            )
-            manifest, rows, hook_env = plan_hooks(composition, root, host)
-            settings = root / "settings.json"
-            entries.append(manifest)
-            project = host.project if isinstance(host.project, ClaudeProject) else None
-            document, settings_env = self._session_settings(
-                rows, hitl=hitl, person=project.status_line if project else None
-            )
-            entries.append(describe_write_text(settings, json.dumps(document, indent=2)))
-            env.update(hook_env)
-            env.update(settings_env)
-            if _gate_asks_for_removals(composition, rows):
-                env[ENV_CLAUDE_RM_TIMER_OFF] = "1"
-            if hitl:
-                args += ["--settings", str(settings)]
-            else:
-                options["settings"] = str(settings)
-                options["setting_sources"] = []
+        entries += hook_entries(
+            composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+        )
+        manifest, rows, hook_env = plan_hooks(composition, root, host)
+        settings = root / "settings.json"
+        entries.append(manifest)
+        project = host.project if isinstance(host.project, ClaudeProject) else None
+        document, settings_env = self._session_settings(
+            rows, hitl=hitl, person=project.status_line if project else None
+        )
+        entries.append(describe_write_text(settings, json.dumps(document, indent=2)))
+        env.update(hook_env)
+        env.update(settings_env)
+        if _gate_asks_for_removals(composition, rows):
+            env[ENV_CLAUDE_RM_TIMER_OFF] = "1"
+        if hitl:
+            args += ["--settings", str(settings)]
+        else:
+            options["settings"] = str(settings)
+            options["setting_sources"] = []
         env.update(self.get_env(root, layout))
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

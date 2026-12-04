@@ -15,7 +15,7 @@ from ai_hats.materialization import (
     describe_symlink,
     describe_write_text,
 )
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import session_record
 from ai_hats.session_report import consent_row, render_report
 from ai_hats.surfaces import HookEvent
@@ -111,7 +111,6 @@ def _plan(
         prompt=composition.prompt,
         surface="agy",
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=tuple(
             entries
@@ -144,7 +143,6 @@ def test_json_payload_carries_the_launch_and_the_record(tmp_path: Path):
     assert payload["role"] == "maintainer"
     assert payload["run_mode"] == "hitl"
     assert payload["launch"][0] == "agy"
-    assert payload["policy"] == {"context": True, "hooks": True, "settings": True}
     kinds = [e["kind"] for e in payload["materialized"]]
     assert kinds == ["mkdir", "write_text"]
     assert payload["materialized"][1]["size"] == 9

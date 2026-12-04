@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from ai_hats.materialization import describe_mkdir
 from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 
 from ..mirror import hook_entries, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
@@ -110,7 +110,6 @@ class ClineSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -125,7 +124,7 @@ class ClineSurface(Surface):
         env: dict[str, str] = {}
         # HITL takes the role inline; a sub-agent takes the same text in its
         # prompt token, so no flag and nothing on disk carry it.
-        if policy.context and mode is RunMode.HITL:
+        if mode is RunMode.HITL:
             args += ["-s", prompt.text]
         # cline scans <T()>/skills and --config sets T() to the root (a spike),
         # so the mirror dir and the flag are there with or without skills.
@@ -134,13 +133,10 @@ class ClineSurface(Surface):
         args += ["--config", str(root)]
         if dirs := path_dirs(composition, skills_dir):
             env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
-        if policy.hooks:
-            entries += hook_entries(
-                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
-            )
-        if policy.hooks and (
-            hooked := plan_hooks(composition, root, host, layout=layout, skills_dir=skills_dir)
-        ):
+        entries += hook_entries(
+            composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+        )
+        if hooked := plan_hooks(composition, root, host, layout=layout, skills_dir=skills_dir):
             hook_plan_entries, hook_env = hooked
             entries += hook_plan_entries
             env.update(hook_env)
@@ -151,7 +147,6 @@ class ClineSurface(Surface):
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

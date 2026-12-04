@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from ai_hats.materialization import describe_merge_json, describe_mkdir
 from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 
 from ..mirror import hook_entries, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan, Prompt, mirror_name
@@ -108,7 +108,6 @@ class OpenCodeSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -129,25 +128,23 @@ class OpenCodeSurface(Surface):
         prompt = composition.prompt
         if index := skill_index_block(composition, skills_root, surface=self.name):
             prompt = Prompt((*prompt.blocks, index))
-        document: dict[str, object] = {"$schema": _SCHEMA}
-        entries = [describe_mkdir(root)]
-        args: list[str] = []
-        env: dict[str, str] = {}
-        if policy.context:
-            document["agent"] = {
+        document: dict[str, object] = {
+            "$schema": _SCHEMA,
+            "agent": {
                 AGENT_NAME: {
                     "description": f"ai-hats composed role session ({composition.identity})",
                     "mode": "primary",
                     "prompt": prompt.text,
                 }
-            }
+            },
             # v2 rejects top-level `--agent`; only a private server reads this file.
-            document["default_agent"] = AGENT_NAME
-            if mode is RunMode.HITL:
-                args += ["--standalone"]
-            else:
-                args += ["--standalone", "--agent", AGENT_NAME]
-            env[ENV_OPENCODE_CONFIG] = str(config_path)
+            "default_agent": AGENT_NAME,
+        }
+        entries = [describe_mkdir(root)]
+        args: list[str] = (
+            ["--standalone"] if mode is RunMode.HITL else ["--standalone", "--agent", AGENT_NAME]
+        )
+        env: dict[str, str] = {ENV_OPENCODE_CONFIG: str(config_path)}
         if composition.skills:
             entries.append(describe_mkdir(skills_root))
             entries += mirror_entries(composition, skills_root)
@@ -156,34 +153,29 @@ class OpenCodeSurface(Surface):
             if dirs := path_dirs(composition, skills_root):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
             env[ENV_XDG_CONFIG_HOME] = str(xdg_root)
-        if policy.hooks:
-            manifest, plugin, hook_env = plan_hooks(
-                composition,
-                root,
-                host,
-                layout=layout,
-                skills_root=skills_root,
-                permission_rules=self._permission_rules(layout),
-            )
-            entries += [
-                *hook_entries(
-                    composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
-                ),
-                manifest,
-                plugin,
-            ]
-            env.update(hook_env)
-            # v2 loads a directory, and the key is `plugins`. A file:// .mjs does not run.
-            document["plugins"] = [str(plugin.target.parent)]
-        if policy.context or policy.hooks:
-            entries.append(describe_merge_json(config_path, document))
+        manifest, plugin, hook_env = plan_hooks(
+            composition,
+            root,
+            host,
+            layout=layout,
+            skills_root=skills_root,
+            permission_rules=self._permission_rules(layout),
+        )
+        entries += [
+            *hook_entries(composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)),
+            manifest,
+            plugin,
+        ]
+        env.update(hook_env)
+        # v2 loads a directory, and the key is `plugins`. A file:// .mjs does not run.
+        document["plugins"] = [str(plugin.target.parent)]
+        entries.append(describe_merge_json(config_path, document))
         env.update(self.get_env(root, layout))
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

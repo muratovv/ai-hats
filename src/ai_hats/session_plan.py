@@ -20,7 +20,7 @@ from ai_hats_core.layout import ProjectLayout
 
 from .env import ENV_LIBRARY_DIR
 from .materialization import WriteKind
-from .session_artifacts import AT_LAUNCH, RunMode, SessionPolicy
+from .session_artifacts import AT_LAUNCH, RunMode
 from .surfaces import (
     Applied,
     CompositionPlan,
@@ -89,7 +89,6 @@ def plan_session(
     surface: Surface,
     *,
     run_mode: RunMode,
-    policy: SessionPolicy,
     root: Path,
     layout: ProjectLayout,
     host: Host,
@@ -110,9 +109,7 @@ def plan_session(
         if cap.surface == surface.name and cap.key not in supported:
             raise UnknownCapability(cap, supported)
     mode = RunMode(run_mode)
-    plan = surface.plan(
-        composition, run_mode=mode, policy=policy, root=root, layout=layout, host=host
-    )
+    plan = surface.plan(composition, run_mode=mode, root=root, layout=layout, host=host)
     # Every provider comes through here, so none of them publishes the catalog.
     from .surfaces import published
 
@@ -384,11 +381,6 @@ def session_record(
         "provider": plan.surface,
         "run_mode": plan.run_mode.value,
         "cwd": cwd,
-        "policy": {
-            "context": plan.policy.context,
-            "hooks": plan.policy.hooks,
-            "settings": plan.policy.settings,
-        },
         "launch": surface.describe_launch(launched),
         "initial_prompt": launched.initial_prompt,
         "env_keys": sorted(launched.env),
@@ -427,7 +419,6 @@ def preview(
     extra_args: Sequence[str] = (),
     brief: str | None = None,
     model: str | None = None,
-    policy: SessionPolicy | None = None,
     materialize: bool = False,
 ) -> Preview:
     """Plan for a stub root and launch with placeholder flags; write nothing
@@ -445,7 +436,6 @@ def preview(
         payload.plan,
         surface,
         run_mode=mode,
-        policy=policy or SessionPolicy(),
         root=root,
         layout=layout,
         host=probe_host(surface=surface, cwd=layout.cwd),

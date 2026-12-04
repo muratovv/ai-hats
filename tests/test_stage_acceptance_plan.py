@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import plan_session, plans, probe_host
 from ai_hats.surface_registry import get_surface, surface_names
 from ai_hats.surfaces import apply
@@ -80,7 +80,6 @@ def _plan(asm, composition, surface_name: str, root: Path, run_mode: RunMode):
         composition,
         surface,
         run_mode=run_mode,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),
@@ -118,7 +117,6 @@ def test_agy_plans_a_consent_role_in_hitl_and_automate(maintainer, tmp_path: Pat
         composition,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),
@@ -143,7 +141,6 @@ def test_agy_plans_a_consent_role_in_hitl_and_automate(maintainer, tmp_path: Pat
         composition,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),
@@ -178,7 +175,6 @@ def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
             composition,
             surface,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=root,
             layout=asm.layout,
             host=probe_host(surface=surface),
@@ -187,7 +183,6 @@ def test_a_surface_without_command_wrappers_refuses_a_consent_role_at_planning(
         composition,
         surface,
         run_mode=RunMode.AUTOMATE,
-        policy=SessionPolicy(),
         root=root,
         layout=asm.layout,
         host=probe_host(surface=surface),

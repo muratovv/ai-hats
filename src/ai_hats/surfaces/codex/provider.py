@@ -31,7 +31,7 @@ from ai_hats.materialization import describe_mkdir
 from ai_hats.paths import builtin_library_hooks
 from ai_hats.surfaces import Surface
 from ai_hats.surfaces.mcp import StdioMCPServer
-from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
+from ai_hats.session_artifacts import RunMode, working_directory_section
 
 from ..hook_channel import HookEvent, HookRow
 from ..mirror import hook_entries, path_dirs
@@ -297,7 +297,6 @@ class CodexSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -316,10 +315,8 @@ class CodexSurface(Surface):
         if index := skill_index_block(composition, skills_root, surface=self.name):
             prompt = Prompt((*prompt.blocks, index))
         entries = [describe_mkdir(root)]
-        args: list[str] = []
+        args: list[str] = ["-c", self._developer_override(prompt.text)]
         env: dict[str, str] = {}
-        if policy.context:
-            args += ["-c", self._developer_override(prompt.text)]
         # No skills, no session home: the child runs against the person's own
         # home, as it always has.
         if composition.skills:
@@ -329,27 +326,24 @@ class CodexSurface(Surface):
             if dirs := path_dirs(composition, skills_root):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
             env.update(session_home_env(home, session_home))
-        if policy.hooks:
-            entries += hook_entries(
-                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
-            )
-        if policy.hooks and composition.hooks.runtime:
+        entries += hook_entries(
+            composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+        )
+        if composition.hooks.runtime:
             manifest, hook_env = plan_hooks(
                 composition, root, host, layout=layout, skills_root=skills_root
             )
             entries.append(manifest)
             env.update(hook_env)
             args += build_hook_cli_args()
-        if policy.settings:
-            approval = "on-request" if mode is RunMode.HITL else "never"
-            args += ["--sandbox", "workspace-write", "--ask-for-approval", approval]
+        approval = "on-request" if mode is RunMode.HITL else "never"
+        args += ["--sandbox", "workspace-write", "--ask-for-approval", approval]
         env.update(self.get_env(root, layout))
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

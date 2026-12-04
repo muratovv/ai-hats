@@ -22,7 +22,7 @@ from ai_hats_observe.canonical.signals import (
 )
 
 from ai_hats.fs_digest import dir_digest
-from ai_hats.session_artifacts import RunMode, SessionPolicy, assemble_brief
+from ai_hats.session_artifacts import RunMode, assemble_brief
 from ai_hats.session_plan import probe_host
 from ai_hats.session_run import SessionRun
 from ai_hats.surfaces import apply, context_text, validate
@@ -95,13 +95,11 @@ def _plan(
     session_id: str,
     *,
     run_mode: RunMode = RunMode.HITL,
-    policy: SessionPolicy = SessionPolicy(),
 ) -> MaterializationPlan:
     surface = CodexSurface()
     return surface.plan(
         composition,
         run_mode=run_mode,
-        policy=policy,
         root=layout.cache.session(session_id),
         layout=layout,
         host=probe_host(surface=surface),
@@ -260,7 +258,6 @@ def test_planning_without_the_probed_home_is_refused(tmp_path: Path) -> None:
         CodexSurface().plan(
             _composition(),
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=layout.cache.session("sid"),
             layout=layout,
             host=host,
@@ -369,12 +366,6 @@ def test_explicit_safe_policy_replaces_defaults_without_duplicate_codex_flags(
     else:
         assert len(approval_tokens) == 1
         assert approval in command or f"--ask-for-approval={approval}" in command
-
-
-def test_settings_off_leaves_the_sandbox_and_approval_to_the_person(tmp_path: Path) -> None:
-    layout = _layout(tmp_path)
-    plan = _plan(layout, _composition(), "sid", policy=SessionPolicy(settings=False))
-    assert "--sandbox" not in plan.launch.args and "--ask-for-approval" not in plan.launch.args
 
 
 def test_skill_materialization_is_session_scoped_and_clean_root(tmp_path: Path) -> None:

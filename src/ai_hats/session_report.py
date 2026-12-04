@@ -128,7 +128,6 @@ def render_report(d: dict, *, full: bool = False, prompt_text: str | None = None
     the two cannot disagree. Sections a record does not carry are not drawn."""
     lines = [
         f"role      {d['role']} -> {d['provider']}   run_mode={d['run_mode']}",
-        "policy    " + " ".join(f"{k}={'on' if v else 'off'}" for k, v in d["policy"].items()),
     ]
     if d["cwd"]:
         lines.append(f"cwd       {d['cwd']}")

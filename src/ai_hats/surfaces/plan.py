@@ -30,7 +30,7 @@ from ..materialization import (
     json_differs,
     render_json,
 )
-from ..session_artifacts import RunMode, SessionPolicy
+from ..session_artifacts import RunMode
 from .hook_channel import HookEvent
 from .managed_tags import CLAUDE_TAG_KEY as MANAGED_TAG_KEY
 
@@ -383,7 +383,6 @@ class MaterializationPlan(Digested):
     prompt: Prompt
     surface: str
     run_mode: RunMode
-    policy: SessionPolicy
     #: The session root — an input of planning, so every target is absolute.
     root: Path
     entries: tuple[MaterializationEntry, ...]
@@ -462,10 +461,7 @@ def context_entry(plan: MaterializationPlan) -> MaterializationEntry | None:
 
 def context_text(plan: MaterializationPlan) -> str:
     """The bytes the agent reads as its context: the context entry's, or the
-    surface prompt where the plan hands it inline; nothing under a policy that
-    withholds the context, whatever the prompt holds."""
-    if not plan.policy.context:
-        return ""
+    surface prompt where the plan hands it inline."""
     entry = context_entry(plan)
     return cast(str, entry.content) if entry is not None else plan.prompt.text
 

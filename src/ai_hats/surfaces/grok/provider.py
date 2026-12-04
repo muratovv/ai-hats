@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Callable, Mapping, Sequence
 
 from ai_hats.env import ENV_RUN_MODE, ENV_RUN_MODE_HITL
 from ai_hats.materialization import describe_mkdir, describe_write_text
-from ai_hats.session_artifacts import RunMode, SessionPolicy, working_directory_section
+from ai_hats.session_artifacts import RunMode, working_directory_section
 from ai_hats.surfaces import Surface
 
 from .. import MetricsSink, SubagentEngine, SurfaceRunResult
@@ -199,7 +199,6 @@ class GrokSurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -220,12 +219,11 @@ class GrokSurface(Surface):
             host,
             layout=layout,
             skills_dir=skills_dir,
-            hooks_enabled=policy.hooks,
         )
         entries += home_entries
         env.update(home_env)
         context = None
-        if policy.context and mode is RunMode.HITL:
+        if mode is RunMode.HITL:
             context = session_home / "rules" / "role.md"
             entries.append(describe_write_text(context, prompt.text))
         env.update(self.get_env(root, layout))
@@ -236,7 +234,6 @@ class GrokSurface(Surface):
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,

@@ -11,7 +11,7 @@ from ai_hats_core.layout import ProjectLayout
 
 from ai_hats.fs_digest import dir_digest
 from ai_hats.materialization import WriteKind
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import probe_host
 from ai_hats.surfaces.hook_channel import HookEvent
 from ai_hats.surfaces.opencode import OpenCodeSurface
@@ -69,7 +69,7 @@ def _composition(*skills: Skill, runtime: tuple[RuntimeHook, ...] = ()) -> Compo
     )
 
 
-def _plan(tmp_path: Path, composition: CompositionPlan, *, policy=SessionPolicy()):
+def _plan(tmp_path: Path, composition: CompositionPlan):
     project = tmp_path / "project"
     project.mkdir(exist_ok=True)
     layout = ProjectLayout.at(project)
@@ -77,7 +77,6 @@ def _plan(tmp_path: Path, composition: CompositionPlan, *, policy=SessionPolicy(
     return layout, surface.plan(
         composition,
         run_mode=RunMode.HITL,
-        policy=policy,
         root=layout.cache.session(SESSION_ID),
         layout=layout,
         host=probe_host(surface=surface),
@@ -143,24 +142,6 @@ def test_hookless_composition_still_ships_permission_rules(tmp_path: Path) -> No
         {"permission": "external_directory", "prefix": f"{layout.cache.root}/", "action": "allow"}
     ]
     assert _config(plan).get("plugins"), "the dispatcher stays registered"
-
-
-def test_hooks_off_leaves_the_config_without_a_dispatcher(tmp_path: Path) -> None:
-    skill = _skill(tmp_path, "safety-guard")
-    _layout, plan = _plan(
-        tmp_path,
-        _composition(skill, runtime=(_guard(skill),)),
-        policy=SessionPolicy(hooks=False),
-    )
-
-    assert not [
-        e
-        for e in plan.entries
-        if e.target.name == "hooks.json" or "ai-hats-hooks" in e.target.parts
-    ]
-    assert "plugin" not in _config(plan)
-    assert "plugins" not in _config(plan)
-    assert "AI_HATS_SESSION_CACHE_DIR" not in plan.env
 
 
 def test_a_hook_outside_every_composed_skill_refuses_the_plan(tmp_path: Path) -> None:

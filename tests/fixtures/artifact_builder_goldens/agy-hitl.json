@@ -176,11 +176,6 @@
     }
   ],
   "notes": [],
-  "policy": {
-    "context": true,
-    "hooks": true,
-    "settings": true
-  },
   "prompt": "<cache>/sessions/dry-run/rules/GEMINI.md",
   "provider": "agy",
   "role": "test-role",

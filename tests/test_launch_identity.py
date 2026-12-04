@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_hats.session_artifacts import RunMode, SessionPolicy, consumed_session_id
+from ai_hats.session_artifacts import RunMode, consumed_session_id
 from ai_hats.session_plan import launch, resumed_session_id
 from ai_hats.surfaces.claude.provider import ClaudeSurface
 from ai_hats.surfaces.agy.provider import AgySurface
@@ -44,7 +44,6 @@ def _cmd(
         prompt=composition.prompt,
         surface=provider.name,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         entries=(),
         env={},

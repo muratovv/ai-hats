@@ -13,7 +13,7 @@ from ai_hats_core.layout import ProjectLayout
 from ai_hats.fs_digest import dir_digest
 from ai_hats.models import ProjectConfig
 from ai_hats.paths import PROJECT_CONFIG
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 from ai_hats.session_plan import (
     DRY_RUN_MATERIALIZE_SESSION_ID,
     DRY_RUN_SESSION_ID,
@@ -82,7 +82,6 @@ def test_build_hook_runs_from_mirror_receives_manifest_and_writes_artifact(tmp_p
         composition,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=layout,
         host=probe_host(surface=surface, cwd=wt),
@@ -145,7 +144,6 @@ def test_multiple_build_hooks_run_in_order_and_see_prior_mutations(tmp_path: Pat
         composition,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=root,
         layout=layout,
         host=probe_host(surface=surface, cwd=layout.cwd),
@@ -191,7 +189,6 @@ def test_build_hook_failure_and_timeout_fail_closed(tmp_path: Path) -> None:
             comp,
             surface,
             run_mode=RunMode.HITL,
-            policy=SessionPolicy(),
             root=layout.cache.session(f"sess-{script.stem}"),
             layout=layout,
             host=probe_host(surface=surface, cwd=layout.cwd),
@@ -231,7 +228,6 @@ def test_build_hook_outside_composed_skills_refuses(tmp_path: Path) -> None:
         comp,
         surface,
         run_mode=RunMode.HITL,
-        policy=SessionPolicy(),
         root=layout.cache.session("sess-stray"),
         layout=layout,
         host=probe_host(surface=surface, cwd=layout.cwd),

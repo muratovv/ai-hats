@@ -39,7 +39,7 @@ from ai_hats.paths import (
     gemini_md,
 )
 from ai_hats.surfaces import Surface
-from ai_hats.session_artifacts import RunMode, SessionPolicy
+from ai_hats.session_artifacts import RunMode
 
 from ..mirror import hook_entries, manifest_rows, mirror_entries, path_dirs
 from ..plan import CompositionPlan, Host, Launch, MaterializationPlan
@@ -161,7 +161,6 @@ class AgySurface(Surface):
         composition: CompositionPlan,
         *,
         run_mode: RunMode,
-        policy: SessionPolicy,
         root: Path,
         layout: ProjectLayout,
         host: Host,
@@ -176,7 +175,7 @@ class AgySurface(Surface):
         context: Path | None = None
         # HITL reads the rules dir; a sub-agent takes the same text in its
         # prompt token, so nothing of it lands on disk.
-        if policy.context and mode is RunMode.HITL:
+        if mode is RunMode.HITL:
             context = rules_dir / GEMINI_MD_FILENAME
             entries += [describe_mkdir(rules_dir), describe_write_text(context, prompt.text)]
         if composition.skills:
@@ -184,29 +183,25 @@ class AgySurface(Surface):
             entries += mirror_entries(composition, skills_dir)
             if dirs := path_dirs(composition, skills_dir):
                 env["PATH"] = os.pathsep.join([*(str(d) for d in dirs), host.path])
-        if policy.hooks:
-            env[ENV_SESSION_CACHE_DIR] = str(root)
-            entries += hook_entries(
-                composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+        env[ENV_SESSION_CACHE_DIR] = str(root)
+        entries += hook_entries(
+            composition, root / "hooks", hook_lib=builtin_library_hooks(layout.root)
+        )
+        entries.append(
+            describe_write_text(
+                root / "hooks.json",
+                json.dumps(manifest_rows(composition, skills_dir, root / "hooks"), indent=2) + "\n",
             )
-            entries.append(
-                describe_write_text(
-                    root / "hooks.json",
-                    json.dumps(manifest_rows(composition, skills_dir, root / "hooks"), indent=2)
-                    + "\n",
-                )
-            )
-            entries.append(describe_mkdir(rules_dir / ".agents"))
-            entries.append(plan_session_hooks_config(rules_dir))
-        if context is not None or policy.hooks:
-            args += ["--add-dir", str(rules_dir)]
+        )
+        entries.append(describe_mkdir(rules_dir / ".agents"))
+        entries.append(plan_session_hooks_config(rules_dir))
+        args += ["--add-dir", str(rules_dir)]
         env.update(self._env(layout, python=str(host.python)))
         return MaterializationPlan(
             composition=composition,
             prompt=prompt,
             surface=self.name,
             run_mode=mode,
-            policy=policy,
             root=root,
             entries=tuple(entries),
             env=env,
